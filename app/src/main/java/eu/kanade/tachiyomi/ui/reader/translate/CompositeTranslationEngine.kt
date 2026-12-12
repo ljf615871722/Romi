@@ -66,7 +66,8 @@ class CompositeTranslationEngine(
         // 转圈根源之一）；下载只走设置页。模型已就绪则后台
         // 预载，下一页不现付加载时间；没下好直接 ML Kit 兜底。
         if (sakura.isDownloaded()) {
-            sakura.preload()
+            // p9：不在翻译入口预载（占锁+抢 CPU，真机等锁超时）；
+            // 预载在阅读器打开时已做，未载完则推理路径自己加载。
             return true
         }
         return mlKit.ensureModel()
@@ -82,7 +83,11 @@ class CompositeTranslationEngine(
      * UI 就先报失败。现在先扣回退预留，Sakura 只用剩下的；
      * 预算太紧直接 ML Kit 出结果，绝不整页报错。
      */
-    suspend fun translateWithBudget(texts: List<String>, budgetMs: Long): List<String> {
+    suspend fun translateWithBudget(
+        texts: List<String>,
+        budgetMs: Long,
+        onPartial: ((List<String>) -> Unit)? = null,
+    ): List<String> {
         val startMs = System.currentTimeMillis()
         if (choice == EngineChoice.MlKit) {
             lastEngineUsed = "MLKit(设置)"
@@ -97,7 +102,7 @@ class CompositeTranslationEngine(
         } else {
             try {
                 withTimeoutOrNull(sakuraBudget) {
-                    sakura.translate(texts, sakuraBudget)
+                    sakura.translate(texts, sakuraBudget, onPartial)
                 } ?: texts.map { "" }
             } catch (e: CancellationException) {
                 throw e

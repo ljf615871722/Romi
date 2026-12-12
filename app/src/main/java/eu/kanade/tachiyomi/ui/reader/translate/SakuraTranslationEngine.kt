@@ -145,7 +145,11 @@ class SakuraTranslationEngine(
      * 预算耗尽时已完成块保留、剩余空串回退 ML Kit，部分出结果
      * 不整页失败。
      */
-    suspend fun translate(texts: List<String>, budgetMs: Long): List<String> {
+    suspend fun translate(
+        texts: List<String>,
+        budgetMs: Long,
+        onPartial: ((List<String>) -> Unit)? = null,
+    ): List<String> {
         val startMs = System.currentTimeMillis()
         if (texts.isEmpty()) return texts
         if (!isModelReady()) {
@@ -179,7 +183,10 @@ class SakuraTranslationEngine(
             try {
                 val loadStart = System.currentTimeMillis()
                 val llama = loadModel() ?: return@async texts.map { "" }
-                warmup(llama)
+                // p9：翻译路径不再 warmup。旧逻辑首翻现付 dummy
+                // 32 token（约 1.5-3s）才开始真推理，真机等锁 2s
+                // 超时+推理超时的直接推手；真推理本身即预热。
+                // warmup 只保留在空闲预载（preload）里。
                 val loadMs = System.currentTimeMillis() - loadStart
                 val result = MutableList(texts.size) { "" }
                 val chunks = chunkIndices(texts)
@@ -196,13 +203,34 @@ class SakuraTranslationEngine(
                     }
                     val chunkTexts = chunk.map { texts[it] }
                     val prompt = SakuraPrompt.buildPrompt(chunkTexts)
+                    val chunkBudgetMs = (deadlineMs - System.currentTimeMillis())
+                        .coerceAtLeast(500L)
                     val params = InferenceParameters(prompt)
                         .withTemperature(0.1f)
                         .withTopP(0.3f)
                         .withNPredict(maxPredictTokens(chunkTexts))
                         .withStopStrings("<|im_end|>", "<|endoftext|>")
+                        // p9：复用 slot KV 前缀（每页共享 system 前缀，
+                        // 此前一个 cache 开关没开）；native 墙钟真停，
+                        // 不再超时后 native 照跑占锁。
+                        .withCachePrompt(true)
+                        .withSlotId(0)
+                        .withTMaxPredictMs(chunkBudgetMs.toInt())
                     val genStart = System.currentTimeMillis()
-                    val output = llama.complete(params)
+                    // p9 流式：generate 迭代器逐块收，解析出完整
+                    // 气泡即回调上屏；块边界查 deadline 主动停，
+                    // 已生成部分保留（部分交付），不整页等完。
+                    val output = streamComplete(llama, params, deadlineMs) { partial ->
+                        if (onPartial != null) {
+                            val parsedPartial =
+                                SakuraPrompt.parseOutput(partial, chunkTexts.size)
+                            val snapshot = result.toMutableList()
+                            chunk.forEachIndexed { i, index ->
+                                parsedPartial.getOrNull(i)?.let { snapshot[index] = it }
+                            }
+                            if (snapshot.any { it.isNotBlank() }) onPartial(snapshot)
+                        }
+                    }
                     genMs += System.currentTimeMillis() - genStart
                     outChars += output.length
                     doneChunks++
@@ -214,9 +242,13 @@ class SakuraTranslationEngine(
                 if (result.all { it.isBlank() } && lastFailureReason.isEmpty()) {
                     lastFailureReason = "输出解析空"
                 }
+                // p9 线程自适应：decode 带宽瓶颈，6 线程争抢可能
+                // 反慢。实测生成速率过低时下次加载降 4 线程
+                // （持久化，只降不升防震荡），诊断标当前线程数。
+                maybeDowngradeThreads(genMs, outChars)
                 lastTiming = "锁${lockWaitMs / 100 / 10.0} 载${loadMs / 100 / 10.0} " +
                     "生${genMs / 100 / 10.0}s 字${texts.sumOf { it.length }}→$outChars " +
-                    "块$doneChunks/${chunks.size}"
+                    "块$doneChunks/${chunks.size} 线程$loadedThreads"
                 result
             } catch (e: Throwable) {
                 lastFailureReason = "推理异常"
@@ -247,6 +279,37 @@ class SakuraTranslationEngine(
             // 期间新请求 tryLock 失败走 ML Kit，不死锁。
             throw e
         }
+    }
+
+    /**
+     * 流式生成攒全文：每块回调累计文本（调用方解析完整气泡
+     * 上屏），deadline 到在块边界 break，use close 取消 native
+     * task。generate 抛错时回退同步 complete 一次（API 兼容兜底）。
+     */
+    private fun streamComplete(
+        llama: LlamaModel,
+        params: InferenceParameters,
+        deadlineMs: Long,
+        onChunk: (String) -> Unit,
+    ): String {
+        val sb = StringBuilder()
+        try {
+            llama.generate(params).use { iterable ->
+                for (out in iterable) {
+                    sb.append(out.text)
+                    onChunk(sb.toString())
+                    if (out.stop) break
+                    if (System.currentTimeMillis() > deadlineMs) break
+                }
+            }
+        } catch (e: Throwable) {
+            if (sb.isEmpty()) {
+                logcat(LogPriority.WARN, e) { "Sakura stream failed, sync fallback" }
+                return llama.complete(params)
+            }
+            logcat(LogPriority.WARN, e) { "Sakura stream interrupted, keep partial" }
+        }
+        return sb.toString()
     }
 
     /**
@@ -290,10 +353,11 @@ class SakuraTranslationEngine(
             // 权重），4 线程足够喂满带宽；prefill 是计算瓶颈给 6。
             // ctx 2048→1536：整页 prompt+输出约 600-900 token，
             // KV cache 减 1/4，加载与注意力开销都降。
+            loadedThreads = preferredThreads()
             val params = ModelParameters()
                 .setModel(modelFile.absolutePath)
                 .setCtxSize(2048)
-                .setThreads(6)
+                .setThreads(loadedThreads)
                 .setThreadsBatch(8)
                 .setBatchSize(512)
                 .setFlashAttn(FlashAttn.AUTO)
@@ -326,7 +390,7 @@ class SakuraTranslationEngine(
                 InferenceParameters(SakuraPrompt.buildPrompt(listOf("テスト")))
                     .withTemperature(0.1f)
                     .withTopP(0.3f)
-                    .withNPredict(32)
+                    .withNPredict(16)
                     .withStopStrings("<|im_end|>", "<|endoftext|>"),
             )
         } catch (e: Throwable) {
@@ -357,6 +421,40 @@ class SakuraTranslationEngine(
                 if (f.isFile && f.delete()) {
                     logcat(LogPriority.INFO) { "Sakura old model deleted: $name$suffix" }
                 }
+            }
+        }
+    }
+
+    @Volatile
+    private var loadedThreads = 6
+
+    private fun preferredThreads(): Int =
+        context.getSharedPreferences("manga_translation", Context.MODE_PRIVATE)
+            .getInt(KEY_THREADS, 6).coerceIn(4, 6)
+
+    /**
+     * 生成速率（输出字/秒，近似 tok/s）持续过低说明 6 线程
+     * 带宽争抢/热降频，下次加载降 4。样本太小（<60 字）不判，
+     * 只降不升；改回需清应用数据或后续设置开关。
+     */
+    private fun maybeDowngradeThreads(genMs: Long, outChars: Int) {
+        if (loadedThreads <= 4 || outChars < 60 || genMs <= 0) return
+        val rate = outChars * 1000.0 / genMs
+        if (rate < MIN_GEN_CHARS_PER_SEC) {
+            context.getSharedPreferences("manga_translation", Context.MODE_PRIVATE)
+                .edit().putInt(KEY_THREADS, 4).apply()
+            // p9：configureParallelInference 运行时改线程，
+            // 不必等下次加载模型才生效。
+            try {
+                model?.configureParallelInference(
+                    "{\"n_threads\":4,\"n_threads_batch\":8}",
+                )
+                loadedThreads = 4
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Sakura configure threads failed" }
+            }
+            logcat(LogPriority.WARN) {
+                "Sakura gen rate $rate chars/s low, threads 6->4 next load"
             }
         }
     }
@@ -524,6 +622,10 @@ class SakuraTranslationEngine(
 
         /** 熔断时长：过期自动重试 Sakura，不永久生硬。 */
         const val POISON_MS = 20_000L
+
+        /** 线程自适应持久化 key 与降档阈值（字/秒）。 */
+        const val KEY_THREADS = "sakura_threads"
+        const val MIN_GEN_CHARS_PER_SEC = 10.0
 
         const val MODEL_FILE_NAME = "sakura-1.5b-qwen2.5-v1.0-Q5KS.gguf"
 

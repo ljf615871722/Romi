@@ -113,7 +113,10 @@ class MangaPageTranslator(
     // 即放弃，UI/管线先走 ML Kit，后台 native 自生自灭。
     private val ocrScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    suspend fun translatePage(bitmap: Bitmap): PageTranslationResult {
+    suspend fun translatePage(
+        bitmap: Bitmap,
+        onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
+    ): PageTranslationResult {
         // p8 总截止：管线入口起 12.8s（VM 15s 封顶留解码/渲染余量）。
         // 各段预算从截止倒推，不再各段上限相加超过总封顶——
         // 旧账 OCR4+等锁3.5+推理9+回退2.5=19s，经常失败主因。
@@ -147,7 +150,21 @@ class MangaPageTranslator(
             val translateBudget = (deadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
             val translations = (engine as? CompositeTranslationEngine)
-                ?.translateWithBudget(clusters.map { it.text }, translateBudget)
+                ?.translateWithBudget(clusters.map { it.text }, translateBudget) { partial ->
+                    // p9 流式逐气泡上屏：已译出的气泡先贴框显示，
+                    // 剩余气泡保持原文，整页完成后再出终版。
+                    if (onPartialBlocks != null) {
+                        val blocks = clusters.mapIndexedNotNull { index, cluster ->
+                            val text = partial.getOrNull(index).orEmpty()
+                            if (text.isBlank() || !isUsableTranslation(text)) {
+                                null
+                            } else {
+                                TranslatedBlock(cluster.rect, cluster.text, text, cluster.confidence)
+                            }
+                        }
+                        if (blocks.isNotEmpty()) onPartialBlocks(blocks)
+                    }
+                }
                 ?: withTimeoutOrNull(translateBudget) {
                     engine.translate(clusters.map { it.text })
                 } ?: clusters.map { "" }
@@ -285,8 +302,13 @@ class MangaPageTranslator(
         )
     }
 
-    /** 后台预载 Sakura 模型（缓存命中页也调，下一页不现付加载）。 */
+    /**
+     * 后台预载 Sakura + 漫画 OCR session（p9：阅读器打开即调）。
+     * 旧逻辑点翻译才预载，与 OCR 并行抢 CPU 且占推理锁，
+     * 真机等锁 2s 超时实锤；提前到打开阅读器时空闲加载。
+     */
     fun preloadEngine() {
+        mangaOcr.preload()
         (engine as? CompositeTranslationEngine)?.preloadSakura()
     }
 

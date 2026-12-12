@@ -67,8 +67,33 @@ class PpOcrMangaEngine(
 
     private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
 
-    private val detSession: OrtSession by lazy { createSession(DET_MODEL) }
-    private val recSession: OrtSession by lazy { createSession(REC_MODEL) }
+    private val detSession: OrtSession by lazy { createSession(DET_MODEL, xnnpackThreads = 4) }
+    private val recSession: OrtSession by lazy { createSession(REC_MODEL, xnnpackThreads = 2) }
+
+    @Volatile
+    private var preloaded = false
+
+    /**
+     * 后台预载 det/rec session + 字典（p9）：lazy session 首次
+     * createSession 含读 23MB assets + ALL_OPT 图优化，旧逻辑在
+     * 首翻 OCR 预算内现付，是 OCR 4.2s 超时嫌疑之一。阅读器
+     * 打开即调，与看图并行，不占翻译预算。重复调用无成本。
+     */
+    fun preload() {
+        if (preloaded) return
+        preloaded = true
+        Thread {
+            try {
+                detSession.hashCode()
+                recSession.hashCode()
+                vocab.size
+                logcat(LogPriority.INFO) { "Manga OCR sessions preloaded" }
+            } catch (e: Throwable) {
+                preloaded = false
+                logcat(LogPriority.WARN, e) { "Manga OCR preload failed" }
+            }
+        }.apply { isDaemon = true; name = "manga-ocr-preload" }.start()
+    }
 
     private val vocab: List<String> by lazy {
         val dict = context.assets.open(DICT_FILE).bufferedReader(Charsets.UTF_8)
@@ -77,15 +102,29 @@ class PpOcrMangaEngine(
         listOf("blank") + dict + listOf(" ")
     }
 
-    private fun createSession(assetPath: String): OrtSession {
+    private fun createSession(assetPath: String, xnnpackThreads: Int): OrtSession {
         val bytes = context.assets.open(assetPath).use { it.readBytes() }
         val expected = EXPECTED_MODEL_BYTES[assetPath]
         check(expected == null || bytes.size == expected) {
             "模型文件大小不符 $assetPath: ${bytes.size} != $expected"
         }
+        // p9 XNNPACK EP（官方 AAR 内含，实查 research-ocr.md）：
+        // Conv/MatMul 计算大头走 XNNPACK，其余回落 CPU EP。
+        // 官方线程建议：XNNPACK 自带线程池，ORT intra 设 1
+        // 并关 spinning 防两池争抢。创建失败回落纯 CPU EP，
+        // 不整页失败。det 整图单跑给 4 线程，rec 并发给 2。
+        try {
+            val options = OrtSession.SessionOptions().apply {
+                addXnnpack(mapOf("intra_op_num_threads" to xnnpackThreads.toString()))
+                addConfigEntry("session.intra_op.allow_spinning", "0")
+                setIntraOpNumThreads(1)
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            }
+            return env.createSession(bytes, options)
+        } catch (e: Throwable) {
+            logcat(LogPriority.WARN, e) { "XNNPACK session failed, CPU EP fallback: $assetPath" }
+        }
         val options = OrtSession.SessionOptions().apply {
-            // p8：rec 三路并发 + det 两块并发，单 session 线程降到 2
-            // 防超订（3×2=6 线程，骁龙 8 Elite 八核留余量给渲染）。
             setIntraOpNumThreads(2)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
@@ -103,16 +142,25 @@ class PpOcrMangaEngine(
         private set
 
     override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = withContext(Dispatchers.Default) {
+        val detStart = System.currentTimeMillis()
         val boxes = detect(bitmap)
-        // p8：rec 逐行串行是 OCR 大头（每行一次 ORT run + CTC 全词表
-        // argmax），三路并发跑同一 session（ORT Run 线程安全）。
-        val semaphore = Semaphore(REC_PARALLELISM)
-        val lines = coroutineScope {
-            boxes.map { box ->
-                async { semaphore.withPermit { recognizeLine(bitmap, box.rect) } }
-            }.awaitAll().filterNotNull()
+        val detMs = System.currentTimeMillis() - detStart
+        val recStart = System.currentTimeMillis()
+        // p9：rec 批量推理优先（按宽度分组、pad 到组内最大宽，
+        // 一次 run 出多行，省逐行 run 开销与权重重复读）；
+        // 模型若不支持动态 batch，首跑抛错即记住并回退逐行
+        // 三路并发（p8 路径），不整页失败。
+        val lines = recognizeBatch(bitmap, boxes) ?: run {
+            val semaphore = Semaphore(REC_PARALLELISM)
+            coroutineScope {
+                boxes.map { box ->
+                    async { semaphore.withPermit { recognizeLine(bitmap, box.rect) } }
+                }.awaitAll().filterNotNull()
+            }
         }
-        lastRunInfo = "det框${boxes.size} pmax${"%.3f".format(detProbMax)} " +
+        val recMs = System.currentTimeMillis() - recStart
+        lastRunInfo = "det框${boxes.size} det${detMs / 100 / 10.0}s rec${recMs / 100 / 10.0}s " +
+            "pmax${"%.3f".format(detProbMax)} " +
             "pmean${"%.4f".format(detProbMean)} imean${"%.2f".format(detInputMean)} " +
             "${bitmap.width}x${bitmap.height} ${bitmap.config}"
         logcat(LogPriority.INFO) {
@@ -145,20 +193,36 @@ class PpOcrMangaEngine(
         detProbMean = 0f
         detInputMean = 0f
         detTileCount = 0
+        val pageW = bitmap.width
         val pageH = bitmap.height
-        val overlap = (pageH * TILE_OVERLAP_RATIO).toInt()
-        val mid = pageH / 2
-        val tiles = listOf(
-            0 to min(pageH, mid + overlap / 2),
-            max(0, mid - overlap / 2) to pageH,
-        )
-        // p8：上下两块并发检测（旧串行，det 占 OCR 约一半）。
+        // p9 像素账（真机 OCR 4.2s 超时主因）：旧分半每半长边
+        // 1280 对 1128x1600 页是上采样（tile 1128x920 -> 1280x1044），
+        // 两块共 2.68M 像素，是整页原图 1.80M 的 1.5 倍，上采样
+        // 不产生新信息只烧算力。改自适应：
+        // - 常规页（高宽比 <=1.75）整页一次检测，长边上限 1600
+        //   且绝不上采样：1128x1600 原尺寸 1.80M 像素（-33%），
+        //   文字尺度为旧分半的 88%，小字风险靠真机诊断校准；
+        // - 长条页分半，每半长边上限 1024 且不上采样。
+        val tiles: List<Pair<Int, Int>>
+        val longSide: Int
+        if (pageH.toFloat() / pageW <= WHOLE_PAGE_MAX_ASPECT) {
+            tiles = listOf(0 to pageH)
+            longSide = WHOLE_PAGE_LONG_SIDE
+        } else {
+            val overlap = (pageH * TILE_OVERLAP_RATIO).toInt()
+            val mid = pageH / 2
+            tiles = listOf(
+                0 to min(pageH, mid + overlap / 2),
+                max(0, mid - overlap / 2) to pageH,
+            )
+            longSide = TILE_LONG_SIDE
+        }
         val all = coroutineScope {
             tiles.map { (top, bottom) ->
                 async {
                     val tile = Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
                     try {
-                        detectTile(tile).map { box ->
+                        detectTile(tile, longSide).map { box ->
                             DetBox(Rect(box.rect).apply { offset(0, top) }, box.score)
                         }
                     } finally {
@@ -188,14 +252,17 @@ class PpOcrMangaEngine(
     }
 
     /** 单块检测，返回块坐标系下的文字行矩形（已 unclip 外扩）。 */
-    private fun detectTile(bitmap: Bitmap): List<DetBox> {
+    private fun detectTile(bitmap: Bitmap, longSide: Int): List<DetBox> {
         val pageW = bitmap.width
         val pageH = bitmap.height
-        val ratio = if (max(pageW, pageH).toFloat() / min(pageW, pageH) > 2f) {
-            min(1f, sqrt(0.75f * DET_LONG_SIDE * DET_LONG_SIDE / (pageW.toFloat() * pageH)))
-        } else {
-            DET_LONG_SIDE.toFloat() / max(pageW, pageH)
-        }
+        // p9：绝不上采样（ratio<=1），像素预算封顶防长条图爆算力。
+        val ratio = min(
+            1f,
+            min(
+                longSide.toFloat() / max(pageW, pageH),
+                sqrt(MAX_DET_PIXELS.toFloat() / (pageW.toFloat() * pageH)),
+            ),
+        )
         val rw = max((pageW * ratio / 32).roundToInt() * 32, 32)
         val rh = max((pageH * ratio / 32).roundToInt() * 32, 32)
 
@@ -205,17 +272,15 @@ class PpOcrMangaEngine(
         if (resized !== bitmap) resized.recycle()
 
         // BGR + ImageNet mean/std（照官方示例，cv2 读图即 BGR 不转换）
+        // p9 查表归一化：旧逐像素 3 次浮点除法，1.8M 像素约
+        // 540 万次除法；256 项 LUT 后只剩查表+赋值。
         val input = FloatArray(3 * rw * rh)
-        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
-        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+        val plane = rw * rh
         for (i in pixels.indices) {
             val p = pixels[i]
-            val b = (p and 0xFF) / 255f
-            val g = ((p shr 8) and 0xFF) / 255f
-            val r = ((p shr 16) and 0xFF) / 255f
-            input[i] = (b - mean[0]) / std[0]
-            input[rw * rh + i] = (g - mean[1]) / std[1]
-            input[2 * rw * rh + i] = (r - mean[2]) / std[2]
+            input[i] = DET_LUT_B[p and 0xFF]
+            input[plane + i] = DET_LUT_G[(p shr 8) and 0xFF]
+            input[2 * plane + i] = DET_LUT_R[(p shr 16) and 0xFF]
         }
 
         val pred = runModel(detSession, input, longArrayOf(1, 3, rh.toLong(), rw.toLong()))
@@ -246,7 +311,9 @@ class PpOcrMangaEngine(
         val mask = BooleanArray(rw * rh) { pred[it] > THRESH }
         val visited = BooleanArray(rw * rh)
         val boxes = mutableListOf<DetBox>()
-        val stack = ArrayDeque<Int>()
+        // p9：IntArray 手写栈替代 ArrayDeque<Int>（装箱）+
+        // NEIGHBORS Pair 解构，百万像素 BFS 的分配大头。
+        val stack = IntArray(rw * rh)
 
         for (start in mask.indices) {
             if (!mask[start] || visited[start]) continue
@@ -258,11 +325,11 @@ class PpOcrMangaEngine(
             var maxX = -1
             var minY = rh
             var maxY = -1
-            stack.clear()
-            stack.addLast(start)
+            var stackSize = 0
+            stack[stackSize++] = start
             visited[start] = true
-            while (stack.isNotEmpty()) {
-                val idx = stack.removeLast()
+            while (stackSize > 0) {
+                val idx = stack[--stackSize]
                 val x = idx % rw
                 val y = idx / rw
                 count++
@@ -272,20 +339,34 @@ class PpOcrMangaEngine(
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
                 var isBoundary = false
-                for ((dx, dy) in NEIGHBORS) {
-                    val nx = x + dx
-                    val ny = y + dy
-                    if (nx !in 0 until rw || ny !in 0 until rh) {
-                        isBoundary = true
-                        continue
-                    }
-                    val nIdx = ny * rw + nx
-                    if (!mask[nIdx]) {
-                        isBoundary = true
-                    } else if (!visited[nIdx]) {
-                        visited[nIdx] = true
-                        stack.addLast(nIdx)
-                    }
+                // 四邻域手写展开，避免 Pair 分配与解构。
+                if (x + 1 >= rw) {
+                    isBoundary = true
+                } else {
+                    val nIdx = idx + 1
+                    if (!mask[nIdx]) isBoundary = true
+                    else if (!visited[nIdx]) { visited[nIdx] = true; stack[stackSize++] = nIdx }
+                }
+                if (x == 0) {
+                    isBoundary = true
+                } else {
+                    val nIdx = idx - 1
+                    if (!mask[nIdx]) isBoundary = true
+                    else if (!visited[nIdx]) { visited[nIdx] = true; stack[stackSize++] = nIdx }
+                }
+                if (y + 1 >= rh) {
+                    isBoundary = true
+                } else {
+                    val nIdx = idx + rw
+                    if (!mask[nIdx]) isBoundary = true
+                    else if (!visited[nIdx]) { visited[nIdx] = true; stack[stackSize++] = nIdx }
+                }
+                if (y == 0) {
+                    isBoundary = true
+                } else {
+                    val nIdx = idx - rw
+                    if (!mask[nIdx]) isBoundary = true
+                    else if (!visited[nIdx]) { visited[nIdx] = true; stack[stackSize++] = nIdx }
                 }
                 if (isBoundary) boundary++
             }
@@ -312,7 +393,15 @@ class PpOcrMangaEngine(
 
     // ---------- 识别 ----------
 
-    private fun recognizeLine(bitmap: Bitmap, box: Rect): OcrLine? {
+    /** 裁剪+旋转+缩放+归一化后的一行 rec 输入。 */
+    private class RecInput(
+        val box: Rect,
+        val vertical: Boolean,
+        val targetW: Int,
+        val input: FloatArray,
+    )
+
+    private fun prepareRecInput(bitmap: Bitmap, box: Rect): RecInput? {
         val cropW = box.width()
         val cropH = box.height()
         if (cropW <= 0 || cropH <= 0) return null
@@ -327,41 +416,40 @@ class PpOcrMangaEngine(
             crop.recycle()
             crop = rotated
         }
+        // p9 宽度护栏：异常大框 w 无上限会单行吃数百 ms。
         val targetW = max(16, (REC_HEIGHT.toFloat() * crop.width / max(1, crop.height)).roundToInt())
+            .coerceAtMost(MAX_REC_WIDTH)
         val resized = Bitmap.createScaledBitmap(crop, targetW, REC_HEIGHT, true)
         val pixels = IntArray(targetW * REC_HEIGHT)
         resized.getPixels(pixels, 0, targetW, 0, 0, targetW, REC_HEIGHT)
         if (resized !== crop) resized.recycle()
         crop.recycle()
 
-        // BGR + (x/255 - 0.5) / 0.5（照官方示例）
+        // BGR + (x/255 - 0.5) / 0.5（照官方示例，p9 查表）
         val input = FloatArray(3 * targetW * REC_HEIGHT)
+        val plane = targetW * REC_HEIGHT
         for (i in pixels.indices) {
-            val p = pixels[i]
-            input[i] = ((p and 0xFF) / 255f - 0.5f) / 0.5f
-            input[targetW * REC_HEIGHT + i] = (((p shr 8) and 0xFF) / 255f - 0.5f) / 0.5f
-            input[2 * targetW * REC_HEIGHT + i] = (((p shr 16) and 0xFF) / 255f - 0.5f) / 0.5f
+            val px = pixels[i]
+            input[i] = REC_LUT[px and 0xFF]
+            input[plane + i] = REC_LUT[(px shr 8) and 0xFF]
+            input[2 * plane + i] = REC_LUT[(px shr 16) and 0xFF]
         }
+        return RecInput(box, vertical, targetW, input)
+    }
 
-        val probs = runModel(
-            recSession, input,
-            longArrayOf(1, 3, REC_HEIGHT.toLong(), targetW.toLong()),
-        )
-        // probs: [1, T, V]，模型输出已是 softmax 概率（每行和为 1）
+    /** CTC 贪心解码一段概率 [steps, vocab]，probs 起始偏移 offset。 */
+    private fun decodeCtc(probs: FloatArray, offset: Int, steps: Int): Pair<String, Float> {
         val vocabSize = vocab.size
-        val steps = probs.size / vocabSize
-        if (steps <= 0) return null
-
         val text = StringBuilder()
         var prevIndex = -1
         var probSum = 0f
         var emitted = 0
         for (t in 0 until steps) {
-            val offset = t * vocabSize
+            val base = offset + t * vocabSize
             var bestIndex = 0
-            var bestValue = probs[offset]
+            var bestValue = probs[base]
             for (v in 1 until vocabSize) {
-                val value = probs[offset + v]
+                val value = probs[base + v]
                 if (value > bestValue) {
                     bestValue = value
                     bestIndex = v
@@ -374,14 +462,85 @@ class PpOcrMangaEngine(
             }
             prevIndex = bestIndex
         }
-        val result = text.toString().trim()
-        if (result.isEmpty()) return null
-        return OcrLine(
-            text = result,
-            rect = Rect(box),
-            confidence = if (emitted > 0) probSum / emitted else 0f,
-            vertical = vertical,
+        return text.toString().trim() to if (emitted > 0) probSum / emitted else 0f
+    }
+
+    private fun recognizeLine(bitmap: Bitmap, box: Rect): OcrLine? {
+        val prepared = prepareRecInput(bitmap, box) ?: return null
+        val probs = runModel(
+            recSession, prepared.input,
+            longArrayOf(1, 3, REC_HEIGHT.toLong(), prepared.targetW.toLong()),
         )
+        val steps = probs.size / vocab.size
+        if (steps <= 0) return emptyList()
+        val (text, confidence) = decodeCtc(probs, 0, steps)
+        if (text.isEmpty()) return null
+        return OcrLine(text, Rect(box), confidence, prepared.vertical)
+    }
+
+    @Volatile
+    private var recBatchSupported = true
+
+    /**
+     * rec 批量：按 targetW 排序分组（每组 ≤REC_BATCH_SIZE），
+     * pad 白边（归一化后 1f）到组内最大宽，一次 run。
+     * 返回 null = 不支持/失败，调用方回退逐行。
+     */
+    private suspend fun recognizeBatch(bitmap: Bitmap, boxes: List<DetBox>): List<OcrLine>? {
+        if (!recBatchSupported || boxes.size < 2) return null
+        return try {
+            val prepared = boxes.mapNotNull { prepareRecInput(bitmap, it.rect) }
+                .sortedBy { it.targetW }
+            // 组间两路并发（单 session intra 2 线程，2x2=4 核）。
+            val semaphore = Semaphore(2)
+            val groupLines = coroutineScope {
+                prepared.chunked(REC_BATCH_SIZE).map { group ->
+                    async {
+                        semaphore.withPermit {
+                            recognizeRecGroup(group)
+                        }
+                    }
+                }.awaitAll()
+            }
+            groupLines.flatten()
+        } catch (e: Throwable) {
+            recBatchSupported = false
+            logcat(LogPriority.WARN, e) { "Manga OCR rec batch unsupported, per-line fallback" }
+            null
+        }
+    }
+
+    private fun recognizeRecGroup(group: List<RecInput>): List<OcrLine> {
+        val maxW = group.maxOf { it.targetW }
+        val plane = maxW * REC_HEIGHT
+        // pad 填 1f（白），与气泡底色一致，CTC 应判 blank。
+        val batch = FloatArray(group.size * 3 * plane) { 1f }
+        group.forEachIndexed { b, item ->
+            val srcPlane = item.targetW * REC_HEIGHT
+            for (c in 0 until 3) {
+                for (y in 0 until REC_HEIGHT) {
+                    System.arraycopy(
+                        item.input, c * srcPlane + y * item.targetW,
+                        batch, b * 3 * plane + c * plane + y * maxW,
+                        item.targetW,
+                    )
+                }
+            }
+        }
+        val probs = runModel(
+            recSession, batch,
+            longArrayOf(group.size.toLong(), 3, REC_HEIGHT.toLong(), maxW.toLong()),
+        )
+        val steps = probs.size / (group.size * vocab.size)
+        if (steps <= 0) return emptyList()
+        val lines = mutableListOf<OcrLine>()
+        group.forEachIndexed { b, item ->
+            val (text, confidence) = decodeCtc(probs, b * steps * vocab.size, steps)
+            if (text.isNotEmpty()) {
+                lines += OcrLine(text, Rect(item.box), confidence, item.vertical)
+            }
+        }
+        return lines
     }
 
     // ---------- ORT 基础 ----------
@@ -416,12 +575,25 @@ class PpOcrMangaEngine(
             REC_MODEL to 21_334_819,
         )
 
-        const val DET_LONG_SIDE = 1280
+        // p9 自适应检测（见 detect 像素账）。
+        const val WHOLE_PAGE_MAX_ASPECT = 1.75f
+        const val WHOLE_PAGE_LONG_SIDE = 1600
+        const val TILE_LONG_SIDE = 1024
+        const val MAX_DET_PIXELS = 1_900_000
         const val TILE_OVERLAP_RATIO = 0.15f
+
+        /** det 归一化查表（B/G/R 各一份，ImageNet mean/std）。 */
+        val DET_LUT_B = FloatArray(256) { (it / 255f - 0.485f) / 0.229f }
+        val DET_LUT_G = FloatArray(256) { (it / 255f - 0.456f) / 0.224f }
+        val DET_LUT_R = FloatArray(256) { (it / 255f - 0.406f) / 0.225f }
+
+        /** rec 归一化查表 (x/255-0.5)/0.5。 */
+        val REC_LUT = FloatArray(256) { (it / 255f - 0.5f) / 0.5f }
         // p8：80→56。真机整页检出约 19-25 框，56 已留足余量；
         // 黑白密线条页噪声框多，截断保 rec 耗时有界。
         const val MAX_DET_BOXES = 56
         const val REC_PARALLELISM = 3
+        const val REC_BATCH_SIZE = 4
         const val MIN_BOX_PX = 8
         const val THRESH = 0.15f
         const val BOX_THRESH = 0.25f
@@ -430,7 +602,7 @@ class PpOcrMangaEngine(
         const val MIN_BOX_SIDE = 3
         const val MAX_EXPAND_PX = 24f
         const val REC_HEIGHT = 48
+        const val MAX_REC_WIDTH = 640
 
-        val NEIGHBORS = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
     }
 }
