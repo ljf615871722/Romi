@@ -156,6 +156,12 @@ class ReaderActivity : BaseActivity() {
     private var assistUrl: String? = null
 
     private var menuToggleToast: Toast? = null
+    // p38 点「看原图」后阅读器 UI 全弹出：覆盖层控件
+    // 点击与底层 viewer 的点按检测同收一次点按（AndroidView
+    // 互操作下 Compose 消费挡不住 viewer），viewer 把它
+    // 当中心点按 toggleMenu。记录控件点击时刻，700ms 内
+    // 的 viewer 点按视为同一次穿透，忽略。
+    private var lastOverlayControlTapMs = 0L
     private var readingModeToast: Toast? = null
     private val displayRefreshHost = DisplayRefreshHost()
     private val navigationOverlayState = ReaderNavigationOverlayState()
@@ -380,6 +386,10 @@ class ReaderActivity : BaseActivity() {
                     onMainThreadStall = viewModel::logMainThreadStall,
                     onOriginalToggle = viewModel::logOriginalToggle,
                     backgroundColor = backgroundColor,
+                    menuVisible = state.menuVisible,
+                    onControlTap = {
+                        lastOverlayControlTapMs = System.currentTimeMillis()
+                    },
                 )
             }
 
@@ -651,6 +661,25 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer when it's tapped at [pos], given as a fraction of its size.
      */
     fun onViewerTap(pos: Offset) {
+        // p38 穿透抑制（操作日志定位：切原图与菜单弹出
+        // 同一时刻）：译图覆盖层在场时，顶部控件区
+        // （感叹号/看原图所在带）的点按、以及控件点击后
+        // 700ms 内的点按，都不触发菜单/翻页，保持沉浸。
+        val overlayActive = viewModel.translationState.value.let {
+            it is ReaderViewModel.PageTranslationState.Showing ||
+                it is ReaderViewModel.PageTranslationState.Translating
+        }
+        val inControlBand = pos.y < 0.14f && (pos.x < 0.25f || pos.x > 0.65f)
+        val recentControlTap =
+            System.currentTimeMillis() - lastOverlayControlTapMs < 700L
+        if (overlayActive && (inControlBand || recentControlTap)) {
+            viewModel.logReaderUi(
+                "点按穿透抑制",
+                "x=${"%.2f".format(pos.x)} y=${"%.2f".format(pos.y)}" +
+                    " 控件区=$inControlBand 近控件点击=$recentControlTap",
+            )
+            return
+        }
         val action = settingsViewModel.navigation.value?.getAction(pos) ?: Action.MENU
         when (action) {
             Action.MENU -> toggleMenu()
@@ -917,6 +946,12 @@ class ReaderActivity : BaseActivity() {
      * viewer because each one implements its own touch and key events.
      */
     fun toggleMenu() {
+        // p38 操作日志：菜单显隐来源定位，区分点按穿透
+        // 与用户主动点中心唤出。
+        viewModel.logReaderUi(
+            "菜单切换",
+            "visible=${!viewModel.state.value.menuVisible}",
+        )
         setMenuVisibility(!viewModel.state.value.menuVisible)
     }
 

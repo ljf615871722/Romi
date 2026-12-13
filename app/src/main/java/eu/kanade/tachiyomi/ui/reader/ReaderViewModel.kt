@@ -1745,6 +1745,11 @@ class ReaderViewModel(
     }
 
     /** p36 原图/译图切换与长按预览入操作日志（不退出翻译模式）。 */
+    /** p38 阅读器 UI 事件入操作日志（菜单切换/点按穿透抑制）。 */
+    fun logReaderUi(event: String, detail: String) {
+        mangaPageTranslator.logOperation(event, detail)
+    }
+
     fun logOriginalToggle(original: Boolean, peek: Boolean) {
         mangaPageTranslator.logOperation(
             if (peek) "长按预览" else "原图译图切换",

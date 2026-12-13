@@ -154,6 +154,10 @@ fun TranslatedPageOverlay(
     // p37 译图底色跟随阅读器背景色设置（含智能背景采样
     // 色），不再写死黑色——白页上下不再是刺眼黑边。
     backgroundColor: Color = Color.Black,
+    // p38：菜单可见时控件下移避开顶栏，不与顶栏重叠；
+    // 控件点击回调给 Activity 做点按穿透抑制（见下）。
+    menuVisible: Boolean = false,
+    onControlTap: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (bitmap == null && !isTranslating) return
@@ -371,6 +375,9 @@ fun TranslatedPageOverlay(
         // 状态牌/进度卡在手势层外（同 p32 按钮），点击不被吞。
         // 翻译中是进度卡，译图/原图时是状态小牌；
         // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
+        // p38 顶栏是悬浮药丸（状态栏下约 56dp），菜单
+        // 可见时控件整体下移 64dp 避开；沉浸时贴顶。
+        val controlTopPadding = if (menuVisible) 80.dp else 16.dp
         val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         val cardBorder = BorderStroke(
             width = 1.dp,
@@ -381,7 +388,7 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
                 shape = MaterialTheme.shapes.large,
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -431,11 +438,11 @@ fun TranslatedPageOverlay(
             }
         } else if (bitmap != null) {
             Surface(
-                onClick = { detailExpanded = !detailExpanded },
+                onClick = { onControlTap(); detailExpanded = !detailExpanded },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
                 shape = MaterialTheme.shapes.large,
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -488,6 +495,7 @@ fun TranslatedPageOverlay(
         // 可切，按钮作「取消」逃生口，仍在手势层外（p32）。
         Button(
             onClick = {
+                onControlTap()
                 if (bitmap == null) {
                     onDismiss()
                 } else {
@@ -498,7 +506,7 @@ fun TranslatedPageOverlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
             shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),

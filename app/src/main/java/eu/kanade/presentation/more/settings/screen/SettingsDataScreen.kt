@@ -450,8 +450,21 @@ data object SettingsDataScreen : SearchableSettings {
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             )
                         }
-                        // p36：清空是次要破坏性操作，收进内容区，
-                        // 不与关闭/复制同级堆在按钮行。
+                    }
+                },
+                // p38：清空收进内容区不好找（Boss 真机反馈），
+                // 改回弹窗底部一排：复制 / 清空 / 关闭。
+                confirmButton = {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                context.getSystemService<ClipboardManager>()
+                                    ?.setPrimaryClip(
+                                        ClipData.newPlainText("翻译操作日志", logText),
+                                    )
+                                context.toast("日志已复制")
+                            },
+                        ) { Text("复制") }
                         TextButton(
                             onClick = {
                                 scope.launch {
@@ -462,22 +475,9 @@ data object SettingsDataScreen : SearchableSettings {
                                     refreshKey++
                                 }
                             },
-                        ) { Text("清空日志") }
+                        ) { Text("清空") }
+                        TextButton(onClick = { showLog = false }) { Text("关闭") }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showLog = false }) { Text("关闭") }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            context.getSystemService<ClipboardManager>()
-                                ?.setPrimaryClip(
-                                    ClipData.newPlainText("翻译操作日志", logText),
-                                )
-                            context.toast("日志已复制")
-                        },
-                    ) { Text("复制") }
                 },
             )
         }
