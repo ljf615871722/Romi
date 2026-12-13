@@ -141,37 +141,68 @@ class PpOcrMangaEngine(
         private val assetPath: String,
         private val xnnpackThreads: Int,
     ) {
-        @Volatile
-        private var current: Pair<OrtSession, Boolean>? = null
+        // p11 引用计数生命周期：ORT session 并发 run 本身安全，
+        // IllegalState 多为已关闭 session 被复用。旧 holder 重建
+        // CPU session 时旧 XNNPACK session 不关闭（泄漏）且无
+        // 世代标记，并发线程可能拿旧引用反复失败。现在：
+        // acquire/release 计数，退役 session 等在途 run 全部
+        // 结束才 close，close 后绝不再发给新 run。
+        private class Entry(val session: OrtSession, val xnnpack: Boolean) {
+            var inFlight = 0
+            var retired = false
+        }
 
-        fun session(): OrtSession =
-            current?.first ?: synchronized(this) {
-                current?.first ?: createSession(assetPath, xnnpackThreads)
-                    .also { current = it }.first
+        private var current: Entry? = null
+
+        fun session(): OrtSession = synchronized(this) {
+            (current ?: createEntry(xnnpackThreads).also { current = it }).session
+        }
+
+        private fun createEntry(threads: Int): Entry {
+            val (session, xnnpack) = createSession(assetPath, threads)
+            return Entry(session, xnnpack)
+        }
+
+        private fun acquireLocked(): Entry = synchronized(this) {
+            val entry = current ?: createEntry(xnnpackThreads).also { current = it }
+            entry.inFlight++
+            entry
+        }
+
+        private fun release(entry: Entry) {
+            val toClose = synchronized(this) {
+                entry.inFlight--
+                if (entry.retired && entry.inFlight == 0) entry.session else null
             }
+            toClose?.let { runCatching { it.close() } }
+        }
 
         fun run(input: FloatArray, shape: LongArray): FloatArray {
-            val cur = current ?: synchronized(this) {
-                current ?: createSession(assetPath, xnnpackThreads).also { current = it }
-            }
-            return try {
-                runModel(cur.first, input, shape)
+            val entry = acquireLocked()
+            try {
+                return runModel(entry.session, input, shape)
             } catch (e: Throwable) {
-                if (!cur.second) throw e
+                if (!entry.xnnpack) throw e
                 logcat(LogPriority.WARN, e) {
                     "XNNPACK run failed, rebuild CPU session: $assetPath"
                 }
                 val cpu = synchronized(this) {
-                    // 另一线程可能已重建，避免重复建。
                     val latest = current
-                    if (latest != null && !latest.second) {
+                    if (latest != null && !latest.xnnpack) {
                         latest
                     } else {
-                        createSession(assetPath, xnnpackThreads = 0)
-                            .also { current = it }
+                        entry.retired = true
+                        createEntry(threads = 0).also { current = it }
                     }
                 }
-                runModel(cpu.first, input, shape)
+                cpu.let { synchronized(this) { it.inFlight++ } }
+                try {
+                    return runModel(cpu.session, input, shape)
+                } finally {
+                    release(cpu)
+                }
+            } finally {
+                release(entry)
             }
         }
     }
@@ -187,6 +218,7 @@ class PpOcrMangaEngine(
         private set
 
     override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = withContext(Dispatchers.Default) {
+        check(!bitmap.isRecycled) { "bitmap recycled before manga OCR" }
         val detStart = System.currentTimeMillis()
         val boxes = detect(bitmap)
         val detMs = System.currentTimeMillis() - detStart

@@ -10,7 +10,11 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -29,8 +33,41 @@ class MlKitOcrEngine : OcrEngine {
         TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
     }
 
-    override suspend fun recognize(bitmap: Bitmap): List<OcrLine> {
-        val ocrText = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitTask()
+    // p11：同一 recognizer 串行 process。预翻译/本页并发调用
+    // + 调用方 recycle 原图竞态，是 ML Kit 回退失败嫌疑之一。
+    private val processMutex = Mutex()
+
+    @Volatile
+    private var warmedUp = false
+
+    /** 阅读器打开即预热：首次 process 冷加载模型常超回退预算。 */
+    fun preload() {
+        if (warmedUp) return
+        warmedUp = true
+        Thread {
+            try {
+                val tiny = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                recognizer.process(InputImage.fromBitmap(tiny, 0))
+                    .addOnCompleteListener { tiny.recycle() }
+                logcat(LogPriority.INFO) { "ML Kit OCR recognizer warmed up" }
+            } catch (e: Throwable) {
+                warmedUp = false
+                logcat(LogPriority.WARN, e) { "ML Kit OCR warmup failed" }
+            }
+        }.apply { isDaemon = true; name = "mlkit-ocr-preload" }.start()
+    }
+
+    override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = processMutex.withLock {
+        check(!bitmap.isRecycled) { "bitmap recycled before ML Kit OCR" }
+        // 防御副本：调用方可能在 process 期间 recycle 原图
+        // （预翻译 finally/翻页），HARDWARE config ML Kit 也不支持。
+        val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            ?: throw IllegalStateException("bitmap copy failed config=${bitmap.config}")
+        val ocrText = try {
+            recognizer.process(InputImage.fromBitmap(copy, 0)).awaitTask()
+        } finally {
+            copy.recycle()
+        }
         val lines = mutableListOf<OcrLine>()
         for (block in ocrText.textBlocks) {
             for (line in block.lines) {

@@ -1155,6 +1155,13 @@ class ReaderViewModel(
                     )
                 }
             }
+            // p11：原图延迟回收。OCR 超时放弃后 native 仍可能在
+            // 读这张 bitmap，立即 recycle 会让后台 OCR/ML Kit
+            // 抛 IllegalState 或崩 native；20s 后再回收。
+            appScope.launch(Dispatchers.IO) {
+                delay(20_000)
+                bitmap.recycle()
+            }
             if (partialBitmaps.isNotEmpty()) {
                 appScope.launch(Dispatchers.IO) {
                     delay(3_000)
@@ -1195,8 +1202,8 @@ class ReaderViewModel(
             logcat(LogPriority.ERROR, e) { "Manga page translation crashed" }
             PageTranslationState.Error(
                 TranslationError.Failed,
-                "管线:${e.javaClass.simpleName}" +
-                    (e.message?.let { ":${it.take(80)}" } ?: ""),
+                "段:管线\n${e.javaClass.name}" +
+                    (e.message?.let { ": $it" } ?: ""),
             )
         }
     }
@@ -1238,7 +1245,11 @@ class ReaderViewModel(
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "Prefetch translation failed" }
             } finally {
-                bitmap.recycle()
+                // p11：同上，延迟回收防后台 OCR 读已回收 bitmap。
+                appScope.launch(Dispatchers.IO) {
+                    delay(20_000)
+                    bitmap.recycle()
+                }
             }
         }
     }

@@ -82,9 +82,23 @@ sealed interface PageTranslationResult {
     data object NoTextFound : PageTranslationResult
 
     data class Failed(val cause: Throwable, val stage: String = "未知") : PageTranslationResult {
-        /** 上屏诊断：段 + 异常类名 + 信息，下次截图定位（p10）。 */
-        val detail: String get() = "$stage:${cause.javaClass.simpleName}" +
-            (cause.message?.let { ":${it.take(80)}" } ?: "")
+        /**
+         * 上屏诊断（p11 完整版，不截断）：段 + 异常类名 + 完整信息
+         * + cause 链。p10 toast 截断看不全双因，改对话框多行显示。
+         */
+        val detail: String get() = buildString {
+            append("段:").append(stage).append('\n')
+            var t: Throwable? = cause
+            var depth = 0
+            while (t != null && depth < 5) {
+                if (depth > 0) append("caused by: ")
+                append(t.javaClass.name)
+                t.message?.let { append(": ").append(it) }
+                append('\n')
+                t = t.cause
+                depth++
+            }
+        }.trimEnd()
     }
 }
 
@@ -243,8 +257,16 @@ class MangaPageTranslator(
         var mangaDetected = 0
         var mangaFiltered = 0
         var mangaError: String? = null
+        var mangaCause: Throwable? = null
+        var mlKitCause: Throwable? = null
         val mangaLines = try {
-            if (!ocrMutex.tryLock()) throw IllegalStateException("OCR busy")
+            // p11：等锁而非 tryLock 即失败。上一页 OCR 超时放弃后
+            // native 仍占锁（预翻译/连翻），旧逻辑新页立刻
+            // IllegalStateException("OCR busy") 走 ML Kit，ML Kit
+            // 再超时即双因整页失败——真机 toast 实锤链。等锁上限
+            // 2.5s，拿到锁正常跑漫画 OCR；等不到才回退。
+            val locked = withTimeoutOrNull(2_500L) { ocrMutex.lock(); true } ?: false
+            if (!locked) throw IllegalStateException("OCR busy(wait 2.5s)")
             // 锁在 async finally 里释放：超时放弃等待时 native 还在跑，
             // 锁必须占到它真结束，防 ORT session 并发 run。
             val deferred = ocrScope.async {
@@ -268,8 +290,9 @@ class MangaPageTranslator(
         } catch (e: Throwable) {
             // 异常类名进诊断小字：此前异常和空结果都显示「漫画检出0」，
             // 分不清是抛了还是真空（2026-12-12 深挖教训）。
+            mangaCause = e
             mangaError = e.javaClass.simpleName +
-                (e.message?.let { ":${it.take(60)}" } ?: "")
+                (e.message?.let { ":$it" } ?: "")
             logcat(LogPriority.WARN, e) { "Manga OCR failed, falling back to ML Kit OCR" }
             emptyList()
         }
@@ -289,8 +312,10 @@ class MangaPageTranslator(
         }
         logcat(LogPriority.WARN) { "Manga OCR empty, falling back to ML Kit OCR" }
         // 剩余预算不够翻译就不跑 ML Kit OCR 雪上加霜，直接空结果。
-        val mlKitBudget = (deadlineMs - System.currentTimeMillis() - 4_000L)
-            .coerceIn(0L, 2_000L)
+        // p11：ML Kit 预算 2s→3.5s、翻译预留 4s→3s。冷启动
+        // recognizer 首次 process 常超 2s，旧预算必 Timeout 双因失败。
+        val mlKitBudget = (deadlineMs - System.currentTimeMillis() - 3_000L)
+            .coerceIn(0L, 3_500L)
         var mlKitError: String? = null
         val mlKitRaw = if (mlKitBudget < 600L) {
             emptyList()
@@ -303,14 +328,18 @@ class MangaPageTranslator(
             } catch (e: Throwable) {
                 // p10：ML Kit OCR 异常此前未捕获，直达整页 Failed
                 // 且无诊断；现在记录原因，两边都失败时带双因上屏。
+                mlKitCause = e
                 mlKitError = e.javaClass.simpleName +
-                    (e.message?.let { ":${it.take(60)}" } ?: "")
+                    (e.message?.let { ":$it" } ?: "")
                 logcat(LogPriority.WARN, e) { "ML Kit OCR failed" }
                 emptyList()
             }
         }
         if (mlKitRaw.isEmpty() && mangaError != null && mlKitError != null) {
-            throw IllegalStateException("漫画OCR[$mangaError] MLKitOCR[$mlKitError]")
+            throw IllegalStateException(
+                "漫画OCR[$mangaError] MLKitOCR[$mlKitError]",
+                mangaCause ?: mlKitCause,
+            )
         }
         val mlKitResult = filterLines(mlKitRaw)
         val mlKitLines = mlKitResult.kept
@@ -342,6 +371,7 @@ class MangaPageTranslator(
 
     fun preloadEngine() {
         mangaOcr.preload()
+        mlKitOcr.preload()
         (engine as? CompositeTranslationEngine)?.preloadSakura()
     }
 

@@ -14,6 +14,9 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -270,12 +274,15 @@ class ReaderActivity : BaseActivity() {
 
                 // 日漫本地翻译 P0：译图覆盖层（翻页自动退出，见 ReaderViewModel）。
                 val translationState by viewModel.translationState.collectAsState()
+                // p11：失败完整原因对话框（多行可选中复制），
+                // toast 只留短句——p10 长 detail 被 toast 截断看不全。
+                var translationErrorDetail by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(translationState) {
                     val error = translationState as? ReaderViewModel.PageTranslationState.Error
                     if (error != null) {
-                        // p10：失败带段+异常类名上屏，截图定位。
                         if (error.detail != null) {
-                            toast("翻译失败（${error.detail}），点一下重试")
+                            toast("翻译失败，点一下重试")
+                            translationErrorDetail = error.detail
                         } else toast(
                             when (error.kind) {
                                 ReaderViewModel.TranslationError.ModelNotReady ->
@@ -290,6 +297,37 @@ class ReaderActivity : BaseActivity() {
                         )
                         viewModel.consumeTranslationError()
                     }
+                }
+                translationErrorDetail?.let { detail ->
+                    AlertDialog(
+                        onDismissRequest = { translationErrorDetail = null },
+                        title = { Text("翻译失败原因") },
+                        text = {
+                            SelectionContainer(
+                                Modifier.verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(detail)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { translationErrorDetail = null }) {
+                                Text("关闭")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    val clipboard = getSystemService<ClipboardManager>()
+                                    clipboard?.setPrimaryClip(
+                                        ClipData.newPlainText("翻译失败原因", detail),
+                                    )
+                                    toast("已复制")
+                                },
+                            ) {
+                                Text("复制")
+                            }
+                        },
+                    )
                 }
                 val overlayReadingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
                 TranslatedPageOverlay(
