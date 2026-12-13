@@ -472,7 +472,7 @@ class PpOcrMangaEngine(
             longArrayOf(1, 3, REC_HEIGHT.toLong(), prepared.targetW.toLong()),
         )
         val steps = probs.size / vocab.size
-        if (steps <= 0) return emptyList()
+        if (steps <= 0) return null
         val (text, confidence) = decodeCtc(probs, 0, steps)
         if (text.isEmpty()) return null
         return OcrLine(text, Rect(box), confidence, prepared.vertical)
