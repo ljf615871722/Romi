@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.translate
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import java.util.Collections
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
@@ -157,6 +158,28 @@ class PpOcrMangaEngine(
         // 结束才 close，close 后绝不再发给新 run。
         private var current: SessionEntry? = null
 
+        // p12 ORT 真取消：每次 run 建 OrtSession.RunOptions 并登记，
+        // 超时/翻页时 terminateActiveRuns() 从另一线程 setTerminate(true)，
+        // native Run 真停、锁秒释放（旧分离等待 native 照跑占锁，
+        // 是连锁 busy/超时失败治本点，大肥鱼 p12 头号）。
+        // 签名实查 ORT 1.32.0 AAR classes.jar：RunOptions() 无参构造、
+        // setTerminate(Z)V、close()、session.run(Map, RunOptions)。
+        private val activeOptions: MutableSet<OrtSession.RunOptions> =
+            Collections.newSetFromMap(
+                java.util.concurrent.ConcurrentHashMap<OrtSession.RunOptions, Boolean>(),
+            )
+        private val terminatedOptions: MutableSet<OrtSession.RunOptions> =
+            Collections.newSetFromMap(
+                java.util.concurrent.ConcurrentHashMap<OrtSession.RunOptions, Boolean>(),
+            )
+
+        fun terminateActiveRuns() {
+            for (options in activeOptions) {
+                terminatedOptions += options
+                runCatching { options.setTerminate(true) }
+            }
+        }
+
         fun session(): OrtSession = synchronized(this) {
             (current ?: createEntry(xnnpackThreads).also { current = it }).session
         }
@@ -182,9 +205,16 @@ class PpOcrMangaEngine(
 
         fun run(input: FloatArray, shape: LongArray): FloatArray {
             val entry = acquireLocked()
+            val options = OrtSession.RunOptions()
+            activeOptions += options
             try {
-                return runModel(entry.session, input, shape)
+                return runModel(entry.session, input, shape, options)
             } catch (e: Throwable) {
+                // 被真取消的 run 不许 XNNPACK 回落重跑一遍（那等于
+                // 取消了个寂寞，还继续占锁）；直接抛给上层走回退。
+                if (options in terminatedOptions) {
+                    throw IllegalStateException("OCR terminated", e)
+                }
                 if (!entry.xnnpack) throw e
                 logcat(LogPriority.WARN, e) {
                     "XNNPACK run failed, rebuild CPU session: $assetPath"
@@ -200,11 +230,14 @@ class PpOcrMangaEngine(
                 }
                 cpu.let { synchronized(this) { it.inFlight++ } }
                 try {
-                    return runModel(cpu.session, input, shape)
+                    return runModel(cpu.session, input, shape, options)
                 } finally {
                     release(cpu)
                 }
             } finally {
+                activeOptions -= options
+                terminatedOptions -= options
+                runCatching { options.close() }
                 release(entry)
             }
         }
@@ -216,11 +249,36 @@ class PpOcrMangaEngine(
      * pmax≈0 → 输入或模型在真机跑偏；pmax 正常但框 0 → 后处理问题；
      * 框正常但行 0 → rec 问题。MangaPageTranslator 拼进诊断小字。
      */
+    /** 真取消正在跑的 det/rec Run（OCR 超时/翻页时上层调用）。 */
+    fun terminateActiveRuns() {
+        detHolder.terminateActiveRuns()
+        recHolder.terminateActiveRuns()
+    }
+
     @Volatile
     var lastRunInfo: String = "未运行"
         private set
 
     override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = withContext(Dispatchers.Default) {
+        // p12 bitmap 所有权：入口防御副本归本引擎所有、用完才回收，
+        // 源图绝不回收。真机实锤 cannot use a recycled source in
+        // createBitmap——整页 det 的 tile 与源图同一对象被 recycle
+        // （见 detect），或调用方延迟回收与后台 OCR 竞态。副本在
+        // recognize 真结束（native 跑完）才回收，调用方超时放弃
+        // 等待也不影响（本函数在 ocrScope async 里，不被取消）。
+        check(!bitmap.isRecycled) { "bitmap recycled before manga OCR" }
+        val owned = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            ?: throw IllegalStateException(
+                "bitmap copy failed before manga OCR config=${bitmap.config}",
+            )
+        try {
+            recognizeOwned(owned)
+        } finally {
+            if (owned !== bitmap) owned.recycle()
+        }
+    }
+
+    private suspend fun recognizeOwned(bitmap: Bitmap): List<OcrLine> {
         check(!bitmap.isRecycled) { "bitmap recycled before manga OCR" }
         val detStart = System.currentTimeMillis()
         val boxes = detect(bitmap)
@@ -300,13 +358,25 @@ class PpOcrMangaEngine(
         val all = coroutineScope {
             tiles.map { (top, bottom) ->
                 async {
-                    val tile = Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
+                    check(!bitmap.isRecycled) { "bitmap recycled before det tile" }
+                    // p12 根因实锤：整页 tile 时 createBitmap(源,0,0,宽,高)
+                    // 返回源图本身（Android 同尺寸子集不复制），旧代码
+                    // finally tile.recycle() 把源图回收了，rec 再
+                    // createBitmap 即 cannot use a recycled source，
+                    // ML Kit 也报 recycled——4.6.58 起整页 det 后
+                    // 新页全失败、只有缓存页成功，正是这条。
+                    val wholePage = top == 0 && bottom == bitmap.height
+                    val tile = if (wholePage) {
+                        bitmap
+                    } else {
+                        Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
+                    }
                     try {
                         detectTile(tile, longSide).map { box ->
                             DetBox(Rect(box.rect).apply { offset(0, top) }, box.score)
                         }
                     } finally {
-                        tile.recycle()
+                        if (tile !== bitmap) tile.recycle()
                     }
                 }
             }.awaitAll().flatten()
@@ -333,6 +403,7 @@ class PpOcrMangaEngine(
 
     /** 单块检测，返回块坐标系下的文字行矩形（已 unclip 外扩）。 */
     private fun detectTile(bitmap: Bitmap, longSide: Int): List<DetBox> {
+        check(!bitmap.isRecycled) { "bitmap recycled before det tile" }
         val pageW = bitmap.width
         val pageH = bitmap.height
         // p9：绝不上采样（ratio<=1），像素预算封顶防长条图爆算力。
@@ -482,10 +553,15 @@ class PpOcrMangaEngine(
     )
 
     private fun prepareRecInput(bitmap: Bitmap, box: Rect): RecInput? {
-        val cropW = box.width()
-        val cropH = box.height()
+        if (bitmap.isRecycled) return null
+        // 框夹回图内：越界 createBitmap 抛 IllegalArgument，
+        // 旧代码无防护，一框越界整批 rec 失败回退逐行再抛。
+        val left = box.left.coerceIn(0, bitmap.width - 1)
+        val top = box.top.coerceIn(0, bitmap.height - 1)
+        val cropW = min(box.width(), bitmap.width - left)
+        val cropH = min(box.height(), bitmap.height - top)
         if (cropW <= 0 || cropH <= 0) return null
-        var crop = Bitmap.createBitmap(bitmap, box.left, box.top, cropW, cropH)
+        var crop = Bitmap.createBitmap(bitmap, left, top, cropW, cropH)
         val vertical = cropH > cropW
         if (vertical) {
             // 竖排逆时针转 90° 成横排（官方示例 ROTATE_90_COUNTERCLOCKWISE）
@@ -493,17 +569,20 @@ class PpOcrMangaEngine(
                 crop, 0, 0, cropW, cropH,
                 Matrix().apply { postRotate(-90f) }, true,
             )
-            crop.recycle()
+            // p12：crop 可能与源图同一对象（整页框），绝不回收源图；
+            // rotated 与 crop 同一对象时也不回收。
+            if (crop !== bitmap && rotated !== crop) crop.recycle()
             crop = rotated
         }
         // p9 宽度护栏：异常大框 w 无上限会单行吃数百 ms。
         val targetW = max(16, (REC_HEIGHT.toFloat() * crop.width / max(1, crop.height)).roundToInt())
             .coerceAtMost(MAX_REC_WIDTH)
+        if (crop.isRecycled) return null
         val resized = Bitmap.createScaledBitmap(crop, targetW, REC_HEIGHT, true)
         val pixels = IntArray(targetW * REC_HEIGHT)
         resized.getPixels(pixels, 0, targetW, 0, 0, targetW, REC_HEIGHT)
         if (resized !== crop) resized.recycle()
-        crop.recycle()
+        if (crop !== bitmap) crop.recycle()
 
         // BGR + (x/255 - 0.5) / 0.5（照官方示例，p9 查表）
         val input = FloatArray(3 * targetW * REC_HEIGHT)
@@ -628,14 +707,19 @@ class PpOcrMangaEngine(
     // ---------- ORT 基础 ----------
 
     /** 跑一次模型：FP32 输入张量（模型图边界有 Cast 转 FP16），输出读回 FloatArray。 */
-    private fun runModel(session: OrtSession, input: FloatArray, shape: LongArray): FloatArray {
+    private fun runModel(
+        session: OrtSession,
+        input: FloatArray,
+        shape: LongArray,
+        options: OrtSession.RunOptions,
+    ): FloatArray {
         val buffer = ByteBuffer.allocateDirect(input.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
         buffer.put(input)
         buffer.rewind()
         OnnxTensor.createTensor(env, buffer, shape).use { tensor ->
-            session.run(mapOf(INPUT_NAME to tensor)).use { result ->
+            session.run(mapOf(INPUT_NAME to tensor), options).use { result ->
                 val output = result[0] as OnnxTensor
                 val floatBuffer = output.floatBuffer
                 val out = FloatArray(floatBuffer.remaining())

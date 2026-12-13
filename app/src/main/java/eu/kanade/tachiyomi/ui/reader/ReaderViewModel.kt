@@ -1076,7 +1076,15 @@ class ReaderViewModel(
         val previous = mutableTranslationState.value as? PageTranslationState.Showing
         translatedPageKey = pageKey(page)
         mutableTranslationState.value = PageTranslationState.Translating
-        previous?.bitmap?.recycle()
+        // p12：旧译图延迟回收，UI 可能还在画这一帧。
+        previous?.bitmap?.let { old ->
+            appScope.launch(Dispatchers.IO) {
+                delay(3_000)
+                if (old !== (mutableTranslationState.value as? PageTranslationState.Showing)?.bitmap) {
+                    old.recycle()
+                }
+            }
+        }
         val cacheKey = translationCacheKey(page)
         // p9：不在此预载（与本页 OCR/推理抢 CPU 且占锁，
         // 真机等锁超时实锤）；预载已提前到阅读器 init。
@@ -1124,9 +1132,18 @@ class ReaderViewModel(
         return try {
             // 持久缓存优先：下次再看同一本直接秒出译图，
             // 不跑 OCR/Sakura；原图还没加载好也能出缓存。
-            val cached = mangaPageTranslator.cachedTranslatedPage(cacheKey)
-            if (cached != null) {
-                return PageTranslationState.Showing(cached, "缓存命中 · 秒出 · 译:缓存")
+            val cachedPage = mangaPageTranslator.cachedTranslatedPageWithQuality(cacheKey)
+            if (cachedPage != null) {
+                if (cachedPage.lowQuality) {
+                    // p12：低质量缓存先秒出，后台重译覆盖，
+                    // 下次打开是高质量（不永久钉死生硬译文）。
+                    backgroundRetranslateLowQuality(page, cacheKey)
+                    return PageTranslationState.Showing(
+                        cachedPage.bitmap,
+                        "缓存命中(低质量,后台重译中) · 秒出 · 译:缓存",
+                    )
+                }
+                return PageTranslationState.Showing(cachedPage.bitmap, "缓存命中 · 秒出 · 译:缓存")
             }
             if (mangaPageTranslator.isNoTextCached(cacheKey)) {
                 return PageTranslationState.Error(TranslationError.NoTextFound)
@@ -1146,7 +1163,7 @@ class ReaderViewModel(
             // 不整页等完。中间图延迟回收，防 UI 还在画就被 recycle。
             val partialBitmaps = mutableListOf<Bitmap>()
             val result = mangaPageTranslator.translatePage(bitmap) { blocks ->
-                if (translatedPageKey == pageKey(page)) {
+                if (translatedPageKey == pageKey(page) && !bitmap.isRecycled) {
                     val partial = TranslatedPageRenderer.render(bitmap, blocks)
                     partialBitmaps += partial
                     mutableTranslationState.value = PageTranslationState.Showing(
@@ -1155,13 +1172,11 @@ class ReaderViewModel(
                     )
                 }
             }
-            // p11：原图延迟回收。OCR 超时放弃后 native 仍可能在
-            // 读这张 bitmap，立即 recycle 会让后台 OCR/ML Kit
-            // 抛 IllegalState 或崩 native；20s 后再回收。
-            appScope.launch(Dispatchers.IO) {
-                delay(20_000)
-                bitmap.recycle()
-            }
+            // p12 bitmap 所有权定案：源图绝不 recycle，交 GC。
+            // p11 延迟 20s 回收仍与超时放弃的后台 OCR 竞态
+            // （native 跑超 20s 或等锁后才读图，真机 recycled
+            // 实锤）；OCR 引擎已各自防御副本，源图只供渲染，
+            // 渲染完无引用即被 GC，native 内存由系统回收。
             if (partialBitmaps.isNotEmpty()) {
                 appScope.launch(Dispatchers.IO) {
                     delay(3_000)
@@ -1179,8 +1194,12 @@ class ReaderViewModel(
                     )
                     if (copy != null) {
                         appScope.launch(Dispatchers.IO) {
-                            mangaPageTranslator.cacheTranslatedPage(cacheKey, copy)
-                            copy.recycle()
+                            mangaPageTranslator.cacheTranslatedPage(
+                                cacheKey,
+                                copy,
+                                result.lowQuality,
+                            )
+                            if (copy !== translated) copy.recycle()
                         }
                     }
                     PageTranslationState.Showing(translated, result.diagnostics.format())
@@ -1209,6 +1228,32 @@ class ReaderViewModel(
     }
 
     /**
+     * p12 低质量缓存后台重译：命中先秒出，本函数空闲时重跑
+     * 管线覆盖缓存（高质量才覆盖，仍低质量不反复刷）。
+     * 管线忙跳过；失败静默，下次命中再试。
+     */
+    private fun backgroundRetranslateLowQuality(page: ReaderPage, cacheKey: String) {
+        if (page.status != Page.State.Ready || page.stream == null) return
+        appScope.launch(Dispatchers.IO) {
+            delay(1_000)
+            if (mangaPageTranslator.isPipelineBusy()) return@launch
+            val bitmap = decodePageBitmap(page) ?: return@launch
+            try {
+                val result = mangaPageTranslator.translatePage(bitmap)
+                if (result is PageTranslationResult.Success && !result.lowQuality) {
+                    val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
+                    mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
+                    if (translated !== bitmap) translated.recycle()
+                    logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
+                }
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Background retranslate failed" }
+            }
+            // 源图不 recycle，交 GC（p12 所有权定案）。
+        }
+    }
+
+    /**
      * p9 预翻译下一页：当前页译图显示后，空闲时后台把下一页
      * 翻好写缓存，翻过去秒出。只在译图模式、下一页已就绪且
      * 无缓存时跑；翻页/退出译图立即取消（native 残余靠引擎
@@ -1226,15 +1271,24 @@ class ReaderViewModel(
             // p10：本页/上一页管线忙时预翻译直接跳过，绝不占锁
             // 连坐本页（翻页取消停不掉 native，锁会拖住新页）。
             if (mangaPageTranslator.isPipelineBusy()) return@launch
-            if (mangaPageTranslator.cachedTranslatedPage(cacheKey) != null) return@launch
+            // p12：高质量缓存跳过；低质量缓存允许预翻译重译覆盖。
+            if (mangaPageTranslator.cachedTranslatedPage(cacheKey) != null &&
+                !mangaPageTranslator.isCachedLowQuality(cacheKey)
+            ) {
+                return@launch
+            }
             if (mangaPageTranslator.isNoTextCached(cacheKey)) return@launch
             val bitmap = decodePageBitmap(next) ?: return@launch
             try {
                 when (val result = mangaPageTranslator.translatePage(bitmap)) {
                     is PageTranslationResult.Success -> {
                         val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
-                        mangaPageTranslator.cacheTranslatedPage(cacheKey, translated)
-                        translated.recycle()
+                        mangaPageTranslator.cacheTranslatedPage(
+                            cacheKey,
+                            translated,
+                            result.lowQuality,
+                        )
+                        if (translated !== bitmap) translated.recycle()
                     }
                     // p10：预翻译失败/无字不写缓存，防一次忙碌或
                     // 异常把该页永久钉成无字；翻到时实时重翻。
@@ -1245,11 +1299,7 @@ class ReaderViewModel(
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "Prefetch translation failed" }
             } finally {
-                // p11：同上，延迟回收防后台 OCR 读已回收 bitmap。
-                appScope.launch(Dispatchers.IO) {
-                    delay(20_000)
-                    bitmap.recycle()
-                }
+                // p12：源图绝不 recycle（见本页管线所有权定案），交 GC。
             }
         }
     }
@@ -1266,7 +1316,12 @@ class ReaderViewModel(
         translatedPageKey = null
         val showing = mutableTranslationState.value as? PageTranslationState.Showing
         mutableTranslationState.value = PageTranslationState.Idle
-        showing?.bitmap?.recycle()
+        showing?.bitmap?.let { old ->
+            appScope.launch(Dispatchers.IO) {
+                delay(3_000)
+                old.recycle()
+            }
+        }
     }
 
     /** UI 提示完错误后清掉，避免重组时重复弹。 */

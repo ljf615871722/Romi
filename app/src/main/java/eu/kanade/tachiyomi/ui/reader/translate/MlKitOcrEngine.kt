@@ -58,16 +58,24 @@ class MlKitOcrEngine : OcrEngine {
     }
 
     override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = processMutex.withLock {
-        check(!bitmap.isRecycled) { "bitmap recycled before ML Kit OCR" }
-        // 防御副本：调用方可能在 process 期间 recycle 原图
-        // （预翻译 finally/翻页），HARDWARE config ML Kit 也不支持。
-        val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-            ?: throw IllegalStateException("bitmap copy failed config=${bitmap.config}")
-        val ocrText = try {
-            recognizer.process(InputImage.fromBitmap(copy, 0)).awaitTask()
-        } finally {
-            copy.recycle()
-        }
+        // p12 bitmap 所有权：防御副本归本引擎，源图绝不回收。
+        // check 与 copy 之间源图仍可能被回收（竞态窗口），copy
+        // 对已回收源图返回 null 或抛错，统一转 IllegalState
+        // 带清原因，不让 IllegalArgument 裸奔上屏。
+        val copy = try {
+            check(!bitmap.isRecycled) { "bitmap recycled before ML Kit OCR" }
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalStateException("bitmap recycled before ML Kit OCR", e)
+        } ?: throw IllegalStateException(
+            "bitmap recycled before ML Kit OCR (copy null config=${bitmap.config})",
+        )
+        // p12：副本回收挂 Task 完成回调，不挂协程 finally。
+        // 调用方超时取消等待时 process 还在读副本，旧 finally
+        // 立即 recycle 是同类竞态；Task 真结束才回收。
+        val task = recognizer.process(InputImage.fromBitmap(copy, 0))
+        task.addOnCompleteListener { if (copy !== bitmap) copy.recycle() }
+        val ocrText = task.awaitTask()
         val lines = mutableListOf<OcrLine>()
         for (block in ocrText.textBlocks) {
             for (line in block.lines) {

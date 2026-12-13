@@ -44,9 +44,20 @@ class TranslatedPageCache(
 
     private fun noTextFile(key: String) = File(dir, "v${CACHE_VERSION}_$key.notext")
 
+    // p12 质量标记：低质量译文（ML Kit 兜底/部分/截断补）旁
+    // 存 .lowq 空标记，命中时先秒出、后台重译覆盖（大肥鱼条20）。
+    private fun lowQualityFile(key: String) = File(dir, "v${CACHE_VERSION}_$key.lowq")
+
+    /** 缓存命中结果：译图 + 是否低质量（待后台重译）。 */
+    data class CachedPage(val bitmap: Bitmap, val lowQuality: Boolean)
+
     /** 命中返回译图 Bitmap（调用方负责 recycle），未命中/损坏返回 null。 */
     @Synchronized
-    fun get(key: String): Bitmap? {
+    fun get(key: String): Bitmap? = getWithQuality(key)?.bitmap
+
+    /** 命中返回译图+质量标记，未命中/损坏返回 null。 */
+    @Synchronized
+    fun getWithQuality(key: String): CachedPage? {
         purgeOldVersions()
         val file = imageFile(key)
         if (!file.isFile || file.length() == 0L) return null
@@ -63,8 +74,13 @@ class TranslatedPageCache(
         }
         // LRU touch：最近看过的页最后淘汰。
         file.setLastModified(System.currentTimeMillis())
-        return bitmap
+        return CachedPage(bitmap, lowQualityFile(key).isFile)
     }
+
+    /** 该页缓存是否为低质量（不解码，只查标记）。 */
+    @Synchronized
+    fun isLowQuality(key: String): Boolean =
+        imageFile(key).isFile && lowQualityFile(key).isFile
 
     /** 该页之前判定无可译文字（纯图/全拟声），不用再跑 OCR。 */
     @Synchronized
@@ -81,7 +97,7 @@ class TranslatedPageCache(
      * （VM 传的是副本）。
      */
     @Synchronized
-    fun put(key: String, bitmap: Bitmap) {
+    fun put(key: String, bitmap: Bitmap, lowQuality: Boolean = false) {
         purgeOldVersions()
         try {
             dir.mkdirs()
@@ -95,6 +111,16 @@ class TranslatedPageCache(
                 tmp.delete()
             }
             noTextFile(key).delete()
+            // 质量标记与译图同生共死：高质量覆盖删标记，
+            // 低质量写入建标记等后台重译。
+            if (lowQuality) {
+                lowQualityFile(key).apply {
+                    if (!exists()) createNewFile()
+                    setLastModified(System.currentTimeMillis())
+                }
+            } else {
+                lowQualityFile(key).delete()
+            }
             trimToLimit()
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Cache translated page failed" }
@@ -211,7 +237,7 @@ class TranslatedPageCache(
         /** 2GB 上限，设置页可见占用、可清空。 */
         const val MAX_BYTES = 2L * 1024 * 1024 * 1024
 
-        private val FILE_NAME_REGEX = Regex("""v\d+_(-?\d+)-.+\.(jpg|notext)""")
+        private val FILE_NAME_REGEX = Regex("""v\d+_(-?\d+)-.+\.(jpg|notext|lowq)""")
 
         private val VERSION_REGEX = Regex("""^v(\d+)_""")
     }

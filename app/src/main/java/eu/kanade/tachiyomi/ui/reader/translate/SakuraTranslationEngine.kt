@@ -91,6 +91,21 @@ class SakuraTranslationEngine(
     var lastTiming: String = ""
         private set
 
+    /**
+     * p12 n_predict 截断检测：最近一次生成是否疑似被上限截断
+     * （未自然 stop 且解析缺气泡，或生成块数逼近 n_predict）。
+     * Composite 见截断时缺失气泡 ML Kit 补，不留空白框；
+     * 诊断小字标「截断x/y」。旧代码无 finish 检测，满页
+     * 末气泡空白无诊断（大肥鱼条12）。
+     */
+    @Volatile
+    var lastTruncated: Boolean = false
+        private set
+
+    @Volatile
+    var lastTruncationInfo: String = ""
+        private set
+
     private fun isPoisoned(): Boolean {
         if (!inferencePoisoned) return false
         if (System.currentTimeMillis() >= poisonedUntilMs) {
@@ -165,6 +180,8 @@ class SakuraTranslationEngine(
         // 推理结束（上限 LOCK_WAIT）再跑 Sakura，Boss 只要自然。
         // 等不到才退 ML Kit 并标明原因。
         lastFailureReason = ""
+        lastTruncated = false
+        lastTruncationInfo = ""
         val lockWait = minOf(LOCK_WAIT_MS, (budgetMs / 3).coerceAtLeast(300L))
         val lockStart = System.currentTimeMillis()
         val locked = withTimeoutOrNull(lockWait) {
@@ -205,10 +222,11 @@ class SakuraTranslationEngine(
                     val prompt = SakuraPrompt.buildPrompt(chunkTexts)
                     val chunkBudgetMs = (deadlineMs - System.currentTimeMillis())
                         .coerceAtLeast(500L)
+                    val nPredict = maxPredictTokens(chunkTexts)
                     val params = InferenceParameters(prompt)
                         .withTemperature(0.1f)
                         .withTopP(0.3f)
-                        .withNPredict(maxPredictTokens(chunkTexts))
+                        .withNPredict(nPredict)
                         .withStopStrings("<|im_end|>", "<|endoftext|>")
                         // p9：复用 slot KV 前缀（每页共享 system 前缀，
                         // 此前一个 cache 开关没开）；native 墙钟真停，
@@ -220,7 +238,7 @@ class SakuraTranslationEngine(
                     // p9 流式：generate 迭代器逐块收，解析出完整
                     // 气泡即回调上屏；块边界查 deadline 主动停，
                     // 已生成部分保留（部分交付），不整页等完。
-                    val output = streamComplete(llama, params, prompt, deadlineMs) { partial ->
+                    val streamResult = streamComplete(llama, params, prompt, deadlineMs) { partial ->
                         // p10：上屏回调（渲染）异常不能杀推理。
                         try {
                         if (onPartial != null) {
@@ -237,11 +255,32 @@ class SakuraTranslationEngine(
                         }
                     }
                     genMs += System.currentTimeMillis() - genStart
+                    val output = streamResult.text
                     outChars += output.length
                     doneChunks++
                     val parsed = SakuraPrompt.parseOutput(output, chunkTexts.size)
                     chunk.forEachIndexed { i, index ->
                         result[index] = parsed.getOrNull(i) ?: ""
+                    }
+                    // p12 截断判定：未自然 stop（deadline break /
+                    // tMax 停 / 流中断）且解析缺气泡，或生成块数
+                    // 逼近 n_predict 上限（≥95%）且缺气泡。
+                    val missingInChunk = parsed.count { it.isBlank() }
+                    val nearLimit = streamResult.chunks >= nPredict * 95 / 100
+                    if (missingInChunk > 0 &&
+                        (!streamResult.stoppedNaturally || nearLimit)
+                    ) {
+                        lastTruncated = true
+                        lastTruncationInfo =
+                            "截断$missingInChunk/${chunkTexts.size}" +
+                            "(块${streamResult.chunks}/$nPredict" +
+                            if (streamResult.stoppedNaturally) " stop)" else " 未stop)"
+                        if (lastFailureReason.isEmpty()) {
+                            lastFailureReason = lastTruncationInfo
+                        }
+                        logcat(LogPriority.WARN) {
+                            "Sakura truncation suspected: $lastTruncationInfo"
+                        }
                     }
                 }
                 if (result.all { it.isBlank() } && lastFailureReason.isEmpty()) {
@@ -253,7 +292,8 @@ class SakuraTranslationEngine(
                 maybeDowngradeThreads(genMs, outChars)
                 lastTiming = "锁${lockWaitMs / 100 / 10.0} 载${loadMs / 100 / 10.0} " +
                     "生${genMs / 100 / 10.0}s 字${texts.sumOf { it.length }}→$outChars " +
-                    "块$doneChunks/${chunks.size} 线程$loadedThreads"
+                    "块$doneChunks/${chunks.size} 线程$loadedThreads" +
+                    if (lastTruncationInfo.isEmpty()) "" else " $lastTruncationInfo"
                 result
             } catch (e: Throwable) {
                 lastFailureReason = "推理异常:${e.javaClass.simpleName}"
@@ -291,20 +331,33 @@ class SakuraTranslationEngine(
      * 上屏），deadline 到在块边界 break，use close 取消 native
      * task。generate 抛错时回退同步 complete 一次（API 兼容兜底）。
      */
+    /** 流式结果：全文 + 生成块数（近似 token）+ 是否自然 stop。 */
+    private data class StreamResult(
+        val text: String,
+        val chunks: Int,
+        val stoppedNaturally: Boolean,
+    )
+
     private fun streamComplete(
         llama: LlamaModel,
         params: InferenceParameters,
         prompt: String,
         deadlineMs: Long,
         onChunk: (String) -> Unit,
-    ): String {
+    ): StreamResult {
         val sb = StringBuilder()
+        var chunks = 0
+        var stoppedNaturally = false
         try {
             llama.generate(params).use { iterable ->
                 for (out in iterable) {
+                    chunks++
                     sb.append(out.text)
                     onChunk(sb.toString())
-                    if (out.stop) break
+                    if (out.stop) {
+                        stoppedNaturally = true
+                        break
+                    }
                     if (System.currentTimeMillis() > deadlineMs) break
                 }
             }
@@ -318,11 +371,14 @@ class SakuraTranslationEngine(
                     .withTopP(0.3f)
                     .withNPredict(512)
                     .withStopStrings("<|im_end|>", "<|endoftext|>")
-                return llama.complete(plain)
+                val text = llama.complete(plain)
+                // 同步回退无 stop 信息：按未自然 stop 记，截断
+                // 判定再结合缺气泡，不单独误报。
+                return StreamResult(text, chunks, stoppedNaturally = false)
             }
             logcat(LogPriority.WARN, e) { "Sakura stream interrupted, keep partial" }
         }
-        return sb.toString()
+        return StreamResult(sb.toString(), chunks, stoppedNaturally)
     }
 
     /**

@@ -59,13 +59,19 @@ data class TranslationDiagnostics(
     val ocrMs: Long = 0,
     /** 翻译段耗时 ms。 */
     val translateMs: Long = 0,
+    /**
+     * p12 结构化 trace：排队/预算/EP/质量一串，诊断小字与
+     * 失败对话框都带（大肥鱼条27/28，锁持有者观测）。
+     */
+    val trace: String = "",
 ) {
     fun format(): String =
         "$engineName 检出$detectedLines 保留$keptLines 过滤$filteredLines " +
             "丢簇$droppedClusters(拟声$droppedSoundEffects" +
             "/碎片$droppedFragments/包含$droppedContained/垃圾$droppedGarbage) 气泡$blocks" +
             (if (translationEngine.isEmpty()) "" else " 译:$translationEngine") +
-            " OCR${ocrMs / 100 / 10.0}s 译${translateMs / 100 / 10.0}s"
+            " OCR${ocrMs / 100 / 10.0}s 译${translateMs / 100 / 10.0}s" +
+            (if (trace.isEmpty()) "" else " [$trace]")
 }
 
 /** 翻译一页的结果。失败原因分开，UI 给不同的中文提示。 */
@@ -73,6 +79,8 @@ sealed interface PageTranslationResult {
     data class Success(
         val blocks: List<TranslatedBlock>,
         val diagnostics: TranslationDiagnostics,
+        /** p12：低质量译文（ML Kit/部分/截断），入缓存带标记待重译。 */
+        val lowQuality: Boolean = false,
     ) : PageTranslationResult
 
     /** 翻译模型还没下好（没 Wi-Fi 或下载失败）。 */
@@ -81,7 +89,12 @@ sealed interface PageTranslationResult {
     /** OCR 没认出可译的日文（可能是纯图页或全是拟声词）。 */
     data object NoTextFound : PageTranslationResult
 
-    data class Failed(val cause: Throwable, val stage: String = "未知") : PageTranslationResult {
+    data class Failed(
+        val cause: Throwable,
+        val stage: String = "未知",
+        /** p12 结构化 trace，失败对话框一并复制。 */
+        val trace: String = "",
+    ) : PageTranslationResult {
         /**
          * 上屏诊断（p11 完整版，不截断）：段 + 异常类名 + 完整信息
          * + cause 链。p10 toast 截断看不全双因，改对话框多行显示。
@@ -98,6 +111,7 @@ sealed interface PageTranslationResult {
                 t = t.cause
                 depth++
             }
+            if (trace.isNotEmpty()) append("trace: ").append(trace).append('\n')
         }.trimEnd()
     }
 }
@@ -138,10 +152,22 @@ class MangaPageTranslator(
         // p8 总截止：管线入口起 12.8s（VM 15s 封顶留解码/渲染余量）。
         // 各段预算从截止倒推，不再各段上限相加超过总封顶——
         // 旧账 OCR4+等锁3.5+推理9+回退2.5=19s，经常失败主因。
-        val deadlineMs = System.currentTimeMillis() + PIPELINE_DEADLINE_MS
+        val pipelineStartMs = System.currentTimeMillis()
+        val deadlineMs = pipelineStartMs + PIPELINE_DEADLINE_MS
+        // p12 所有权：源图已回收直接失败带 trace，不进 OCR
+        // 裸抛 createBitmap 异常。源图归调用方，管线绝不回收；
+        // OCR 引擎各自防御副本（见 PpOcr/MlKit）。
+        if (bitmap.isRecycled) {
+            return PageTranslationResult.Failed(
+                IllegalStateException("bitmap recycled before pipeline"),
+                "OCR",
+                trace = "src=recycled budget=${PIPELINE_DEADLINE_MS}ms",
+            )
+        }
         // ensureModel 只给 1.5s：模型已就绪时瞬时返回；没就绪
         // 等下载不如直接报未就绪/走回退，不吃翻译预算。
         var stage = "模型检查"
+        val ensureStartMs = System.currentTimeMillis()
         val modelReady = try {
             withTimeoutOrNull(1_500L) { engine.ensureModel() } ?: false
         } catch (e: CancellationException) {
@@ -206,8 +232,23 @@ class MangaPageTranslator(
                 )
             }.filter { block -> isUsableTranslation(block.translatedText) }
             if (blocks.isEmpty()) return PageTranslationResult.NoTextFound
+            val composite = engine as? CompositeTranslationEngine
+            val lowQuality = composite?.lastLowQuality == true ||
+                blocks.size < clusters.size
+            val trace = buildString {
+                append("ensure${System.currentTimeMillis() - ensureStartMs}ms")
+                append(" ocrWait${recognition.lockWaitMs}ms")
+                append(" ocr${recognition.ocrMs}ms")
+                append(" tr${translateMs}ms")
+                append(" budget${PIPELINE_DEADLINE_MS}ms")
+                append(" left${deadlineMs - System.currentTimeMillis()}ms")
+                append(" blocks${blocks.size}/${clusters.size}")
+                append(if (lowQuality) " quality=low" else " quality=high")
+                if (recognition.terminated) append(" ocrTerminated=1")
+            }
             PageTranslationResult.Success(
                 blocks = blocks,
+                lowQuality = lowQuality,
                 diagnostics = recognition.diagnostics.copy(
                     blocks = blocks.size,
                     droppedClusters = droppedClusters,
@@ -218,10 +259,11 @@ class MangaPageTranslator(
                     ocrMs = recognition.ocrMs,
                     translateMs = translateMs,
                     translationEngine =
-                        (engine as? CompositeTranslationEngine)?.let {
+                        composite?.let {
                             it.lastEngineUsed +
                                 if (it.sakuraTiming.isEmpty()) "" else " ${it.sakuraTiming}"
                         } ?: "",
+                    trace = trace,
                 ),
             )
         } catch (e: CancellationException) {
@@ -230,7 +272,13 @@ class MangaPageTranslator(
             // Error 也要兜住（UnsatisfiedLinkError/NoClassDefFoundError 等），
             // 变成 Failed 让 UI 弹提示，不要带崩阅读器。
             logcat(LogPriority.WARN, e) { "Manga page translation failed" }
-            PageTranslationResult.Failed(e, stage)
+            PageTranslationResult.Failed(
+                e,
+                stage,
+                trace = "elapsed${System.currentTimeMillis() - pipelineStartMs}ms" +
+                    " budget${PIPELINE_DEADLINE_MS}ms" +
+                    " ocrLocked=${ocrMutex.isLocked}",
+            )
         }
     }
 
@@ -247,6 +295,9 @@ class MangaPageTranslator(
         val lines: List<OcrLine>,
         val diagnostics: TranslationDiagnostics,
         val ocrMs: Long = 0,
+        /** p12 trace：OCR 等锁时长与是否触发真取消。 */
+        val lockWaitMs: Long = 0,
+        val terminated: Boolean = false,
     )
 
     private suspend fun recognizeWithFallback(
@@ -259,14 +310,25 @@ class MangaPageTranslator(
         var mangaError: String? = null
         var mangaCause: Throwable? = null
         var mlKitCause: Throwable? = null
+        var lockWaitMs = 0L
+        var terminated = false
         val mangaLines = try {
             // p11：等锁而非 tryLock 即失败。上一页 OCR 超时放弃后
             // native 仍占锁（预翻译/连翻），旧逻辑新页立刻
             // IllegalStateException("OCR busy") 走 ML Kit，ML Kit
             // 再超时即双因整页失败——真机 toast 实锤链。等锁上限
             // 2.5s，拿到锁正常跑漫画 OCR；等不到才回退。
+            val lockStartMs = System.currentTimeMillis()
             val locked = withTimeoutOrNull(2_500L) { ocrMutex.lock(); true } ?: false
-            if (!locked) throw IllegalStateException("OCR busy(wait 2.5s)")
+            lockWaitMs = System.currentTimeMillis() - lockStartMs
+            if (!locked) {
+                // p12：等锁超时说明上一页 native 还在跑，真取消它
+                // 释放锁（setTerminate），本页先走 ML Kit，
+                // 下一页不再连锁 busy。
+                mangaOcr.terminateActiveRuns()
+                terminated = true
+                throw IllegalStateException("OCR busy(wait 2.5s,terminated prev)")
+            }
             // 锁在 async finally 里释放：超时放弃等待时 native 还在跑，
             // 锁必须占到它真结束，防 ORT session 并发 run。
             val deferred = ocrScope.async {
@@ -280,7 +342,13 @@ class MangaPageTranslator(
             val ocrBudget = (deadlineMs - System.currentTimeMillis() - 5_000L)
                 .coerceIn(1_500L, 3_500L)
             val raw = withTimeoutOrNull(ocrBudget) { deferred.await() }
-                ?: throw IllegalStateException("OCR timeout")
+                ?: run {
+                    // p12 真取消：超时即 terminate 正在跑的 det/rec
+                    // Run，native 真停、锁秒释放，不再占锁拖下一页。
+                    mangaOcr.terminateActiveRuns()
+                    terminated = true
+                    throw IllegalStateException("OCR timeout(terminated)")
+                }
             mangaDetected = raw.size
             val result = filterLines(raw)
             mangaFiltered = result.filteredCount
@@ -301,6 +369,8 @@ class MangaPageTranslator(
             return Recognition(
                 lines = mangaLines,
                 ocrMs = System.currentTimeMillis() - ocrStart,
+                lockWaitMs = lockWaitMs,
+                terminated = terminated,
                 diagnostics = TranslationDiagnostics(
                     engineName = "漫画OCR ${mangaOcr.lastRunInfo}",
                     detectedLines = mangaDetected,
@@ -347,6 +417,8 @@ class MangaPageTranslator(
         return Recognition(
             lines = mlKitLines,
             ocrMs = System.currentTimeMillis() - ocrStart,
+            lockWaitMs = lockWaitMs,
+            terminated = terminated,
             diagnostics = TranslationDiagnostics(
                 engineName = if (mangaError != null) {
                     "MLKit(回退,漫画异常$mangaError)"
@@ -408,9 +480,16 @@ class MangaPageTranslator(
     /** 命中返回缓存译图，未命中 null。IO 线程调用。 */
     fun cachedTranslatedPage(key: String): Bitmap? = pageCache.get(key)
 
+    /** 命中返回译图+质量标记（低质量命中后台重译）。 */
+    fun cachedTranslatedPageWithQuality(key: String): TranslatedPageCache.CachedPage? =
+        pageCache.getWithQuality(key)
+
+    fun isCachedLowQuality(key: String): Boolean = pageCache.isLowQuality(key)
+
     fun isNoTextCached(key: String): Boolean = pageCache.isNoText(key)
 
-    fun cacheTranslatedPage(key: String, bitmap: Bitmap) = pageCache.put(key, bitmap)
+    fun cacheTranslatedPage(key: String, bitmap: Bitmap, lowQuality: Boolean = false) =
+        pageCache.put(key, bitmap, lowQuality)
 
     fun cacheNoText(key: String) = pageCache.putNoText(key)
 

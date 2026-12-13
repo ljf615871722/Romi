@@ -39,6 +39,15 @@ class CompositeTranslationEngine(
     var lastEngineUsed: String = ""
         private set
 
+    /**
+     * p12 缓存质量：最近一页是否为低质量译文（ML Kit 兜底 /
+     * Sakura 部分 / 截断补译）。低质量入缓存带标记，命中时
+     * 后台重译覆盖，不永久钉死生硬译文（大肥鱼条20）。
+     */
+    @Volatile
+    var lastLowQuality: Boolean = false
+        private set
+
     var choice: EngineChoice
         get() = if (prefs().getString(KEY_ENGINE, CHOICE_SAKURA) == CHOICE_MLKIT) {
             EngineChoice.MlKit
@@ -91,6 +100,7 @@ class CompositeTranslationEngine(
         val startMs = System.currentTimeMillis()
         if (choice == EngineChoice.MlKit) {
             lastEngineUsed = "MLKit(设置)"
+            lastLowQuality = true
             return try {
                 withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
                     mlKit.translate(texts)
@@ -126,12 +136,40 @@ class CompositeTranslationEngine(
         val missing = cleaned.indices.filter { cleaned[it].isBlank() }
         if (missing.isEmpty()) {
             lastEngineUsed = "Sakura"
+            lastLowQuality = false
             return cleaned
+        }
+        // p12 截断补译：n_predict 截断缺的气泡用 ML Kit 补上
+        // （空白框比风格割裂更伤阅读）；非截断的部分交付仍
+        // 留空不混排（采纳清单）。补译页标低质量入缓存重译。
+        if (missing.size < texts.size && sakura.lastTruncated) {
+            val remainingMs = budgetMs - (System.currentTimeMillis() - startMs)
+            val filled = cleaned.toMutableList()
+            try {
+                val fillResults = withTimeoutOrNull(remainingMs.coerceIn(600L, FALLBACK_RESERVE_MS)) {
+                    mlKit.translate(missing.map { texts[it] })
+                }
+                if (fillResults != null) {
+                    missing.forEachIndexed { i, index ->
+                        val text = fillResults.getOrNull(i).orEmpty()
+                        if (text.isNotBlank() && !hasRomanLeak(text)) filled[index] = text
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "ML Kit truncation fill failed" }
+            }
+            lastEngineUsed =
+                "Sakura(${sakura.lastTruncationInfo}补${missing.size})"
+            lastLowQuality = true
+            return filled
         }
         // 部分交付（采纳清单）：Sakura 有成功条目就保留、空缺留空
         // 不逐条混 ML Kit（风格割裂伤自然）；ML Kit 只整页兜底。
         if (missing.size < texts.size) {
             lastEngineUsed = "Sakura(部分${texts.size - missing.size}/${texts.size})"
+            lastLowQuality = true
             return cleaned
         }
         val remaining = budgetMs - (System.currentTimeMillis() - startMs)
@@ -150,6 +188,7 @@ class CompositeTranslationEngine(
         }
         lastEngineUsed =
             "MLKit(回退:${sakura.lastFailureReason.ifEmpty { "Sakura无结果" }}$mlKitError)"
+        lastLowQuality = true
         return fallback
     }
 
