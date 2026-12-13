@@ -1875,7 +1875,16 @@ class ReaderViewModel(
         } else {
             ""
         }
-        return "$mangaId-${page.chapter.chapter.id}-${page.index}$styleSuffix"
+        // p46 气泡门控就绪后换后缀：旧缓存里的误翻页（大白框
+        // 那类）自动失效重翻吃到门控，不用手动清缓存；两种
+        // 样式都受门控影响，都加。旧文件靠 LRU 上限回收。
+        val gateSuffix = if (mangaPageTranslator.bubbleGateReady()) {
+            "-g"
+        } else {
+            ""
+        }
+        return "$mangaId-${page.chapter.chapter.id}-${page.index}" +
+            "$styleSuffix$gateSuffix"
     }
 
     /** p43 开始整章预译：从当前页往后翻，再补前面页。 */

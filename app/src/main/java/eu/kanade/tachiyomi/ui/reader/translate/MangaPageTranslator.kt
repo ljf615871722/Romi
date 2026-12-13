@@ -38,6 +38,15 @@ data class TranslatedBlock(
     val translatedText: String,
     /** OCR 平均置信度 0..1；0 表示引擎没给。 */
     val confidence: Float,
+    /**
+     * p46 门控模型认定的所属气泡瓣区域（相连双气泡每瓣
+     * 一份，共享合并框已按簇中心中点拆分）。非空时渲染
+     * 排版区用它，不用连通域估计——连通域在双瓣相连时
+     * 整片连通，安全区中心落在交界处，译文串位乱序
+     * （2026-12-14 真机实锤）。空=模型未下/未覆盖，
+     * 渲染走原连通域路径。
+     */
+    val bubbleRect: Rect? = null,
 )
 
 /**
@@ -111,6 +120,10 @@ data class TranslationDiagnostics(
     val droppedContained: Int = 0,
     /** 其中垃圾框丢的簇数（拟声/手写误识别成汉字词，p8）。 */
     val droppedGarbage: Int = 0,
+    /** 其中气泡门控加严丢的簇数（气泡外面积异常/低置信，p46）。 */
+    val droppedGate: Int = 0,
+    /** 气泡门控检测耗时 ms（模型未下/失败为 0，p46）。 */
+    val gateMs: Long = 0,
     /** 最终贴框气泡数。 */
     val blocks: Int,
     /** 实际翻译引擎（Sakura/MLKit 及回退原因），p7 起进诊断小字。 */
@@ -131,7 +144,8 @@ data class TranslationDiagnostics(
     fun format(): String =
         "$engineName 检出$detectedLines 保留$keptLines 过滤$filteredLines " +
             "丢簇$droppedClusters(拟声$droppedSoundEffects" +
-            "/碎片$droppedFragments/包含$droppedContained/垃圾$droppedGarbage) 气泡$blocks" +
+            "/碎片$droppedFragments/包含$droppedContained/垃圾$droppedGarbage" +
+            "/门控$droppedGate) 气泡$blocks" +
             (if (translationEngine.isEmpty()) "" else " 译:$translationEngine") +
             " OCR${ocrMs / 100 / 10.0}s 译${translateMs / 100 / 10.0}s" +
             (if (trace.isEmpty()) "" else " [$trace]")
@@ -201,6 +215,8 @@ class MangaPageTranslator(
     private val glossaryStore: TranslationGlossaryStore,
     // p45 神经修复引擎（MI-GAN，设置下载）。
     val neuralInpainter: NeuralInpaintEngine,
+    // p46 气泡门控引擎（ogkalu 检测，设置下载）。
+    private val bubbleGate: BubbleGateEngine,
 ) {
 
     // p6：OCR native 调用取消不掉，翻页连点会堆积抢 CPU
@@ -347,22 +363,95 @@ class MangaPageTranslator(
                 )
             }
             stage = "聚类过滤"
-            val allClusters = clusterLines(recognition.lines)
+            // p46 气泡门控：模型就绪才跑整页检测（分离等待+
+            // 超时放弃，同 OCR 教训）；没下/失败/超时 gate=null，
+            // 下面判定与现状完全一致。门控在聚类前跑：相连
+            // 双气泡两瓣台词靠 text_bubble 分组阻止跨瓣合并
+            // 成一簇（合并了译文只能排一处、另一瓣空着）。
+            val gate = runBubbleGate(bitmap)
+            val clusterResult = clusterLines(recognition.lines, gate)
+            val allClusters = clusterResult.clusters
+            val tagged = allClusters.map { it to classifyGate(it, gate) }
             // 拟声词在聚类后判，不在行阶段判：竖排台词拆列后单列
             // （もっと/したいっ）长得像拟声词，行阶段杀会整气泡漏译
             // （2026-12-12 真机 4.6.52 实锤）。聚成整句后长度/词形
             // 恢复正常，拟声词单独成簇仍被判掉。
-            val translatable = allClusters.filter { isTranslatableCluster(it.text) }
-            val droppedFragments = allClusters.size - translatable.size
-            val dialogue = translatable.filter { !isLikelySoundEffect(it.text) }
+            val translatable = tagged.filter { isTranslatableCluster(it.first.text) }
+            val droppedFragments = tagged.size - translatable.size
+            // p46 气泡内簇免 SFX 规则：模型已认出是气泡台词，
+            // 规则再判拟声只会误杀真台词（拆列短句最像拟声）。
+            val dialogue = translatable.filter {
+                it.second == GateClass.IN_BUBBLE ||
+                    !isLikelySoundEffect(it.first.text)
+            }
             val droppedSoundEffects = translatable.size - dialogue.size
             // p8 垃圾框过滤：拟声/手写小字误识别成无意义汉字词
             // （韩升洙议员/芯片/盛况）不上屏，宁漏勿上烂字。
-            val clean = dialogue.filter { !isGarbageCluster(it.text, it.confidence) }
-            val droppedGarbage = dialogue.size - clean.size
+            val cleanTagged = dialogue.filter {
+                !isGarbageCluster(it.first.text, it.first.confidence)
+            }
+            val droppedGarbage = dialogue.size - cleanTagged.size
+            // p46 气泡外加严：只命中 text_free 的簇（拟声/旁白/
+            // 招牌混在一起）面积异常大或置信太低直接丢——大白框
+            // 正是整片拟声被聚成巨簇这类；面积/置信正常的旁白
+            // 照常放行，不一刀切。未覆盖簇（检测漏检）不加严，
+            // 最差回到现状。
+            var droppedGateArea = 0
+            var droppedGateConfidence = 0
+            val gated = cleanTagged.filter { (cluster, gateClass) ->
+                if (gateClass != GateClass.FREE) return@filter true
+                val areaRatio = cluster.rect.width().toFloat() *
+                    cluster.rect.height() /
+                    (bitmap.width.toFloat() * bitmap.height)
+                when {
+                    areaRatio > GATE_MAX_FREE_AREA_RATIO -> {
+                        droppedGateArea++
+                        false
+                    }
+                    cluster.confidence in 0.01f..GATE_MIN_FREE_CONFIDENCE -> {
+                        droppedGateConfidence++
+                        false
+                    }
+                    else -> true
+                }
+            }
+            val droppedGate = droppedGateArea + droppedGateConfidence
+            val clean = gated.map { it.first }
             val clusters = dropContainedClusters(clean)
             val droppedContained = clean.size - clusters.size
             val droppedClusters = allClusters.size - clusters.size
+            // p46 每簇归属气泡瓣区域（渲染排版区）：共享同一
+            // 合并框的多簇按中心中点拆分，译文各排回自己瓣
+            // 内居中，不串位、不挤交界。
+            val bubbleAssignment = assignBubbleRects(clusters, gate)
+            val bubbleRects = bubbleAssignment.first
+            if (gate != null) {
+                // p46 门控日志：计数+丢弃原因+耗时+每簇尺寸与
+                // 门控档位（上次大白框定位缺框尺寸，这次补上）。
+                // 不记原文译文。
+                val boxSizes = tagged.take(24).joinToString(" ") { (c, g) ->
+                    "${c.rect.left},${c.rect.top}," +
+                        "${c.rect.width()}x${c.rect.height()}," +
+                        when (g) {
+                            GateClass.IN_BUBBLE -> "内"
+                            GateClass.FREE -> "外"
+                            GateClass.UNKNOWN -> "未"
+                        }
+                }
+                operationLog.log(
+                    "气泡门控",
+                    "气泡=${gate.bubbleCount} 内文=${gate.textBubbleCount} " +
+                        "外文=${gate.textFreeCount} " +
+                        "放行=${tagged.count { it.second == GateClass.IN_BUBBLE }} " +
+                        "气泡外=${tagged.count { it.second == GateClass.FREE }} " +
+                        "未覆盖=${tagged.count { it.second == GateClass.UNKNOWN }} " +
+                        "丢弃=$droppedGate(面积大$droppedGateArea " +
+                        "低置信$droppedGateConfidence) " +
+                        "双瓣(跨瓣合并阻止=${clusterResult.preventedMerges} " +
+                        "共享框拆分=${bubbleAssignment.second}) " +
+                        "耗时=${gate.ms}ms 框=[$boxSizes]",
+                )
+            }
             if (clusters.isEmpty()) return PageTranslationResult.NoTextFound
             // p14 密页自适应截止：固定 12.8s 对 8 气泡/112 字
             // 不够（生8.0s 超时退 ML Kit 实锤），普通页 2.5s 又
@@ -472,7 +561,11 @@ class MangaPageTranslator(
                         if (text.isBlank() || !isUsableTranslation(text)) {
                             null
                         } else {
-                            TranslatedBlock(cluster.rect, cluster.text, text, cluster.confidence)
+                            TranslatedBlock(
+                                cluster.rect, cluster.text, text,
+                                cluster.confidence,
+                                bubbleRect = bubbleRects.getOrNull(index),
+                            )
                         }
                     }
                     // p13 实时进度：已上屏气泡数/总气泡数，先报
@@ -543,6 +636,7 @@ class MangaPageTranslator(
                     originalText = cluster.text,
                     translatedText = translations.getOrElse(index) { cluster.text },
                     confidence = cluster.confidence,
+                    bubbleRect = bubbleRects.getOrNull(index),
                 )
             }.filter { block -> isUsableTranslation(block.translatedText) }
             // p20：OCR 有气泡但翻译零产出不是「没识别出日文」，
@@ -590,6 +684,8 @@ class MangaPageTranslator(
                     droppedFragments = droppedFragments,
                     droppedContained = droppedContained,
                     droppedGarbage = droppedGarbage,
+                    droppedGate = droppedGate,
+                    gateMs = gate?.ms ?: 0,
                     ocrMs = recognition.ocrMs,
                     translateMs = translateMs,
                     translationEngine =
@@ -936,6 +1032,21 @@ class MangaPageTranslator(
 
     fun neuralModelInfo(): String = neuralInpainter.modelInfo()
 
+    /** p46 气泡门控模型是否已下载就绪（缓存后缀/设置页用）。 */
+    fun bubbleGateReady(): Boolean = bubbleGate.isReady()
+
+    /** p46 气泡门控下载进度 0..1，-1 = 未在下载。 */
+    fun bubbleGateDownloadProgress() = bubbleGate.downloadProgress
+
+    /** p46 设置页点下载气泡门控模型（约 11MB）。 */
+    suspend fun downloadBubbleGateModel(): Boolean {
+        val ok = bubbleGate.downloadModel()
+        operationLog.log("气泡门控模型下载", "结果=$ok ${bubbleGate.modelInfo()}")
+        return ok
+    }
+
+    fun bubbleGateModelInfo(): String = bubbleGate.modelInfo()
+
     /** Sakura 下载进度 0..1，-1 = 未在下载。 */
     fun sakuraDownloadProgress() =
         (engine as? CompositeTranslationEngine)?.sakuraDownloadProgress
@@ -1011,6 +1122,73 @@ class MangaPageTranslator(
         val confidence: Float,
     )
 
+    /** p46 簇的门控档位：气泡内/只在气泡外/检测未覆盖。 */
+    private enum class GateClass { IN_BUBBLE, FREE, UNKNOWN }
+
+    /**
+     * p46 跑整页气泡检测：模型没下直接 null（行为与现状
+     * 一致）；推理阻塞调用放独立 scope 分离等待，超时放弃
+     * 回退规则路径，后台 native 自生自灭（同 OCR p7 教训）。
+     */
+    private suspend fun runBubbleGate(
+        bitmap: Bitmap,
+    ): BubbleGateEngine.GateResult? {
+        if (!bubbleGate.isReady()) return null
+        val deferred = ocrScope.async { bubbleGate.detect(bitmap) }
+        val result = withTimeoutOrNull(GATE_TIMEOUT_MS) { deferred.await() }
+        if (result == null) {
+            operationLog.log(
+                "气泡门控失败",
+                "原因=${bubbleGate.lastFailureReason.ifEmpty { "超时" }} " +
+                    "回退现有规则",
+            )
+        }
+        return result
+    }
+
+    /**
+     * p46 簇归档：簇中心落进 bubble 框、或与 text_bubble
+     * 框重叠占簇面积三成以上 → 气泡内；只与 text_free
+     * 这样相交 → 气泡外；都不沾 → 未覆盖（检测漏检，
+     * 走现有规则不加严）。
+     */
+    private fun classifyGate(
+        cluster: Cluster,
+        gate: BubbleGateEngine.GateResult?,
+    ): GateClass {
+        if (gate == null) return GateClass.UNKNOWN
+        val rect = cluster.rect
+        val centerX = (rect.left + rect.right) / 2
+        val centerY = (rect.top + rect.bottom) / 2
+        fun hits(label: Int): Boolean = gate.boxes.any { box ->
+            box.label == label && (
+                (centerX in box.rect.left..box.rect.right &&
+                    centerY in box.rect.top..box.rect.bottom) ||
+                    overlapRatio(rect, box.rect) >= GATE_OVERLAP_RATIO
+                )
+        }
+        return when {
+            hits(BubbleGateEngine.LABEL_BUBBLE) ||
+                hits(BubbleGateEngine.LABEL_TEXT_BUBBLE) ->
+                GateClass.IN_BUBBLE
+            hits(BubbleGateEngine.LABEL_TEXT_FREE) -> GateClass.FREE
+            else -> GateClass.UNKNOWN
+        }
+    }
+
+    /** 交集占簇框面积比（门控相交判定用）。 */
+    private fun overlapRatio(cluster: Rect, box: Rect): Float {
+        val interW = min(cluster.right, box.right) - max(cluster.left, box.left)
+        val interH = min(cluster.bottom, box.bottom) - max(cluster.top, box.top)
+        if (interW <= 0 || interH <= 0) return 0f
+        val clusterArea = cluster.width().toFloat() * cluster.height()
+        return if (clusterArea > 0f) {
+            interW.toFloat() * interH / clusterArea
+        } else {
+            0f
+        }
+    }
+
     private data class FilterResult(
         val kept: List<OcrLine>,
         val filteredCount: Int,
@@ -1053,8 +1231,25 @@ class MangaPageTranslator(
      * （或一列的纵向中心落在另一列纵向范围内——短列/碎列贴长列的情况）。
      * 横排同理转置。方向不同的行不合并（旁白框和气泡不会粘一起）。
      */
-    private fun clusterLines(lines: List<OcrLine>): List<Cluster> {
-        if (lines.isEmpty()) return emptyList()
+    /** p46 聚类结果：簇列表 + 门控阻止的跨瓣合并次数。 */
+    private data class ClusterResult(
+        val clusters: List<Cluster>,
+        val preventedMerges: Int = 0,
+    )
+
+    private fun clusterLines(
+        lines: List<OcrLine>,
+        gate: BubbleGateEngine.GateResult? = null,
+    ): ClusterResult {
+        if (lines.isEmpty()) return ClusterResult(emptyList())
+        // p46 行的 text_bubble 分组 id：相连双气泡两瓣文字
+        // 分属不同组时禁止合并成一簇（合并后译文只能排
+        // 一处、另一瓣空着，2026-12-14 真机实锤）。重叠的
+        // text_bubble 框先并组，防单气泡被检测拆成两框
+        // 把整句拆开；行没落进任何 text_bubble 时 id=-1
+        // 不阻止合并，最差回到现状。
+        val lineGateIds = lineGateGroupIds(lines, gate)
+        var preventedMerges = 0
         val parent = IntArray(lines.size) { it }
         fun find(i: Int): Int {
             var root = i
@@ -1072,10 +1267,17 @@ class MangaPageTranslator(
                 val a = lines[i]
                 val b = lines[j]
                 if (a.vertical != b.vertical) continue
-                if (sameBubble(a, b)) parent[find(i)] = find(j)
+                if (!sameBubble(a, b)) continue
+                val gateA = lineGateIds[i]
+                val gateB = lineGateIds[j]
+                if (gateA >= 0 && gateB >= 0 && gateA != gateB) {
+                    preventedMerges++
+                    continue
+                }
+                parent[find(i)] = find(j)
             }
         }
-        return lines.indices
+        val clusters = lines.indices
             .groupBy { find(it) }
             .values
             .map { indices ->
@@ -1107,6 +1309,174 @@ class MangaPageTranslator(
             }
             .sortedWith(compareBy({ it.rect.top }, { -it.rect.right }))
             .take(MAX_BLOCKS)
+        return ClusterResult(clusters, preventedMerges)
+    }
+
+    /**
+     * p46 行 → text_bubble 分组 id（-1=未落入）。重叠占
+     * 较小框三成以上的 text_bubble 框并成一组：单气泡
+     * 被检测拆两框时整句不被拆开；相连双瓣的文字框
+     * 互不重叠（或只在交界轻碰），保持不同组。
+     */
+    private fun lineGateGroupIds(
+        lines: List<OcrLine>,
+        gate: BubbleGateEngine.GateResult?,
+    ): IntArray {
+        val ids = IntArray(lines.size) { -1 }
+        if (gate == null) return ids
+        val textBoxes = gate.boxes.filter {
+            it.label == BubbleGateEngine.LABEL_TEXT_BUBBLE
+        }
+        if (textBoxes.isEmpty()) return ids
+        val parent = IntArray(textBoxes.size) { it }
+        fun find(i: Int): Int {
+            var root = i
+            while (parent[root] != root) root = parent[root]
+            return root
+        }
+        for (i in textBoxes.indices) {
+            for (j in i + 1 until textBoxes.size) {
+                val a = textBoxes[i].rect
+                val b = textBoxes[j].rect
+                val interW = min(a.right, b.right) - max(a.left, b.left)
+                val interH = min(a.bottom, b.bottom) - max(a.top, b.top)
+                if (interW <= 0 || interH <= 0) continue
+                val smaller = min(
+                    a.width().toFloat() * a.height(),
+                    b.width().toFloat() * b.height(),
+                )
+                if (smaller > 0 &&
+                    interW.toFloat() * interH >= smaller * GATE_OVERLAP_RATIO
+                ) {
+                    parent[find(i)] = find(j)
+                }
+            }
+        }
+        lines.forEachIndexed { index, line ->
+            val centerX = line.rect.centerX()
+            val centerY = line.rect.centerY()
+            val hit = textBoxes.indices
+                .filter { i ->
+                    val r = textBoxes[i].rect
+                    centerX in r.left..r.right && centerY in r.top..r.bottom
+                }
+                .minByOrNull { i ->
+                    textBoxes[i].rect.width().toLong() *
+                        textBoxes[i].rect.height()
+                }
+            if (hit != null) ids[index] = find(hit)
+        }
+        return ids
+    }
+
+    /**
+     * p46 每簇归属气泡瓣区域：优先包含簇中心的最小
+     * bubble 框；没有则用 text_bubble 框外扩 15% 当瓣
+     * 区域；都没有返回 null（渲染走连通域原路径）。
+     * 多簇共享同一框（检测把双瓣认成一个合并框）时按
+     * 簇中心主分离轴的中点拆分该框，每簇拿含自己中心
+     * 的一份，译文排回各自瓣内，不挤交界、不串位。
+     * 返回每簇区域列表 + 拆分发生的共享框组数。
+     */
+    private fun assignBubbleRects(
+        clusters: List<Cluster>,
+        gate: BubbleGateEngine.GateResult?,
+    ): Pair<List<Rect?>, Int> {
+        if (gate == null || clusters.isEmpty()) {
+            return clusters.map { null } to 0
+        }
+        fun smallestContaining(label: Int, cluster: Cluster): Rect? {
+            val centerX = cluster.rect.centerX()
+            val centerY = cluster.rect.centerY()
+            return gate.boxes
+                .filter {
+                    it.label == label &&
+                        centerX in it.rect.left..it.rect.right &&
+                        centerY in it.rect.top..it.rect.bottom
+                }
+                .minByOrNull {
+                    it.rect.width().toLong() * it.rect.height()
+                }
+                ?.rect
+        }
+        val assigned: List<Rect?> = clusters.map { cluster ->
+            smallestContaining(BubbleGateEngine.LABEL_BUBBLE, cluster)
+                ?.let { Rect(it) }
+                ?: smallestContaining(
+                    BubbleGateEngine.LABEL_TEXT_BUBBLE, cluster,
+                )?.let { box ->
+                    val padX = (box.width() * 0.15f).toInt()
+                    val padY = (box.height() * 0.15f).toInt()
+                    Rect(
+                        box.left - padX, box.top - padY,
+                        box.right + padX, box.bottom + padY,
+                    )
+                }
+        }
+        val result = assigned.toMutableList()
+        var splitGroups = 0
+        val groups = assigned.indices
+            .filter { assigned[it] != null }
+            .groupBy { i ->
+                val r = assigned[i]!!
+                "${r.left},${r.top},${r.right},${r.bottom}"
+            }
+            .values
+            .filter { it.size >= 2 }
+        for (group in groups) {
+            val shared = assigned[group.first()]!!
+            val centers = group.map {
+                clusters[it].rect.centerX() to clusters[it].rect.centerY()
+            }
+            val spreadX = centers.maxOf { it.first } -
+                centers.minOf { it.first }
+            val spreadY = centers.maxOf { it.second } -
+                centers.minOf { it.second }
+            // 中心几乎重合（同瓣多簇）不拆，共享整框排版
+            // 靠碰撞避让；分离明显才按中点拆（双瓣形态）。
+            if (max(spreadX, spreadY) < shared.width() / 4 &&
+                max(spreadX, spreadY) < shared.height() / 4
+            ) {
+                continue
+            }
+            splitGroups++
+            val horizontal = spreadX >= spreadY
+            val sorted = group.sortedBy {
+                if (horizontal) {
+                    clusters[it].rect.centerX()
+                } else {
+                    clusters[it].rect.centerY()
+                }
+            }
+            sorted.forEachIndexed { pos, clusterIndex ->
+                val rect = Rect(shared)
+                if (horizontal) {
+                    if (pos > 0) {
+                        val prev = clusters[sorted[pos - 1]].rect.centerX()
+                        val cur = clusters[clusterIndex].rect.centerX()
+                        rect.left = max(rect.left, (prev + cur) / 2)
+                    }
+                    if (pos < sorted.lastIndex) {
+                        val cur = clusters[clusterIndex].rect.centerX()
+                        val next = clusters[sorted[pos + 1]].rect.centerX()
+                        rect.right = min(rect.right, (cur + next) / 2)
+                    }
+                } else {
+                    if (pos > 0) {
+                        val prev = clusters[sorted[pos - 1]].rect.centerY()
+                        val cur = clusters[clusterIndex].rect.centerY()
+                        rect.top = max(rect.top, (prev + cur) / 2)
+                    }
+                    if (pos < sorted.lastIndex) {
+                        val cur = clusters[clusterIndex].rect.centerY()
+                        val next = clusters[sorted[pos + 1]].rect.centerY()
+                        rect.bottom = min(rect.bottom, (cur + next) / 2)
+                    }
+                }
+                result[clusterIndex] = rect
+            }
+        }
+        return result to splitGroups
     }
 
 
@@ -1371,6 +1741,15 @@ class MangaPageTranslator(
         const val MAX_PIPELINE_DEADLINE_MS = 40_000L
         const val RENDER_RESERVE_MS = 800L
         const val GARBAGE_MAX_CONFIDENCE = 0.78f
+
+        // p46 气泡门控：检测分离等待上限，超时回退规则；
+        // 簇与检测框重叠占簇面积比门槛；气泡外簇面积上限
+        // （占页面积比，大白框巨簇远超此）与置信下限
+        // （0=引擎没给不据此丢，同行过滤惯例）。
+        const val GATE_TIMEOUT_MS = 3_000L
+        const val GATE_OVERLAP_RATIO = 0.3f
+        const val GATE_MAX_FREE_AREA_RATIO = 0.15f
+        const val GATE_MIN_FREE_CONFIDENCE = 0.65f
 
         /** 简体字（日文新字体不用此字形），无假名簇含之判垃圾。 */
         const val SIMPLIFIED_ONLY_CHARS =

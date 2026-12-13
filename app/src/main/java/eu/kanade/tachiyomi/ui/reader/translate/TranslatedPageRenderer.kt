@@ -936,7 +936,12 @@ object TranslatedPageRenderer {
         // 则文字排进安全区（内缩避椭圆角，Ballons 的
         // mask-safe inner area），白框贴合气泡整体；
         // 检测不到（文字压画面/SFX）走面积估算框兜底。
-        val bubble = if (fastLayout) null else detectBubble(source, rect)
+        // p46 门控瓣区域优先：相连双气泡连通域整片连通，
+        // 安全区中心落在交界、译文串位（2026-12-14 真机）；
+        // 门控给每簇自己的瓣框（共享合并框已拆分），排版
+        // 居中回各自瓣内。没下模型/未覆盖走原连通域。
+        val bubble = block.bubbleRect?.let { RectF(it) }
+            ?: if (fastLayout) null else detectBubble(source, rect)
         val safe = bubble?.let {
             RectF(
                 it.left + it.width() * 0.11f,

@@ -389,6 +389,15 @@ data object SettingsDataScreen : SearchableSettings {
                 translator.neuralInpaintReady()
             }
         }
+        // p46 气泡门控模型状态/进度（设置下载，约 11MB）。
+        val gateProgress by translator.bubbleGateDownloadProgress()
+            .collectFlowAsState()
+        var gateReady by remember { mutableStateOf(false) }
+        LaunchedEffect(refreshKey) {
+            gateReady = withContext(Dispatchers.IO) {
+                translator.bubbleGateReady()
+            }
+        }
         var cacheSize by remember { mutableStateOf<Long?>(null) }
         var cacheByManga by remember {
             mutableStateOf<List<TranslationCacheItem>>(emptyList())
@@ -581,6 +590,27 @@ data object SettingsDataScreen : SearchableSettings {
                 if (!neuralReady && neuralProgress < 0f) {
                     scope.launch {
                         translator.downloadNeuralModel()
+                        refreshKey++
+                    }
+                }
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "气泡门控模型",
+            subtitle = when {
+                gateProgress >= 0f ->
+                    "下载中 ${(gateProgress * 100).toInt()}%（约 11MB）"
+                gateReady ->
+                    "已下载，只翻气泡里的字、拟声字少误翻 · " +
+                        translator.bubbleGateModelInfo()
+                else ->
+                    "未下载（约 11MB，点按下载；下好后先认气泡" +
+                        "再翻译，拟声字不容易被误翻成台词）"
+            },
+            onClick = {
+                if (!gateReady && gateProgress < 0f) {
+                    scope.launch {
+                        translator.downloadBubbleGateModel()
                         refreshKey++
                     }
                 }
