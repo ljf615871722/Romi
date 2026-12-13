@@ -1277,6 +1277,13 @@ class ReaderViewModel(
                 blocks,
                 style,
                 inpaintDeadlineMs = System.currentTimeMillis() + 2_500L,
+                // p29 渲染分段心跳入日志：卡死看最后一段定案。
+                onStage = { stage ->
+                    mangaPageTranslator.logOperation(
+                        "渲染心跳",
+                        "$stage 样式=$style 代次=$generation",
+                    )
+                },
             )
         }
         return withTimeoutOrNull(timeoutMs) { work.await() }

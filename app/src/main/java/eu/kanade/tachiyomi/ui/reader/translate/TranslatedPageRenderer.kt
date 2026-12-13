@@ -59,7 +59,8 @@ object TranslatedPageRenderer {
         blocks: List<TranslatedBlock>,
         style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
         inpaintDeadlineMs: Long = Long.MAX_VALUE,
-    ): Bitmap = renderWithStats(source, blocks, style, inpaintDeadlineMs).first
+        onStage: ((String) -> Unit)? = null,
+    ): Bitmap = renderWithStats(source, blocks, style, inpaintDeadlineMs, onStage).first
 
     /**
      * p26 去字修复黑屏转圈根治（三方讨论定案）：旧渲染无预算、
@@ -74,9 +75,14 @@ object TranslatedPageRenderer {
         blocks: List<TranslatedBlock>,
         style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
         inpaintDeadlineMs: Long = Long.MAX_VALUE,
+        onStage: ((String) -> Unit)? = null,
     ): Pair<Bitmap, RenderStats> {
+        // p29 分段心跳：渲染本体卡死（白框也卡）定位用，
+        // 每段开始报一次，日志最后一段即卡点。
         val renderStartMs = System.currentTimeMillis()
+        onStage?.invoke("copy")
         val result = source.copy(Bitmap.Config.ARGB_8888, true)
+        onStage?.invoke("copy完成")
         val copyMs = System.currentTimeMillis() - renderStartMs
         val canvas = Canvas(result)
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -92,6 +98,7 @@ object TranslatedPageRenderer {
         // p27 排版也在截止界内：逐框查截止，超了走快速排版
         // （跳加宽试排、单次最小字号），排版不再无界拖住整页。
         val layoutStartMs = System.currentTimeMillis()
+        onStage?.invoke("排版")
         val boxes = blocks
             .filter { it.translatedText.isNotBlank() }
             .map {
@@ -104,12 +111,15 @@ object TranslatedPageRenderer {
             }
             .toMutableList()
         val layoutMs = System.currentTimeMillis() - layoutStartMs
+        onStage?.invoke("排版完成避让")
         resolveOverlaps(boxes, source.width, source.height)
+        onStage?.invoke("绘制")
         boxes.sortByDescending { it.box.width() * it.box.height() }
         var inpainted = 0
         var whiteBoxFallback = 0
         var inpaintPixels = 0L
-        for (placed in boxes) {
+        for ((boxIndex, placed) in boxes.withIndex()) {
+            onStage?.invoke("绘制框$boxIndex")
             val area = placed.box.width().toLong() *
                 placed.box.height().toLong()
             // p26 硬界：超整页/单框像素配额或已过截止时刻，
@@ -222,70 +232,40 @@ object TranslatedPageRenderer {
         placed: PlacedBox,
         deadlineMs: Long = Long.MAX_VALUE,
     ): Boolean {
+        // p29 去字修复改 Canvas 渐变填充：旧逐像素 getPixels/
+        // setPixels + 大 IntArray 是渲染卡死嫌疑段（白框也卡
+        // 说明共用段另有问题，心跳定位）。现只稀疏采样四边
+        // getPixel 判背景，LinearGradient 圆角填充擦原文，
+        // 无逐像素循环、无大数组、天然有界。
         return try {
             val box = placed.box
             val left = box.left.toInt().coerceIn(0, source.width - 1)
             val top = box.top.toInt().coerceIn(0, source.height - 1)
             val right = box.right.toInt().coerceIn(left + 1, source.width)
             val bottom = box.bottom.toInt().coerceIn(top + 1, source.height)
-            val w = right - left
-            val h = bottom - top
-            if (w < 24 || h < 24) return false
-            val pixels = IntArray(w * h)
-            source.getPixels(pixels, 0, w, left, top, w, h)
+            if (right - left < 24 || bottom - top < 24) return false
+            if (System.currentTimeMillis() >= deadlineMs) return false
             val inset = 3
-            val topColor = edgeMedian(pixels, w, h, inset, horizontal = true)
+            val topColor = edgeMedian(source, left, top + inset, right, top + inset)
                 ?: return false
-            val bottomColor = edgeMedian(pixels, w, h, h - 1 - inset, horizontal = true)
+            val bottomColor = edgeMedian(source, left, bottom - 1 - inset, right, bottom - 1 - inset)
                 ?: return false
-            val leftColor = edgeMedian(pixels, w, h, inset, horizontal = false)
+            val leftColor = edgeMedian(source, left + inset, top, left + inset, bottom)
                 ?: return false
-            val rightColor = edgeMedian(pixels, w, h, w - 1 - inset, horizontal = false)
+            val rightColor = edgeMedian(source, right - 1 - inset, top, right - 1 - inset, bottom)
                 ?: return false
-            // p26 提速：旧循环每像素 4 次 blendColor（每次 6 次
-            // Color 通道拆解），数百万像素即十秒级。现行/列渐变色
-            // 预计算 O(w+h)，内区 alpha=1 直填（1 次位运算混合），
-            // 只在 8px 羽化带做与原像素混合；每 64 行查截止时刻，
-            // 超时返回 false 退白框（尚未 setPixels，原图无损）。
-            val feather = 8
-            val rowColors = IntArray(h) { y ->
-                val v = if (h <= 1) 0f else y.toFloat() / (h - 1)
-                blendColor(topColor, bottomColor, v)
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(
+                    box.left, box.top, box.right, box.bottom,
+                    intArrayOf(topColor, blendColor(leftColor, rightColor, 0.5f), bottomColor),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                this.style = Paint.Style.FILL
             }
-            val colColors = IntArray(w) { x ->
-                val u = if (w <= 1) 0f else x.toFloat() / (w - 1)
-                blendColor(leftColor, rightColor, u)
-            }
-            for (y in 0 until h) {
-                if (y % 64 == 0 &&
-                    System.currentTimeMillis() >= deadlineMs
-                ) {
-                    return false
-                }
-                val rowColor = rowColors[y]
-                val edgeY = min(y, h - 1 - y)
-                val base = y * w
-                for (x in 0 until w) {
-                    // 双线性：上下边色纵向混合与左右边色横向混合取均值
-                    val fill = blendHalf(rowColor, colColors[x])
-                    val edgeDist = min(edgeY, min(x, w - 1 - x))
-                    pixels[base + x] = if (edgeDist >= feather) {
-                        fill
-                    } else {
-                        blendColor(
-                            pixels[base + x],
-                            fill,
-                            edgeDist.toFloat() / feather,
-                        )
-                    }
-                }
-            }
-            result.setPixels(pixels, 0, w, left, top, w, h)
-            val bg = blendColor(
-                blendColor(topColor, bottomColor, 0.5f),
-                blendColor(leftColor, rightColor, 0.5f),
-                0.5f,
-            )
+            val radius = max(14f, source.width / 70f)
+            canvas.drawRoundRect(box, radius, radius, fillPaint)
+            val bg = blendColor(topColor, bottomColor, 0.5f)
             val luminance = (0.299f * Color.red(bg) +
                 0.587f * Color.green(bg) +
                 0.114f * Color.blue(bg)) / 255f
@@ -319,29 +299,22 @@ object TranslatedPageRenderer {
      * 原文笔画只占少数采样，中位数不受影响。
      */
     private fun edgeMedian(
-        pixels: IntArray,
-        w: Int,
-        h: Int,
-        line: Int,
-        horizontal: Boolean,
+        source: Bitmap,
+        x0: Int,
+        y0: Int,
+        x1: Int,
+        y1: Int,
     ): Int? {
         val samples = mutableListOf<Int>()
-        if (horizontal) {
-            val y = line.coerceIn(0, h - 1)
-            var x = 0
-            while (x < w) {
-                samples.add(pixels[y * w + x])
-                x += 4
-            }
-        } else {
-            val x = line.coerceIn(0, w - 1)
-            var y = 0
-            while (y < h) {
-                samples.add(pixels[y * w + x])
-                y += 4
-            }
+        val steps = 24
+        for (i in 0..steps) {
+            val x = x0 + (x1 - x0) * i / steps
+            val y = y0 + (y1 - y0) * i / steps
+            samples.add(source.getPixel(
+                x.coerceIn(0, source.width - 1),
+                y.coerceIn(0, source.height - 1),
+            ))
         }
-        if (samples.size < 4) return null
         fun median(values: List<Int>): Int =
             values.sorted()[values.size / 2]
         val r = median(samples.map { Color.red(it) })
@@ -448,20 +421,33 @@ object TranslatedPageRenderer {
         return PlacedBox(RectF(left, top, right, bottom), layout, pad, block.translatedText)
     }
 
-    /** 从大到小试字号，选第一个能塞进框高的；都塞不下就用最小号。 */
+    /**
+     * p29 单次构建排版：旧 fitLayout 从 56 到 24 逐档建
+     * StaticLayout（每框最多 8 次、加宽试排再叠加），字体
+     * 测量/fallback 是渲染卡死嫌疑段。现按文本长度估字号
+     * 一次构建，超高只缩一档重建，最多 2 次。
+     */
     private fun fitLayout(
         text: String,
         width: Int,
         maxHeight: Float,
         textColor: Int = Color.BLACK,
     ): StaticLayout {
-        var size = MAX_TEXT_SIZE
-        while (size > MIN_TEXT_SIZE) {
-            val layout = buildLayout(text, width, size, textColor)
-            if (layout.height <= maxHeight) return layout
-            size -= TEXT_SIZE_STEP
+        val charsPerLine = max(1f, width / (MIN_TEXT_SIZE * 1.05f))
+        val linesAtMin = max(1f, text.length / charsPerLine)
+        val heightAtMin = linesAtMin * MIN_TEXT_SIZE * 1.2f
+        var size = if (heightAtMin >= maxHeight) {
+            MIN_TEXT_SIZE
+        } else {
+            min(MAX_TEXT_SIZE, MIN_TEXT_SIZE * maxHeight / heightAtMin)
         }
-        return buildLayout(text, width, MIN_TEXT_SIZE, textColor)
+        size = (size / TEXT_SIZE_STEP).toInt() * TEXT_SIZE_STEP
+        size = size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        var layout = buildLayout(text, width, size, textColor)
+        if (layout.height > maxHeight && size > MIN_TEXT_SIZE) {
+            layout = buildLayout(text, width, MIN_TEXT_SIZE, textColor)
+        }
+        return layout
     }
 
     private fun buildLayout(
