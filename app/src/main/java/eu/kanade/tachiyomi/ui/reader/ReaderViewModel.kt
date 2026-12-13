@@ -1189,10 +1189,15 @@ class ReaderViewModel(
         mutableTranslationState.value = PageTranslationState.Idle
         translationModeActive = true
         mangaPageTranslator.logOperation("点翻译重试", "页=${page.index + 1}")
-        startTranslation(page)
+        // p44：重试命中低质量缓存强制前台重译，不再只显示
+        // 低质量版让 Boss 反复点；高质量缓存行为不变。
+        startTranslation(page, forceRetranslateLowQuality = true)
     }
 
-    private fun startTranslation(page: ReaderPage) {
+    private fun startTranslation(
+        page: ReaderPage,
+        forceRetranslateLowQuality: Boolean = false,
+    ) {
         // 取消上一页未完成的翻译；native 推理停不掉时靠引擎
         // tryLock/熔断让本页走 ML Kit，不排队。
         translationJob?.cancel()
@@ -1214,17 +1219,17 @@ class ReaderViewModel(
         // p9：不在此预载（与本页 OCR/推理抢 CPU 且占锁，
         // 真机等锁超时实锤）；预载已提前到阅读器 init。
         // p7 总预算分离等待：整条管线（缓存读/解码/OCR/推理/渲染）
-        // 跑在 async 里，UI 只等 30 秒（p14 密页自适应截止上限 24s）。withTimeout 直接罩阻塞
+        // 跑在 async 里，UI 只等 45 秒（p44 联网额度上限30s+回退/渲染/OCR余量，管线截止40s）。withTimeout 直接罩阻塞
         // native 调用时取消不生效、超时也回不来（真机黑白页一直
         // 转圈实锤）；分离等待超时即放弃结果、UI 先退转圈出提示，
         // 后台 native 自生自灭，锁由引擎 finally 释放。
         translationJob = viewModelScope.launch {
             val key = translatedPageKey
             val work = async(Dispatchers.IO) {
-                runTranslationPipeline(page, cacheKey, generation)
+                runTranslationPipeline(page, cacheKey, generation, forceRetranslateLowQuality)
             }
             val outcome = try {
-                withTimeoutOrNull(30_000L) { work.await() }
+                withTimeoutOrNull(45_000L) { work.await() }
             } catch (e: CancellationException) {
                 work.cancel()
                 throw e
@@ -1238,7 +1243,7 @@ class ReaderViewModel(
             }
             if (outcome == null) {
                 work.cancel()
-                logcat(LogPriority.WARN) { "Manga page translation UI timeout 30s" }
+                logcat(LogPriority.WARN) { "Manga page translation UI timeout 45s" }
                 val stageElapsedMs = if (lastStageStartedMs > 0L) {
                     System.currentTimeMillis() - lastStageStartedMs
                 } else {
@@ -1294,7 +1299,7 @@ class ReaderViewModel(
                     mutableTranslationState.value = PageTranslationState.Error(
                         TranslationError.Failed,
                         "段:${lastTranslationProgressLabel.ifEmpty { "未知" }}\n" +
-                            "UI超时:30s 引擎:${mangaPageTranslator.engineChoice()}",
+                            "UI超时:45s 引擎:${mangaPageTranslator.engineChoice()}",
                     )
                 }
             } else {
@@ -1386,6 +1391,7 @@ class ReaderViewModel(
         page: ReaderPage,
         cacheKey: String,
         generation: Long,
+        forceRetranslateLowQuality: Boolean = false,
     ): PageTranslationState {
         // 翻译的任何失败（包括 ORT/ML Kit 抛的 Error，如
         // UnsatisfiedLinkError、NoClassDefFoundError）都只能变成错误提示，
@@ -1421,7 +1427,18 @@ class ReaderViewModel(
                 "命中=${cachedPage != null} " +
                     "耗时=${System.currentTimeMillis() - cacheStartMs}ms 代次=$generation",
             )
-            if (cachedPage != null) {
+            // p44：点重试+低质量缓存+图就绪=绕过缓存强制重译；
+            // 图未就绪不绕（仍秒出低质量+后台重译，不变报错）。
+            val forceBypassLowQuality = cachedPage?.lowQuality == true &&
+                forceRetranslateLowQuality &&
+                page.status == Page.State.Ready && page.stream != null
+            if (forceBypassLowQuality) {
+                mangaPageTranslator.logOperation(
+                    "强制重译",
+                    "原因=点重试命中低质量缓存 页=${page.index + 1} 代次=$generation",
+                )
+            }
+            if (cachedPage != null && !forceBypassLowQuality) {
                 // p27：prepareToDraw 同步 GPU 上传无界，可能
                 // 卡住管线至 UI 超时（段文案定格上一阶段）。
                 // 改异步预上传，不阻塞切 Showing；绘制时
@@ -1651,31 +1668,54 @@ class ReaderViewModel(
         backgroundRetranslateJob?.cancel()
         backgroundRetranslateJob = appScope.launch(Dispatchers.IO) {
             delay(1_000)
-            if (mangaPageTranslator.isPipelineBusy()) return@launch
-            val bitmap = decodePageBitmap(page) ?: return@launch
-            try {
-                val result = mangaPageTranslator.translatePage(
-                    bitmap,
-                    priority = TranslationPriority.Background,
-                    mangaId = mangaId,
-                )
-                if (result is PageTranslationResult.Success && !result.lowQuality) {
-                    val translated = TranslatedPageRenderer.render(
-                        bitmap,
-                        result.blocks,
-                        mangaPageTranslator.bubbleRenderStyle(),
-                        // p26 后台渲染同样有界，不抢本页 CPU 无界跑。
-                        inpaintDeadlineMs =
-                            System.currentTimeMillis() + 2_500L,
-                    )
-                    mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
-                    // p13：译图只断引用交 GC，绝不 recycle。
-                    logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
+            // p44：让路/管线忙改重排队（上限10次、间隔2s），
+            // 稍后用原引擎重试；不再一次让路就放弃、更不
+            // ML Kit 凑数。真失败（超时/限流等）仍低质量收尾。
+            var attempts = 0
+            while (true) {
+                attempts++
+                if (mangaPageTranslator.isPipelineBusy()) {
+                    if (attempts >= 10) return@launch
+                    delay(2_000)
+                    continue
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                logcat(LogPriority.WARN, e) { "Background retranslate failed" }
+                val bitmap = decodePageBitmap(page) ?: return@launch
+                try {
+                    val result = mangaPageTranslator.translatePage(
+                        bitmap,
+                        priority = TranslationPriority.Background,
+                        mangaId = mangaId,
+                    )
+                    if (result is PageTranslationResult.Failed &&
+                        result.cause.message?.contains("让路") == true &&
+                        attempts < 10
+                    ) {
+                        mangaPageTranslator.logOperation(
+                            "后台重译重排队",
+                            "页=${page.index + 1} 第${attempts}次让路",
+                        )
+                        delay(2_000)
+                        continue
+                    }
+                    if (result is PageTranslationResult.Success && !result.lowQuality) {
+                        val translated = TranslatedPageRenderer.render(
+                            bitmap,
+                            result.blocks,
+                            mangaPageTranslator.bubbleRenderStyle(),
+                            // p26 后台渲染同样有界，不抢本页 CPU 无界跑。
+                            inpaintDeadlineMs =
+                                System.currentTimeMillis() + 2_500L,
+                        )
+                        mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
+                        // p13：译图只断引用交 GC，绝不 recycle。
+                        logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) { "Background retranslate failed" }
+                }
+                break
             }
             // 源图不 recycle，交 GC（p12 所有权定案）。
         }
@@ -1717,8 +1757,6 @@ class ReaderViewModel(
                     ?: return@launch
                 if (next.status != Page.State.Ready || next.stream == null) continue
                 val cacheKey = translationCacheKey(next)
-                // p10：管线忙时预翻译跳过，绝不占锁连坐本页。
-                if (mangaPageTranslator.isPipelineBusy()) return@launch
                 // p12：高质量缓存跳过；低质量缓存允许重译覆盖。
                 if (mangaPageTranslator.hasCachedTranslatedPage(cacheKey) &&
                     !mangaPageTranslator.isCachedLowQuality(cacheKey)
@@ -1726,15 +1764,39 @@ class ReaderViewModel(
                     continue
                 }
                 if (mangaPageTranslator.isNoTextCached(cacheKey)) continue
-                val bitmap = decodePageBitmap(next) ?: continue
-                try {
-                    when (
+                // p44：预翻让路改重排队（上限10次、间隔1.5s）
+                // 用原引擎重试，不 ML Kit 凑数入低质量缓存；
+                // 翻页/关译模式靠外层守卫与 job 取消退出。
+                var prefetchAttempts = 0
+                while (true) {
+                    prefetchAttempts++
+                    if (!translationModeActive) return@launch
+                    if (translatedPageKey != pageKey(page)) return@launch
+                    // p44：管线忙（本页在翻）不放弃，等待重排队。
+                    if (mangaPageTranslator.isPipelineBusy()) {
+                        if (prefetchAttempts >= 10) break
+                        delay(1_500)
+                        continue
+                    }
+                    val bitmap = decodePageBitmap(next) ?: break
+                    try {
                         val result = mangaPageTranslator.translatePage(
                             bitmap,
                             priority = TranslationPriority.Background,
                             mangaId = mangaId,
                         )
-                    ) {
+                        if (result is PageTranslationResult.Failed &&
+                            result.cause.message?.contains("让路") == true &&
+                            prefetchAttempts < 10
+                        ) {
+                            mangaPageTranslator.logOperation(
+                                "预翻重排队",
+                                "页=${next.index + 1} 第${prefetchAttempts}次让路",
+                            )
+                            delay(1_500)
+                            continue
+                        }
+                        when (result) {
                         is PageTranslationResult.Success -> {
                             val translated = TranslatedPageRenderer.render(
                                 bitmap,
@@ -1750,14 +1812,16 @@ class ReaderViewModel(
                             )
                             // p13：译图只断引用交 GC，绝不 recycle。
                         }
-                        // p10：预翻译失败/无字不写缓存，防一次忙碌
-                        // 把该页永久钉成无字；翻到时实时重翻。
-                        else -> Unit
+                            // p10：预翻译失败/无字不写缓存，防一次忙碌
+                            // 把该页永久钉成无字；翻到时实时重翻。
+                            else -> Unit
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.WARN, e) { "Prefetch translation failed" }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    logcat(LogPriority.WARN, e) { "Prefetch translation failed" }
+                    break
                 }
             }
         }

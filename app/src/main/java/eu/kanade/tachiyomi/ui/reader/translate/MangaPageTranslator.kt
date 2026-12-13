@@ -370,8 +370,8 @@ class MangaPageTranslator(
             // 上屏，长等不再是黑转圈。VM UI 封顶同步放宽。
             val totalChars = clusters.sumOf { it.text.length }
             val estimatedGenMs = 1_800L + totalChars * 80L + clusters.size * 250L
-            // p31 联网自适应：截止至少容下联网封顶（8s+
-            // 0.5s/气泡封顶20s）+ML Kit回退预留+渲染预留。
+            // p44 联网自适应：截止至少容下联网封顶（12s+
+            // 1s/气泡封顶30s）+ML Kit回退预留+渲染预留。
             // 短句密页字数估算偏小，旧截止会把联网预算砍回
             // 约8s，封顶放宽也轮不到（预算须三层同步）。
             val isOnlineChoice =
@@ -401,11 +401,18 @@ class MangaPageTranslator(
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
             var translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
-            // p31：联网总预算封顶随气泡数自适应（联网封顶
-            // 8s+0.5s/气泡≤20s + ML Kit回退1.8s）；14气泡
-            // =16.8s，普通页仍约10.6s不陪等。真机实锤
-            // 14气泡 B站8s超时、后台同接口6.1s成功，输出
-            // 量涨生成就慢，固定8s必误杀密页。
+            // p44：联网总预算封顶随气泡数自适应（联网封顶
+            // 12s+1s/气泡≤30s + ML Kit回退1.8s）；13气泡
+            // 额度25s。真机13/12气泡页14.5/14s超时退兜底、
+            // 成功页多次约14s卡线，旧额度必误杀密页。
+            if (isOnlineChoice && priority == TranslationPriority.Foreground) {
+                operationLog.log(
+                    "联网额度",
+                    "气泡=${clusters.size} 额度=" +
+                        "${CompositeTranslationEngine.onlineBudgetCapMs(clusters.size)}ms " +
+                        "总预算=${translateBudget}ms",
+                )
+            }
             if (isOnlineChoice) {
                 translateBudget = translateBudget.coerceAtMost(
                     CompositeTranslationEngine.onlineBudgetCapMs(clusters.size) +
@@ -497,6 +504,16 @@ class MangaPageTranslator(
                             "气泡=${clusters.size}",
                     )
                 }
+            }
+            // p44：引擎让路/被抢占（后台或翻走的旧页）转
+            // Failed(让路)，调用方重排队；绝不把空/部分译文
+            // 当低质量成功入缓存（旧后台 ML Kit 凑数根源）。
+            if (compositeResult?.yielded == true) {
+                return PageTranslationResult.Failed(
+                    IllegalStateException("后台翻译让路本页"),
+                    "排队",
+                    trace = "yield=engine engine=${compositeResult.engineUsed}",
+                )
             }
             val translations = compositeResult?.texts ?: run {
                 emitProgress(TranslationProgress("翻译中", 0, clusters.size))
@@ -1333,8 +1350,8 @@ class MangaPageTranslator(
     private companion object {
         /** 管线总截止（入口起算），VM 15s 封顶留解码/渲染余量。 */
         const val PIPELINE_DEADLINE_MS = 12_800L
-        /** p14 密页自适应截止上限（VM UI 封顶 30s 留余量）。 */
-        const val MAX_PIPELINE_DEADLINE_MS = 24_000L
+        /** p44 自适应截止上限40s（联网30s+回退1.8s+渲染0.8s+OCR余量；VM UI封顶45s）。 */
+        const val MAX_PIPELINE_DEADLINE_MS = 40_000L
         const val RENDER_RESERVE_MS = 800L
         const val GARBAGE_MAX_CONFIDENCE = 0.78f
 

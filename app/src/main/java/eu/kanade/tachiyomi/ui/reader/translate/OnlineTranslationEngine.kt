@@ -327,10 +327,10 @@ class OnlineTranslationEngine(private val context: Context) {
             }
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
-        // p31 硬顶随自适应放宽到20s：调用方按气泡数算
-        // 封顶（8s+0.5s/气泡），本层只守绝对上限20s，
+        // p44 硬顶随自适应放宽到30s：调用方按气泡数算
+        // 封顶（12s+1s/气泡），本层只守绝对上限30s，
         // callTimeout/看门狗仍按预算到点必退 ML Kit。
-        val budgetMs = timeoutMs.coerceIn(1_000L, 20_000L)
+        val budgetMs = timeoutMs.coerceIn(1_000L, 30_000L)
         val client = sharedClient.newBuilder()
             // p20 整呼叫墙钟：DNS/连接/TLS/写/读全含在内，
             // 到点 OkHttp 自己断，不靠协程取消阻塞调用。

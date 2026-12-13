@@ -42,6 +42,8 @@ data class CompositeTranslateResult(
     val engineUsed: String = "",
     val lowQuality: Boolean = false,
     val sakuraTiming: String = "",
+    /** p44：后台让路/被抢占（非引擎失败），调用方须重排队，绝不 ML Kit 凑数入缓存。 */
+    val yielded: Boolean = false,
 )
 
 @Inject
@@ -193,11 +195,13 @@ class CompositeTranslationEngine(
                 lastLowQuality = lowQuality
             }
         }
+        var resultYielded = false
         fun result(texts: List<String>) = CompositeTranslateResult(
             texts = texts,
             engineUsed = resultEngine,
             lowQuality = resultLowQuality,
             sakuraTiming = resultTiming,
+            yielded = resultYielded,
         )
         var started = false
         fun notifyStarted() {
@@ -239,13 +243,12 @@ class CompositeTranslationEngine(
         val onlineConfig = online.configFor(choice)
         if (onlineConfig != null) {
             notifyStarted()
-            // p31 自适应超时：旧硬顶8s 对14气泡密页不够
-            // （真机 B站8s超时退ML Kit，下一页后台6.1s又成，
-            // 是生成时长随输出量涨、不是接口挂）。网上对照：
-            // manga-image-translator GPT 译者超时40~999s、
-            // LLM 超时按预期输出量估。整页一次调用输出随
-            // 气泡数涨，封顶=基础8s+每气泡0.5s、上限20s；
-            // 14气泡=15s。回退预留仍先扣，UI30s不破。
+            // p44 自适应超时放宽：12s打底+每气泡1s、上限30s。
+            // 真机日志：13气泡14.5s超时、12气泡14s超时退
+            // ML Kit，成功页多次约14s卡线——旧8s+0.5s/气泡
+            // 必误杀密页。13气泡现额度25s。回退预留仍先扣，
+            // 管线截止与 UI 封顶同步放宽（见 MangaPageTranslator
+            // MAX 40s / ReaderViewModel UI 45s），别处不先掐。
             val onlineCapMs = onlineBudgetCapMs(texts.size)
             val onlineBudget = minOf(
                 budgetMs - FALLBACK_RESERVE_MS,
@@ -317,6 +320,25 @@ class CompositeTranslationEngine(
                         if (missing.isEmpty()) {
                             return@coroutineScope Triple(cleaned, missing, "")
                         }
+                        // p44：后台让路/被本页取消/排队预算不足
+                        // 不是引擎失败，绝不 ML Kit 凑数（真机连出
+                        // 多页低质量实锤）。带 yielded 返回，管线转
+                        // Failed(让路)，预翻/预译/后台重译重排队稍后
+                        // 用原引擎重试。只有超时/限流/熔断等真失败
+                        // 才走下方 ML Kit 兜底并标低质量。
+                        val yieldedOnline = priority ==
+                            TranslationPriority.Background &&
+                            (onlineError.contains("后台让路") ||
+                                onlineError.contains("Canceled") ||
+                                onlineError.contains("联网排队超时"))
+                        if (yieldedOnline) {
+                            resultYielded = true
+                            logcat(LogPriority.INFO) {
+                                "Online background yielded ($onlineError), " +
+                                    "skip ML Kit fill, requeue"
+                            }
+                            return@coroutineScope Triple(cleaned, missing, "")
+                        }
                         logcat(LogPriority.WARN) {
                             "Online translate incomplete, ML Kit fill " +
                                 "${missing.size}/${texts.size} (no Sakura)"
@@ -372,6 +394,10 @@ class CompositeTranslationEngine(
             val filled = onlineSegment.first
             val onlineMissing = onlineSegment.second
             val mlKitError = onlineSegment.third
+            if (resultYielded) {
+                recordDiagnostics("${onlineConfig.label}(后台让路,待重排)", true)
+                return result(filled)
+            }
             if (onlineMissing.isEmpty()) {
                 recordDiagnostics(onlineConfig.label, false)
                 return result(filled)
@@ -464,7 +490,8 @@ class CompositeTranslationEngine(
             logcat(LogPriority.INFO) {
                 "Sakura preempted/yielded, skip ML Kit fill"
             }
-            recordDiagnostics("Sakura(被抢占)", true)
+            resultYielded = true
+            recordDiagnostics("Sakura(被抢占,待重排)", true)
             return result(cleaned)
         }
         if (missing.isEmpty()) {
@@ -586,7 +613,7 @@ class CompositeTranslationEngine(
 
     companion object {
         /** 无外部预算时的默认总时长（管线正常走 translateWithBudget）。 */
-        const val DEFAULT_BUDGET_MS = 11_000L
+        const val DEFAULT_BUDGET_MS = 32_000L
 
         /** 给 ML Kit 回退预留的时长，Sakura 不许吃掉。 */
         const val FALLBACK_RESERVE_MS = 1_800L
@@ -604,10 +631,10 @@ class CompositeTranslationEngine(
         private const val STYLE_WHITE_BOX = "white_box"
         private const val STYLE_INPAINT = "inpaint"
 
-        /** p31 联网自适应封顶：基础8s+每气泡0.5s，上限20s。 */
-        const val ONLINE_BUDGET_BASE_MS = 8_000L
-        const val ONLINE_BUDGET_PER_BUBBLE_MS = 500L
-        const val ONLINE_BUDGET_MAX_MS = 20_000L
+        /** p44 联网自适应封顶：基础12s+每气泡1s，上限30s。 */
+        const val ONLINE_BUDGET_BASE_MS = 12_000L
+        const val ONLINE_BUDGET_PER_BUBBLE_MS = 1_000L
+        const val ONLINE_BUDGET_MAX_MS = 30_000L
 
         fun onlineBudgetCapMs(bubbleCount: Int): Long =
             (ONLINE_BUDGET_BASE_MS +
