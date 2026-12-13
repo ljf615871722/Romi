@@ -310,8 +310,15 @@ class ReaderActivity : BaseActivity() {
                             }
                         },
                         confirmButton = {
-                            TextButton(onClick = { translationErrorDetail = null }) {
-                                Text("关闭")
+                            // p23 失败对话框直接给重试入口，不靠
+                            // 关掉后再点底栏翻译（曾被状态机吞）。
+                            TextButton(
+                                onClick = {
+                                    translationErrorDetail = null
+                                    viewModel.retryTranslateCurrentPage()
+                                },
+                            ) {
+                                Text("重试")
                             }
                         },
                         dismissButton = {

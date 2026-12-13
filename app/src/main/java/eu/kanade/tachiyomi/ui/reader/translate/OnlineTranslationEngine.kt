@@ -5,10 +5,16 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit as JavaTimeUnit
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import okhttp3.Call
 import okhttp3.Callback
@@ -35,6 +41,45 @@ class OnlineTranslationEngine(private val context: Context) {
 
     /** p20：失败原因随结果返回（HTTP 码/超时/异常类），不许只剩空串。 */
     data class Result(val texts: List<String>, val error: String = "")
+
+    // p21 本页优先：智谱免费档并发约1，预翻译/后台重译的
+    // 联网请求与本页同时发会在服务端排队，本页陪等到超时。
+    // 登记在途请求：本页到达立即取消后台请求让路；后台见
+    // 本页在跑直接放弃不发。
+    private val activeCalls = ConcurrentHashMap<Call, TranslationPriority>()
+    private val foregroundOnlineActive = java.util.concurrent.atomic.AtomicInteger(0)
+
+    // p22 B站连翻3页后转圈：本页+预翻译下两页+后台重译
+    // 三路打免费接口（连翻3页约9个请求），触发限流/服务端
+    // 排队，后续请求陪等到预算。联网全局串行：同一时刻只
+    // 一个请求在途；后台拿不到锁直接放弃不排队，本页取消
+    // 后台后等锁封顶3s，拿不到快速退 ML Kit 不转圈。
+    private val onlineMutex = Mutex()
+    // p22 连续失败短熔断：连败2次熔断30s（HTTP412/429
+    // 限流信号立即熔断45s），熔断期直接返回走 ML Kit，
+    // 不再每页陪等8s转圈；成功清零。按接口地址分开计，
+    // B站熔断不连坐智谱。
+    private val consecutiveFailures = ConcurrentHashMap<String, Int>()
+    private val circuitOpenUntilMs = ConcurrentHashMap<String, Long>()
+    // p22 请求间隔：上一请求结束至少间隔1s再发下一请求，
+    // 给免费接口喘息；后台间隔未到直接放弃，本页最多等
+    // 间隔剩余（<=1s）不额外转圈。
+    @Volatile private var lastOnlineFinishedMs = 0L
+
+    // p21 看门狗：预算+0.5s 仍无回调（OkHttp 回调线程被占/
+    // socket 假死）强制 resume 超时结果并断 call，不靠
+    // callTimeout 单点。单线程调度器常驻，任务量极小。
+    private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "online-translate-watchdog").apply { isDaemon = true }
+    }
+
+    // p21 共享 client：旧实现每请求新建 OkHttpClient，各自
+    // 一套 Dispatcher 线程池，预翻译连发时线程只增不减（闲置
+    // 60s 才回收），与 IO 池僵尸叠加抢线程。共享后每请求
+    // newBuilder 只改 callTimeout，Dispatcher/连接池共用。
+    private val sharedClient = OkHttpClient.Builder()
+        .retryOnConnectionFailure(false)
+        .build()
 
     private fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -80,6 +125,105 @@ class OnlineTranslationEngine(private val context: Context) {
         texts: List<String>,
         config: Config,
         timeoutMs: Long,
+        priority: TranslationPriority = TranslationPriority.Foreground,
+    ): Result {
+        val circuitKey = config.baseUrl
+        val openUntil = circuitOpenUntilMs[circuitKey] ?: 0L
+        val nowMs = System.currentTimeMillis()
+        if (nowMs < openUntil) {
+            val leftSec = (openUntil - nowMs + 999L) / 1000L
+            return Result(texts.map { "" }, "联网熔断中(剩${leftSec}s)")
+        }
+        // p21 后台让路：本页联网在跑时后台不发请求抢并发。
+        if (priority == TranslationPriority.Background &&
+            foregroundOnlineActive.get() > 0
+        ) {
+            return Result(texts.map { "" }, "后台让路本页")
+        }
+        if (priority == TranslationPriority.Foreground) {
+            foregroundOnlineActive.incrementAndGet()
+            // 取消在途后台请求，服务端并发立刻让给本页。
+            activeCalls.entries
+                .filter { it.value == TranslationPriority.Background }
+                .forEach { it.key.cancel() }
+        }
+        var locked = false
+        try {
+            // p22 全局串行：后台 tryLock 拿不到直接放弃；
+            // 本页等锁封顶3s（后台已被取消，正常毫秒级释放），
+            // 超时快速退 ML Kit，绝不排队转圈。
+            locked = if (priority == TranslationPriority.Background) {
+                onlineMutex.tryLock()
+            } else {
+                withTimeoutOrNull(3_000L) { onlineMutex.lock(); true } ?: false
+            }
+            if (!locked) {
+                return Result(
+                    texts.map { "" },
+                    if (priority == TranslationPriority.Background) {
+                        "后台让路本页"
+                    } else {
+                        "联网排队超时"
+                    },
+                )
+            }
+            // p22 请求间隔1s：后台未到直接放弃，本页等剩余。
+            val gapMs = MIN_REQUEST_GAP_MS -
+                (System.currentTimeMillis() - lastOnlineFinishedMs)
+            if (gapMs > 0L && lastOnlineFinishedMs > 0L) {
+                if (priority == TranslationPriority.Background) {
+                    return Result(texts.map { "" }, "后台让路本页")
+                }
+                delay(gapMs)
+            }
+            val result = translateInternal(texts, config, timeoutMs, priority)
+            recordOnlineOutcome(circuitKey, result)
+            return result
+        } finally {
+            if (locked) {
+                lastOnlineFinishedMs = System.currentTimeMillis()
+                onlineMutex.unlock()
+            }
+            if (priority == TranslationPriority.Foreground) {
+                foregroundOnlineActive.decrementAndGet()
+            }
+        }
+    }
+
+    /** p22 熔断记账：成功清零；连败2次熔断30s，412/429立即45s。 */
+    private fun recordOnlineOutcome(circuitKey: String, result: Result) {
+        val got = result.texts.count { it.isNotBlank() }
+        if (got > 0) {
+            consecutiveFailures.remove(circuitKey)
+            circuitOpenUntilMs.remove(circuitKey)
+            return
+        }
+        // 被本页取消的后台请求不记失败，不连坐熔断。
+        if (result.error.contains("Canceled") ||
+            result.error.contains("后台让路")
+        ) {
+            return
+        }
+        val fails = (consecutiveFailures[circuitKey] ?: 0) + 1
+        consecutiveFailures[circuitKey] = fails
+        val rateLimited = result.error == "HTTP412" ||
+            result.error == "HTTP429"
+        if (rateLimited || fails >= 2) {
+            val openMs = if (rateLimited) 45_000L else 30_000L
+            circuitOpenUntilMs[circuitKey] =
+                System.currentTimeMillis() + openMs
+            logcat(LogPriority.WARN) {
+                "Online circuit open ${openMs}ms fails=$fails " +
+                    "error=${result.error}"
+            }
+        }
+    }
+
+    private suspend fun translateInternal(
+        texts: List<String>,
+        config: Config,
+        timeoutMs: Long,
+        priority: TranslationPriority,
     ): Result {
         val numbered = texts.mapIndexed { i, t ->
             "【${i + 1}】" + t.replace(Regex("\\s+"), " ").trim()
@@ -132,21 +276,44 @@ class OnlineTranslationEngine(private val context: Context) {
             }
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
-        val budgetMs = timeoutMs.coerceIn(1_000L, 20_000L)
-        val client = OkHttpClient.Builder()
+        // p21 硬顶 8s：无论调用方预算多大（14 气泡自适应
+        // 预算可达 17s+），联网段绝不超 8s，到点退 ML Kit。
+        val budgetMs = timeoutMs.coerceIn(1_000L, 8_000L)
+        val client = sharedClient.newBuilder()
             // p20 整呼叫墙钟：DNS/连接/TLS/写/读全含在内，
             // 到点 OkHttp 自己断，不靠协程取消阻塞调用。
             .callTimeout(budgetMs, TimeUnit.MILLISECONDS)
             .connectTimeout(minOf(5_000L, budgetMs), TimeUnit.MILLISECONDS)
             .readTimeout(budgetMs, TimeUnit.MILLISECONDS)
             .writeTimeout(minOf(5_000L, budgetMs), TimeUnit.MILLISECONDS)
-            // 连接失败重试会把总时长成倍拖长，预算内只试一次。
-            .retryOnConnectionFailure(false)
             .build()
         val call = client.newCall(request)
+        activeCalls[call] = priority
         return suspendCancellableCoroutine { cont ->
             // 协程取消（预算到/翻页）真断 socket，不留僵尸请求。
-            cont.invokeOnCancellation { call.cancel() }
+            cont.invokeOnCancellation {
+                activeCalls.remove(call)
+                call.cancel()
+            }
+            // p21 看门狗兜底 resume：callTimeout/取消链任一
+            // 环节失效，预算+0.5s 必有结果返回走 ML Kit。
+            val watchdogTask = watchdog.schedule(
+                {
+                    if (cont.isActive) {
+                        activeCalls.remove(call)
+                        call.cancel()
+                        cont.resume(
+                            Result(texts.map { "" }, "联网超时${budgetMs}ms(看门狗)"),
+                        )
+                    }
+                },
+                budgetMs + 500L,
+                JavaTimeUnit.MILLISECONDS,
+            )
+            cont.invokeOnCompletion {
+                watchdogTask.cancel(false)
+                activeCalls.remove(call)
+            }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (!cont.isActive) return
@@ -219,6 +386,7 @@ class OnlineTranslationEngine(private val context: Context) {
         const val BROWSER_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+        private const val MIN_REQUEST_GAP_MS = 1_000L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }

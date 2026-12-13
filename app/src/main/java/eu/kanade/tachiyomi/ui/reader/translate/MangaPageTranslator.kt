@@ -197,6 +197,7 @@ class MangaPageTranslator(
     private val mangaOcr: PpOcrMangaEngine,
     private val mlKitOcr: MlKitOcrEngine,
     private val pageCache: TranslatedPageCache,
+    private val operationLog: TranslationOperationLog,
 ) {
 
     // p6：OCR native 调用取消不掉，翻页连点会堆积抢 CPU
@@ -238,8 +239,27 @@ class MangaPageTranslator(
         if (priority == TranslationPriority.Foreground) {
             foregroundActive.incrementAndGet()
         }
+        val startedMs = System.currentTimeMillis()
         return try {
-            translatePageInternal(bitmap, priority, onProgress, onPartialBlocks)
+            val result = translatePageInternal(bitmap, priority, onProgress, onPartialBlocks)
+            // p23 操作日志：每页结果/引擎/耗时/气泡数，不记原文。
+            val elapsed = System.currentTimeMillis() - startedMs
+            when (result) {
+                is PageTranslationResult.Success -> operationLog.log(
+                    "翻译成功",
+                    "引擎=${result.diagnostics.engineLabel} 气泡=${result.blocks.size} " +
+                        "耗时=${elapsed}ms 低质量=${result.lowQuality} 优先级=$priority",
+                )
+                is PageTranslationResult.Failed -> operationLog.log(
+                    "翻译失败",
+                    "段=${result.stage} 原因=${result.cause.message} 耗时=${elapsed}ms 优先级=$priority",
+                )
+                PageTranslationResult.NoTextFound ->
+                    operationLog.log("翻译无字", "耗时=${elapsed}ms 优先级=$priority")
+                PageTranslationResult.ModelNotReady ->
+                    operationLog.log("翻译模型未就绪", "耗时=${elapsed}ms")
+            }
+            result
         } finally {
             if (priority == TranslationPriority.Foreground) {
                 foregroundActive.decrementAndGet()
@@ -361,8 +381,17 @@ class MangaPageTranslator(
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
-            val translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
+            var translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
+            // p21：联网模式总预算封顶（联网8s+ML Kit回退1.8s
+            // +渲染余量），14 气泡自适应预算 17s+ 不再放大
+            // 联网段陪等；自适应公式是给 Sakura 生成估的，
+            // 联网整页一次调用与气泡数基本无关。
+            if (engineChoice() == CompositeTranslationEngine.EngineChoice.IndexTranslate ||
+                engineChoice() == CompositeTranslationEngine.EngineChoice.CustomOnline
+            ) {
+                translateBudget = translateBudget.coerceAtMost(10_600L)
+            }
             val compositeResult = (engine as? CompositeTranslationEngine)
                 ?.translateWithBudget(
                     clusters.map { it.text },
@@ -789,7 +818,18 @@ class MangaPageTranslator(
 
     fun setEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         (engine as? CompositeTranslationEngine)?.choice = choice
+        operationLog.log("切引擎", "$choice")
     }
+
+    /** p23 操作日志透传（VM 记点翻译/看原图/重试，设置页查看）。 */
+    fun logOperation(event: String, detail: String = "") =
+        operationLog.log(event, detail)
+
+    fun readOperationLog(): String = operationLog.readAll()
+
+    fun clearOperationLog() = operationLog.clear()
+
+    fun operationLogSize(): Long = operationLog.sizeBytes()
 
     /** p19 气泡渲染方式（阅读设置切换，默认白框盖字）。 */
     fun bubbleRenderStyle(): BubbleRenderStyle =
@@ -798,6 +838,7 @@ class MangaPageTranslator(
 
     fun setBubbleRenderStyle(style: BubbleRenderStyle) {
         (engine as? CompositeTranslationEngine)?.bubbleRenderStyle = style
+        operationLog.log("切气泡样式", "$style")
     }
 
     // p17 自定义联网接口（全局设置填写）。

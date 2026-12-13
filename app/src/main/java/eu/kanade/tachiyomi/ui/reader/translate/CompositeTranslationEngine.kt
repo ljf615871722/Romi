@@ -5,7 +5,14 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -47,6 +54,17 @@ class CompositeTranslationEngine(
 ) : TranslationEngine {
 
     enum class EngineChoice { Sakura, IndexTranslate, CustomOnline, MlKit }
+
+    // p21 联网段专用线程池：管线跑在共享 Dispatchers.IO，
+    // Sakura/OCR 僵尸 native 任务阻塞占满 IO 线程时，
+    // withTimeoutOrNull 的定时器恢复与 OkHttp 回调 resume
+    // 都排不上线程——8s 预算到了也回不来，陪到 UI 30s
+    // （4.6.68 真机 CustomOnline 0/14 实锤，p20 真取消
+    // 本身没错，错在恢复线程被饿死）。联网+ML Kit 回退段
+    // 切到独立 2 线程池，定时器/恢复永不被 IO 僵尸堵。
+    private val onlineDispatcher = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "online-translate").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
 
     /** 最近一页实际用的翻译引擎，进诊断小字（p7）。 */
     @Volatile
@@ -219,69 +237,124 @@ class CompositeTranslationEngine(
         val onlineConfig = online.configFor(choice)
         if (onlineConfig != null) {
             notifyStarted()
+            // p21 硬顶：联网预算 coerceIn(1s,8s)，14 气泡
+            // 自适应总预算再大也不放大联网段。
             val onlineBudget = minOf(
                 budgetMs - FALLBACK_RESERVE_MS,
                 ONLINE_BUDGET_CAP_MS,
-            ).coerceAtLeast(1_000L)
+            ).coerceIn(1_000L, ONLINE_BUDGET_CAP_MS)
             // p20：联网失败原因（HTTP/超时/解析）随结果带出，
             // 进诊断与失败文案，不许只剩「联网失败」四个字。
             var onlineError = ""
-            val onlineOutcome = try {
-                withTimeoutOrNull(onlineBudget) {
-                    online.translate(texts, onlineConfig, onlineBudget)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                logcat(LogPriority.WARN) {
-                    "Online translate failed: ${e.javaClass.simpleName}"
-                }
-                onlineError = e.javaClass.simpleName
-                null
-            }
-            if (onlineOutcome == null && onlineError.isEmpty()) {
-                onlineError = "联网超时${onlineBudget}ms"
-            }
-            onlineOutcome?.error?.takeIf { it.isNotEmpty() }?.let {
-                onlineError = it
-            }
-            val onlineResults = onlineOutcome?.texts
-            val cleanedOnline = texts.indices.map { index ->
-                val text = onlineResults?.getOrNull(index).orEmpty()
-                if (hasRomanLeak(text)) "" else text
-            }
-            val onlineMissing = cleanedOnline.indices
-                .filter { cleanedOnline[it].isBlank() }
-            if (onlineMissing.isEmpty()) {
-                recordDiagnostics(onlineConfig.label, false)
-                return result(cleanedOnline)
-            }
-            logcat(LogPriority.WARN) {
-                "Online translate incomplete, ML Kit fill " +
-                    "${onlineMissing.size}/${texts.size} (no Sakura)"
-            }
-            val remainingMs = budgetMs - (System.currentTimeMillis() - startMs)
-            val filled = cleanedOnline.toMutableList()
-            var mlKitError = ""
-            try {
-                val fillResults = withTimeoutOrNull(
-                    remainingMs.coerceIn(600L, FALLBACK_RESERVE_MS),
-                ) {
-                    mlKit.translate(onlineMissing.map { texts[it] }, priority)
-                }
-                if (fillResults != null) {
-                    onlineMissing.forEachIndexed { i, index ->
-                        val text = fillResults.getOrNull(i).orEmpty()
-                        if (text.isNotBlank() && !hasRomanLeak(text)) {
-                            filled[index] = text
+            // p21：整段（联网等待+ML Kit 补齐）切专用线程池，
+            // 定时器恢复不被共享 IO 僵尸饿死；心跳报已等秒数，
+            // 进度文案不再假卡 0%。
+            val onlineSegment = withContext(onlineDispatcher) {
+                coroutineScope {
+                    val heartbeat = launch {
+                        var waitedSec = 0
+                        while (isActive) {
+                            delay(1_000L)
+                            waitedSec++
+                            try {
+                                onHeartbeat?.invoke(
+                                    "联网已等${waitedSec}s/${onlineBudget / 1000}s",
+                                )
+                            } catch (e: Throwable) {
+                                logcat(LogPriority.WARN, e) {
+                                    "Online heartbeat failed"
+                                }
+                            }
                         }
                     }
+                    try {
+                        val outcome = try {
+                            withTimeoutOrNull(onlineBudget) {
+                                online.translate(
+                                    texts,
+                                    onlineConfig,
+                                    onlineBudget,
+                                    priority,
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.WARN) {
+                                "Online translate failed: " +
+                                    e.javaClass.simpleName
+                            }
+                            onlineError = e.javaClass.simpleName
+                            null
+                        }
+                        if (outcome == null && onlineError.isEmpty()) {
+                            onlineError = "联网超时${onlineBudget}ms"
+                        }
+                        outcome?.error?.takeIf { it.isNotEmpty() }?.let {
+                            onlineError = it
+                        }
+                        val results = outcome?.texts
+                        val cleaned = texts.indices.map { index ->
+                            val text = results?.getOrNull(index).orEmpty()
+                            if (hasRomanLeak(text)) "" else text
+                        }
+                        val missing = cleaned.indices
+                            .filter { cleaned[it].isBlank() }
+                        if (missing.isEmpty()) {
+                            return@coroutineScope Triple(cleaned, missing, "")
+                        }
+                        logcat(LogPriority.WARN) {
+                            "Online translate incomplete, ML Kit fill " +
+                                "${missing.size}/${texts.size} (no Sakura)"
+                        }
+                        val remainingMs =
+                            budgetMs - (System.currentTimeMillis() - startMs)
+                        val filled = cleaned.toMutableList()
+                        var mlKitErr = ""
+                        try {
+                            val fillResults = withTimeoutOrNull(
+                                remainingMs.coerceIn(
+                                    600L,
+                                    FALLBACK_RESERVE_MS,
+                                ),
+                            ) {
+                                mlKit.translate(
+                                    missing.map { texts[it] },
+                                    priority,
+                                )
+                            }
+                            if (fillResults != null) {
+                                missing.forEachIndexed { i, index ->
+                                    val text =
+                                        fillResults.getOrNull(i).orEmpty()
+                                    if (text.isNotBlank() &&
+                                        !hasRomanLeak(text)
+                                    ) {
+                                        filled[index] = text
+                                    }
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            mlKitErr =
+                                " MLKit异常:${e.javaClass.simpleName}"
+                            logcat(LogPriority.WARN, e) {
+                                "ML Kit online fill failed"
+                            }
+                        }
+                        Triple(filled, missing, mlKitErr)
+                    } finally {
+                        heartbeat.cancel()
+                    }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                mlKitError = " MLKit异常:${e.javaClass.simpleName}"
-                logcat(LogPriority.WARN, e) { "ML Kit online fill failed" }
+            }
+            val filled = onlineSegment.first
+            val onlineMissing = onlineSegment.second
+            val mlKitError = onlineSegment.third
+            if (onlineMissing.isEmpty()) {
+                recordDiagnostics(onlineConfig.label, false)
+                return result(filled)
             }
             recordDiagnostics(
                 if (onlineMissing.size < texts.size) {

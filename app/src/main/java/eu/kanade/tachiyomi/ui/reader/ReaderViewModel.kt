@@ -47,6 +47,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
+import eu.kanade.tachiyomi.ui.reader.translate.CompositeTranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationResult
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPriority
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationProgress
@@ -1070,14 +1071,35 @@ class ReaderViewModel(
      * 解码上限 2400px 长边，OCR 和嵌字都在 IO 线程，图片不出手机。
      */
     fun toggleTranslateCurrentPage() {
-        if (mutableTranslationState.value is PageTranslationState.Showing) {
+        val current = mutableTranslationState.value
+        if (current is PageTranslationState.Showing && current.progress == null) {
             dismissTranslation()
             return
         }
-        if (translationJob?.isActive == true) return
+        // p23 失败后重试被吞根治：旧守卫 translationJob.isActive
+        // 在失败/超时后僵尸 job 未退（native 取消不掉、withTimeout
+        // 恢复排队）时把重试点击直接 return，看起来没反应；
+        // partial Showing（progress 非空/部分交付）点翻译也被
+        // 当切原图吞掉。现：只有正在翻译中才防重复点，失败/
+        // 空闲/部分交付一律取消旧 job 强制重跑本页管线。
+        if (current is PageTranslationState.Translating &&
+            translationJob?.isActive == true
+        ) {
+            return
+        }
+        retryTranslateCurrentPage()
+    }
+
+    /** p23 失败重试：清失败态与同页去重，强制重触发管线。 */
+    fun retryTranslateCurrentPage() {
         val chapter = state.value.currentChapter ?: return
         val page = chapter.pages?.getOrNull(state.value.currentPage - 1) ?: return
+        translationJob?.cancel()
+        translationJob = null
+        translatedPageKey = null
+        mutableTranslationState.value = PageTranslationState.Idle
         translationModeActive = true
+        mangaPageTranslator.logOperation("点翻译重试", "页=${page.index + 1}")
         startTranslation(page)
     }
 
@@ -1162,6 +1184,13 @@ class ReaderViewModel(
             // 不跑 OCR/Sakura；原图还没加载好也能出缓存。
             val cachedPage = mangaPageTranslator.cachedTranslatedPageWithQuality(cacheKey)
             if (cachedPage != null) {
+                // p23 首帧卡顿：IO 线程先 prepareToDraw 上传 GPU，
+                // 显示/切换时主线程不再同步上传整张大图。
+                cachedPage.bitmap.prepareToDraw()
+                mangaPageTranslator.logOperation(
+                    "缓存命中",
+                    "低质量=${cachedPage.lowQuality}",
+                )
                 if (cachedPage.lowQuality) {
                     // p12：低质量缓存先秒出，后台重译覆盖，
                     // 下次打开是高质量（不永久钉死生硬译文）。
@@ -1220,6 +1249,7 @@ class ReaderViewModel(
                         blocks,
                         mangaPageTranslator.bubbleRenderStyle(),
                     )
+                    partial.prepareToDraw()
                     mutableTranslationState.value = PageTranslationState.Showing(
                         partial,
                         "翻译中…已译${blocks.size}气泡",
@@ -1241,6 +1271,7 @@ class ReaderViewModel(
                         result.blocks,
                         mangaPageTranslator.bubbleRenderStyle(),
                     )
+                    translated.prepareToDraw()
                     // 后台写缓存不阻塞阅读：传副本与显示图隔离，
                     // appScope 保证退出阅读器也写完，下次打开命中。
                     // p13：副本写完只断引用交 GC，不 recycle。
@@ -1339,7 +1370,20 @@ class ReaderViewModel(
         // 烧电发热。查缓存用 has 不解码（旧 get 全解码判空）。
         prefetchTranslationJob = viewModelScope.launch(Dispatchers.IO) {
             delay(800)
-            for (offset in 1..2) {
+            // p22 联网模式预翻译只备下1页：下两页+本页三路
+            // 打免费接口，连翻3页约9请求触发限流转圈；
+            // 本地 Sakura 仍备两页。
+            val prefetchPages = if (
+                mangaPageTranslator.engineChoice() ==
+                    CompositeTranslationEngine.EngineChoice.IndexTranslate ||
+                mangaPageTranslator.engineChoice() ==
+                    CompositeTranslationEngine.EngineChoice.CustomOnline
+            ) {
+                1
+            } else {
+                2
+            }
+            for (offset in 1..prefetchPages) {
                 if (!translationModeActive) return@launch
                 if (translatedPageKey != pageKey(page)) return@launch
                 val next = page.chapter.pages?.getOrNull(page.index + offset)
@@ -1404,13 +1448,17 @@ class ReaderViewModel(
     }
 
     fun dismissTranslation() {
+        mangaPageTranslator.logOperation("看原图")
+        // p23 看原图卡顿：先切 UI 状态让覆盖层立即退场露出
+        // 原图，再取消后台 job；旧顺序先 cancel 三个 job
+        // （取消回调/锁释放排队）才切状态，点看原图要等一拍。
         translationModeActive = false
+        translatedPageKey = null
+        mutableTranslationState.value = PageTranslationState.Idle
         prefetchTranslationJob?.cancel()
         backgroundRetranslateJob?.cancel()
         translationJob?.cancel()
         translationJob = null
-        translatedPageKey = null
-        mutableTranslationState.value = PageTranslationState.Idle
         // p13：关翻译只断引用，旧译图绝不 recycle 交 GC
         // （延迟回收与 Compose 绘制竞态，真机崩溃实锤）。
     }

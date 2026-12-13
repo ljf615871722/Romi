@@ -128,6 +128,11 @@ fun TranslatedPageOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (bitmap == null && !isTranslating) return
+    // p23 卡顿：asImageBitmap 每重组新建包装、graphicsLayer
+    // 参数形式每帧读 swipeOffset 触发整层重组重绘大图。
+    // 包装 remember 住，位移改 graphicsLayer lambda 延迟读取，
+    // 跟手只走图层变换不重组 Image。
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
 
     var scale by remember(bitmap) { mutableFloatStateOf(1f) }
     var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
@@ -138,8 +143,6 @@ fun TranslatedPageOverlay(
     }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
-    // 临时手势诊断：上次滑动位移与判定，真机确认翻页后删。
-    var gestureDebug by remember(bitmap) { mutableStateOf<String?>(null) }
     var lastTapTime by remember(bitmap) { mutableLongStateOf(0L) }
     val thresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 24.dp.toPx() }
@@ -227,8 +230,6 @@ fun TranslatedPageOverlay(
                         reversedSwipe,
                         thresholdPx,
                     )
-                    gestureDebug = "滑 dx=${dragTotal.x.toInt()} dy=${dragTotal.y.toInt()} " +
-                        "判定=$direction"
                     when (direction) {
                         OverlaySwipe.Forward, OverlaySwipe.Backward -> {
                             // 翻页后复位：先归零再回调，新页不带旧位移。
@@ -248,19 +249,19 @@ fun TranslatedPageOverlay(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = stringResource(MR.strings.action_translate_page),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x + swipeOffset.value.x,
-                        translationY = offset.y + swipeOffset.value.y,
-                    ),
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x + swipeOffset.value.x
+                        translationY = offset.y + swipeOffset.value.y
+                    },
             )
         }
 
@@ -329,17 +330,6 @@ fun TranslatedPageOverlay(
             )
         }
 
-        gestureDebug?.let { debug ->
-            Text(
-                text = debug,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
 
         Button(
             onClick = onDismiss,

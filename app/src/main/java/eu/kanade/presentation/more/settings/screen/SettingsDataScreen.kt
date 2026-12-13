@@ -8,6 +8,12 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.core.content.getSystemService
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -425,6 +431,46 @@ data object SettingsDataScreen : SearchableSettings {
                 },
             )
         }
+        // p23 翻译操作日志：查看/复制/清空，不含 Key 与原文。
+        var showLog by remember { mutableStateOf(false) }
+        var logText by remember { mutableStateOf("") }
+        if (showLog) {
+            AlertDialog(
+                onDismissRequest = { showLog = false },
+                title = { Text("翻译操作日志") },
+                text = {
+                    SelectionContainer(
+                        Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(logText)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            context.getSystemService<ClipboardManager>()
+                                ?.setPrimaryClip(
+                                    ClipData.newPlainText("翻译操作日志", logText),
+                                )
+                            context.toast("日志已复制")
+                        },
+                    ) { Text("复制") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    translator.clearOperationLog()
+                                }
+                                logText = "暂无记录"
+                                refreshKey++
+                            }
+                        },
+                    ) { Text("清空") }
+                },
+            )
+        }
         val items = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
         items += Preference.PreferenceItem.TextPreference(
             title = "Sakura 翻译模型",
@@ -480,6 +526,18 @@ data object SettingsDataScreen : SearchableSettings {
             onClick = {
                 editValue = translator.onlineModel
                 editField = "联网模型名"
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "翻译操作日志",
+            subtitle = "点翻译/切引擎/每页结果都有记录，点按查看复制（不含 Key 与原文）",
+            onClick = {
+                scope.launch {
+                    logText = withContext(Dispatchers.IO) {
+                        translator.readOperationLog()
+                    }
+                    showLog = true
+                }
             },
         )
         items += Preference.PreferenceItem.TextPreference(
