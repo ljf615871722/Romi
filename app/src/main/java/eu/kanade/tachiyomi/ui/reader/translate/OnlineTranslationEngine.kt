@@ -4,14 +4,19 @@ import android.content.Context
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import tachiyomi.core.common.util.system.logcat
@@ -27,6 +32,9 @@ import tachiyomi.core.common.util.system.logcat
 class OnlineTranslationEngine(private val context: Context) {
 
     data class Config(val baseUrl: String, val apiKey: String, val model: String, val label: String)
+
+    /** p20：失败原因随结果返回（HTTP 码/超时/异常类），不许只剩空串。 */
+    data class Result(val texts: List<String>, val error: String = "")
 
     private fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -54,12 +62,25 @@ class OnlineTranslationEngine(private val context: Context) {
         else -> null
     }
 
-    /** 整页编号一次调用；失败返回空列表由 Composite 直接 ML Kit 补（p18 不退 Sakura）。 */
+    /**
+     * 整页编号一次调用；失败返回空串+原因由 Composite 直接
+     * ML Kit 补（p18 不退 Sakura）。
+     *
+     * p20 真机 UI超时30s 零产出根因：旧实现 Dispatchers.IO
+     * 阻塞 execute()，Composite 的 withTimeoutOrNull(8s) 取消
+     * 不了阻塞 socket 读（协程取消是协作式的），且 OkHttp
+     * 没设 callTimeout——readTimeout 只是包间隔空闲超时，
+     * 服务端慢滴/思考长生成/连接重试都能把总时长拖过 30s，
+     * 预算封顶形同虚设，ML Kit 回退根本轮不到。
+     * 现改 enqueue 异步 + invokeOnCancellation 真取消
+     * call.cancel()，并设 callTimeout 整呼叫墙钟封顶、
+     * 关连接重试，预算到点必返回走回退。
+     */
     suspend fun translate(
         texts: List<String>,
         config: Config,
         timeoutMs: Long,
-    ): List<String> = withContext(Dispatchers.IO) {
+    ): Result {
         val numbered = texts.mapIndexed { i, t ->
             "【${i + 1}】" + t.replace(Regex("\\s+"), " ").trim()
         }.joinToString("\n")
@@ -86,6 +107,14 @@ class OnlineTranslationEngine(private val context: Context) {
             )
             // Index-Translate 必须关思考，否则慢且输出带推理。
             .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
+            // p20：输出封顶防长生成拖满预算（整页译文远小于此）。
+            .put("max_tokens", 2048)
+        // p20：智谱 GLM 不认 chat_template_kwargs，思考走
+        // thinking.type=disabled；不关思考时首字前可拖十几秒，
+        // 正是联网挂满预算的来源之一。
+        if (config.baseUrl.contains("bigmodel.cn")) {
+            body.put("thinking", JSONObject().put("type", "disabled"))
+        }
         val url = config.baseUrl.trimEnd('/') +
             if (config.baseUrl.trimEnd('/').endsWith("/chat/completions")) {
                 ""
@@ -103,32 +132,78 @@ class OnlineTranslationEngine(private val context: Context) {
             }
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
+        val budgetMs = timeoutMs.coerceIn(1_000L, 20_000L)
         val client = OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(timeoutMs.coerceIn(1_000L, 20_000L), TimeUnit.MILLISECONDS)
-            .writeTimeout(5, TimeUnit.SECONDS)
+            // p20 整呼叫墙钟：DNS/连接/TLS/写/读全含在内，
+            // 到点 OkHttp 自己断，不靠协程取消阻塞调用。
+            .callTimeout(budgetMs, TimeUnit.MILLISECONDS)
+            .connectTimeout(minOf(5_000L, budgetMs), TimeUnit.MILLISECONDS)
+            .readTimeout(budgetMs, TimeUnit.MILLISECONDS)
+            .writeTimeout(minOf(5_000L, budgetMs), TimeUnit.MILLISECONDS)
+            // 连接失败重试会把总时长成倍拖长，预算内只试一次。
+            .retryOnConnectionFailure(false)
             .build()
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    // 只记状态码，绝不记 Key/请求体/响应体。
-                    logcat(LogPriority.WARN) { "Online translate HTTP ${response.code}" }
-                    return@withContext texts.map { "" }
+        val call = client.newCall(request)
+        return suspendCancellableCoroutine { cont ->
+            // 协程取消（预算到/翻页）真断 socket，不留僵尸请求。
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!cont.isActive) return
+                    val reason = if (e is InterruptedIOException) {
+                        "联网超时${budgetMs}ms"
+                    } else {
+                        e.javaClass.simpleName +
+                            (e.message?.let { ":${it.take(80)}" } ?: "")
+                    }
+                    logcat(LogPriority.WARN) { "Online translate failed: $reason" }
+                    cont.resume(Result(texts.map { "" }, reason))
                 }
-                val raw = response.body?.string().orEmpty()
-                val content = JSONObject(raw)
-                    .getJSONArray("choices")
-                    .getJSONObject(0)
-                    .getJSONObject("message")
-                    .optString("content")
-                SakuraPrompt.parseOutput(content, texts.size)
-                    .map { it.orEmpty() }
-            }
-        } catch (e: Throwable) {
-            logcat(LogPriority.WARN) {
-                "Online translate failed: ${e.javaClass.simpleName}"
-            }
-            texts.map { "" }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use {
+                        if (!cont.isActive) return
+                        if (!response.isSuccessful) {
+                            // 只记状态码，绝不记 Key/请求体/响应体。
+                            logcat(LogPriority.WARN) {
+                                "Online translate HTTP ${response.code}"
+                            }
+                            cont.resume(
+                                Result(texts.map { "" }, "HTTP${response.code}"),
+                            )
+                            return
+                        }
+                        val parsed = try {
+                            val raw = response.body?.string().orEmpty()
+                            val content = JSONObject(raw)
+                                .getJSONArray("choices")
+                                .getJSONObject(0)
+                                .getJSONObject("message")
+                                .optString("content")
+                            SakuraPrompt.parseOutput(content, texts.size)
+                                .map { it.orEmpty() }
+                        } catch (e: Throwable) {
+                            if (cont.isActive) {
+                                cont.resume(
+                                    Result(
+                                        texts.map { "" },
+                                        "响应解析:${e.javaClass.simpleName}",
+                                    ),
+                                )
+                            }
+                            return
+                        }
+                        if (!cont.isActive) return
+                        val got = parsed.count { it.isNotBlank() }
+                        cont.resume(
+                            Result(
+                                parsed,
+                                if (got == 0) "接口返回空(解析0/${texts.size})" else "",
+                            ),
+                        )
+                    }
+                }
+            })
         }
     }
 

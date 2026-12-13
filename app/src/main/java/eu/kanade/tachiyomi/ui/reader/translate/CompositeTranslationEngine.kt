@@ -223,7 +223,10 @@ class CompositeTranslationEngine(
                 budgetMs - FALLBACK_RESERVE_MS,
                 ONLINE_BUDGET_CAP_MS,
             ).coerceAtLeast(1_000L)
-            val onlineResults = try {
+            // p20：联网失败原因（HTTP/超时/解析）随结果带出，
+            // 进诊断与失败文案，不许只剩「联网失败」四个字。
+            var onlineError = ""
+            val onlineOutcome = try {
                 withTimeoutOrNull(onlineBudget) {
                     online.translate(texts, onlineConfig, onlineBudget)
                 }
@@ -233,8 +236,16 @@ class CompositeTranslationEngine(
                 logcat(LogPriority.WARN) {
                     "Online translate failed: ${e.javaClass.simpleName}"
                 }
+                onlineError = e.javaClass.simpleName
                 null
             }
+            if (onlineOutcome == null && onlineError.isEmpty()) {
+                onlineError = "联网超时${onlineBudget}ms"
+            }
+            onlineOutcome?.error?.takeIf { it.isNotEmpty() }?.let {
+                onlineError = it
+            }
+            val onlineResults = onlineOutcome?.texts
             val cleanedOnline = texts.indices.map { index ->
                 val text = onlineResults?.getOrNull(index).orEmpty()
                 if (hasRomanLeak(text)) "" else text
@@ -276,9 +287,12 @@ class CompositeTranslationEngine(
                 if (onlineMissing.size < texts.size) {
                     "${onlineConfig.label}" +
                         "(部分${texts.size - onlineMissing.size}/${texts.size}" +
-                        "补${onlineMissing.size})"
+                        "补${onlineMissing.size}" +
+                        (if (onlineError.isEmpty()) "" else ",$onlineError") +
+                        ")"
                 } else {
-                    "MLKit(回退:联网失败$mlKitError)"
+                    "MLKit(回退:联网失败:" +
+                        onlineError.ifEmpty { "无结果" } + "$mlKitError)"
                 },
                 true,
             )

@@ -168,6 +168,11 @@ class ReaderViewModel(
     private var backgroundRetranslateJob: Job? = null
     private var translatedPageKey: String? = null
 
+    // p20：最近一次翻译进度文案，UI 超时失败原因带段
+    // （卡在识别/翻译哪一步），不许只有「UI超时:30s」。
+    @Volatile
+    private var lastTranslationProgressLabel: String = ""
+
     // 译图模式开关：点「翻译」开启，点「看原图」/再点「翻译」关闭。
     // 开启期间滑动翻页自动翻译新页（引擎熔断/tryLock 保证不排队卡死，
     // 上一页推理未结束时新页直接走 ML Kit 兜底）。
@@ -1086,6 +1091,7 @@ class ReaderViewModel(
         prefetchTranslationJob?.cancel()
         backgroundRetranslateJob?.cancel()
         translatedPageKey = pageKey(page)
+        lastTranslationProgressLabel = "准备中"
         mutableTranslationState.value = PageTranslationState.Translating()
         // p13 bitmap 所有权定案：显示层 bitmap 绝不 recycle，交 GC。
         // p12 旧译图延迟 3s 回收仍崩：Compose 绘制/重组时序不可控，
@@ -1130,7 +1136,8 @@ class ReaderViewModel(
                 } else {
                     mutableTranslationState.value = PageTranslationState.Error(
                         TranslationError.Failed,
-                        "UI超时:30s",
+                        "段:${lastTranslationProgressLabel.ifEmpty { "未知" }}\n" +
+                            "UI超时:30s 引擎:${mangaPageTranslator.engineChoice()}",
                     )
                 }
             } else {
@@ -1197,6 +1204,7 @@ class ReaderViewModel(
                 onProgress = { progress ->
                     if (translatedPageKey == pageKey(page)) {
                         lastProgress = progress
+                        lastTranslationProgressLabel = progress.label
                         // partial 译图已上屏时不退回纯转圈状态，
                         // 进度由随后的 partial Showing 带出。
                         if (mutableTranslationState.value !is PageTranslationState.Showing) {

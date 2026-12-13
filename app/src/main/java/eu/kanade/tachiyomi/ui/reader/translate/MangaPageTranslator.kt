@@ -447,7 +447,22 @@ class MangaPageTranslator(
                     confidence = cluster.confidence,
                 )
             }.filter { block -> isUsableTranslation(block.translatedText) }
-            if (blocks.isEmpty()) return PageTranslationResult.NoTextFound
+            // p20：OCR 有气泡但翻译零产出不是「没识别出日文」，
+            // 旧逻辑报 NoTextFound 还写无字缓存钉死该页。改
+            // Failed 带段+引擎原因，不写缓存可重试。
+            if (blocks.isEmpty()) {
+                return PageTranslationResult.Failed(
+                    IllegalStateException(
+                        "翻译零产出 engine=" +
+                            (compositeResult?.engineUsed?.ifEmpty { "未知" }
+                                ?: "未知") +
+                            " 气泡0/${clusters.size}",
+                    ),
+                    "翻译",
+                    trace = "tr${System.currentTimeMillis() - translateStart}ms" +
+                        " budget${adaptiveDeadlineMs - pipelineStartMs}ms",
+                )
+            }
             // p15：低质量用本次 Composite 结果判定，不读
             // 跨页全局 lastLowQuality（后台不写全局，读到
             // 的是上一页残留，会误判质量入缓存）。
