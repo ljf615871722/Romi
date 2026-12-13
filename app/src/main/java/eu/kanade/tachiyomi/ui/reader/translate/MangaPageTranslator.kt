@@ -81,7 +81,11 @@ sealed interface PageTranslationResult {
     /** OCR 没认出可译的日文（可能是纯图页或全是拟声词）。 */
     data object NoTextFound : PageTranslationResult
 
-    data class Failed(val cause: Throwable) : PageTranslationResult
+    data class Failed(val cause: Throwable, val stage: String = "未知") : PageTranslationResult {
+        /** 上屏诊断：段 + 异常类名 + 信息，下次截图定位（p10）。 */
+        val detail: String get() = "$stage:${cause.javaClass.simpleName}" +
+            (cause.message?.let { ":${it.take(80)}" } ?: "")
+    }
 }
 
 /**
@@ -123,10 +127,19 @@ class MangaPageTranslator(
         val deadlineMs = System.currentTimeMillis() + PIPELINE_DEADLINE_MS
         // ensureModel 只给 1.5s：模型已就绪时瞬时返回；没就绪
         // 等下载不如直接报未就绪/走回退，不吃翻译预算。
-        val modelReady = withTimeoutOrNull(1_500L) { engine.ensureModel() } ?: false
+        var stage = "模型检查"
+        val modelReady = try {
+            withTimeoutOrNull(1_500L) { engine.ensureModel() } ?: false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return PageTranslationResult.Failed(e, stage)
+        }
         if (!modelReady) return PageTranslationResult.ModelNotReady
         return try {
+            stage = "OCR"
             val recognition = recognizeWithFallback(bitmap, deadlineMs)
+            stage = "聚类过滤"
             val allClusters = clusterLines(recognition.lines)
             // 拟声词在聚类后判，不在行阶段判：竖排台词拆列后单列
             // （もっと/したいっ）长得像拟声词，行阶段杀会整气泡漏译
@@ -144,6 +157,7 @@ class MangaPageTranslator(
             val droppedContained = clean.size - clusters.size
             val droppedClusters = allClusters.size - clusters.size
             if (clusters.isEmpty()) return PageTranslationResult.NoTextFound
+            stage = "翻译"
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
@@ -202,7 +216,7 @@ class MangaPageTranslator(
             // Error 也要兜住（UnsatisfiedLinkError/NoClassDefFoundError 等），
             // 变成 Failed 让 UI 弹提示，不要带崩阅读器。
             logcat(LogPriority.WARN, e) { "Manga page translation failed" }
-            PageTranslationResult.Failed(e)
+            PageTranslationResult.Failed(e, stage)
         }
     }
 
@@ -277,10 +291,26 @@ class MangaPageTranslator(
         // 剩余预算不够翻译就不跑 ML Kit OCR 雪上加霜，直接空结果。
         val mlKitBudget = (deadlineMs - System.currentTimeMillis() - 4_000L)
             .coerceIn(0L, 2_000L)
+        var mlKitError: String? = null
         val mlKitRaw = if (mlKitBudget < 600L) {
             emptyList()
         } else {
-            withTimeoutOrNull(mlKitBudget) { mlKitOcr.recognize(bitmap) } ?: emptyList()
+            try {
+                withTimeoutOrNull(mlKitBudget) { mlKitOcr.recognize(bitmap) }
+                    ?: run { mlKitError = "Timeout"; emptyList() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // p10：ML Kit OCR 异常此前未捕获，直达整页 Failed
+                // 且无诊断；现在记录原因，两边都失败时带双因上屏。
+                mlKitError = e.javaClass.simpleName +
+                    (e.message?.let { ":${it.take(60)}" } ?: "")
+                logcat(LogPriority.WARN, e) { "ML Kit OCR failed" }
+                emptyList()
+            }
+        }
+        if (mlKitRaw.isEmpty() && mangaError != null && mlKitError != null) {
+            throw IllegalStateException("漫画OCR[$mangaError] MLKitOCR[$mlKitError]")
         }
         val mlKitResult = filterLines(mlKitRaw)
         val mlKitLines = mlKitResult.kept
@@ -307,6 +337,9 @@ class MangaPageTranslator(
      * 旧逻辑点翻译才预载，与 OCR 并行抢 CPU 且占推理锁，
      * 真机等锁 2s 超时实锤；提前到打开阅读器时空闲加载。
      */
+    /** 管线忙（OCR native 在跑）时预翻译跳过，不占本页资源（p10）。 */
+    fun isPipelineBusy(): Boolean = ocrMutex.isLocked
+
     fun preloadEngine() {
         mangaOcr.preload()
         (engine as? CompositeTranslationEngine)?.preloadSakura()

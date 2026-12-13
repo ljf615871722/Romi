@@ -91,9 +91,17 @@ class CompositeTranslationEngine(
         val startMs = System.currentTimeMillis()
         if (choice == EngineChoice.MlKit) {
             lastEngineUsed = "MLKit(设置)"
-            return withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
-                mlKit.translate(texts)
-            } ?: texts.map { "" }
+            return try {
+                withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
+                    mlKit.translate(texts)
+                } ?: texts.map { "" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lastEngineUsed = "MLKit(异常:${e.javaClass.simpleName})"
+                logcat(LogPriority.WARN, e) { "ML Kit translate failed" }
+                texts.map { "" }
+            }
         }
         val sakuraBudget = budgetMs - FALLBACK_RESERVE_MS
         val sakuraResults = if (sakuraBudget < MIN_SAKURA_BUDGET_MS) {
@@ -127,11 +135,21 @@ class CompositeTranslationEngine(
             return cleaned
         }
         val remaining = budgetMs - (System.currentTimeMillis() - startMs)
-        val fallback = withTimeoutOrNull(remaining.coerceIn(600L, FALLBACK_RESERVE_MS)) {
-            mlKit.translate(texts)
-        } ?: texts.map { "" }
+        var mlKitError = ""
+        val fallback = try {
+            withTimeoutOrNull(remaining.coerceIn(600L, FALLBACK_RESERVE_MS)) {
+                mlKit.translate(texts)
+            } ?: texts.map { "" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // p10：回退段异常此前直达整页 Failed 无诊断。
+            mlKitError = " MLKit异常:${e.javaClass.simpleName}"
+            logcat(LogPriority.WARN, e) { "ML Kit fallback translate failed" }
+            texts.map { "" }
+        }
         lastEngineUsed =
-            "MLKit(回退:${sakura.lastFailureReason.ifEmpty { "Sakura无结果" }})"
+            "MLKit(回退:${sakura.lastFailureReason.ifEmpty { "Sakura无结果" }}$mlKitError)"
         return fallback
     }
 

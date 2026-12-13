@@ -273,7 +273,10 @@ class ReaderActivity : BaseActivity() {
                 LaunchedEffect(translationState) {
                     val error = translationState as? ReaderViewModel.PageTranslationState.Error
                     if (error != null) {
-                        toast(
+                        // p10：失败带段+异常类名上屏，截图定位。
+                        if (error.detail != null) {
+                            toast("翻译失败（${error.detail}），点一下重试")
+                        } else toast(
                             when (error.kind) {
                                 ReaderViewModel.TranslationError.ModelNotReady ->
                                     MR.strings.translation_model_not_ready

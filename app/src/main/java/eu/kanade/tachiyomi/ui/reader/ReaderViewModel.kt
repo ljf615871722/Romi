@@ -1100,8 +1100,10 @@ class ReaderViewModel(
             if (outcome == null) {
                 work.cancel()
                 logcat(LogPriority.WARN) { "Manga page translation UI timeout 15s" }
-                mutableTranslationState.value =
-                    PageTranslationState.Error(TranslationError.Failed)
+                mutableTranslationState.value = PageTranslationState.Error(
+                    TranslationError.Failed,
+                    "UI超时:15s",
+                )
             } else {
                 mutableTranslationState.value = outcome
                 if (outcome is PageTranslationState.Showing) {
@@ -1136,7 +1138,10 @@ class ReaderViewModel(
                 return PageTranslationState.Error(TranslationError.PageNotReady)
             }
             val bitmap = decodePageBitmap(page)
-                ?: return PageTranslationState.Error(TranslationError.Failed)
+                ?: return PageTranslationState.Error(
+                    TranslationError.Failed,
+                    "解码:BitmapNull",
+                )
             // p9 流式逐气泡上屏：Sakura 译出一个气泡先贴一个，
             // 不整页等完。中间图延迟回收，防 UI 还在画就被 recycle。
             val partialBitmaps = mutableListOf<Bitmap>()
@@ -1182,13 +1187,17 @@ class ReaderViewModel(
                     PageTranslationState.Error(TranslationError.NoTextFound)
                 }
                 is PageTranslationResult.Failed ->
-                    PageTranslationState.Error(TranslationError.Failed)
+                    PageTranslationState.Error(TranslationError.Failed, result.detail)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Manga page translation crashed" }
-            PageTranslationState.Error(TranslationError.Failed)
+            PageTranslationState.Error(
+                TranslationError.Failed,
+                "管线:${e.javaClass.simpleName}" +
+                    (e.message?.let { ":${it.take(80)}" } ?: ""),
+            )
         }
     }
 
@@ -1207,6 +1216,9 @@ class ReaderViewModel(
         prefetchTranslationJob = viewModelScope.launch(Dispatchers.IO) {
             delay(800)
             if (!translationModeActive) return@launch
+            // p10：本页/上一页管线忙时预翻译直接跳过，绝不占锁
+            // 连坐本页（翻页取消停不掉 native，锁会拖住新页）。
+            if (mangaPageTranslator.isPipelineBusy()) return@launch
             if (mangaPageTranslator.cachedTranslatedPage(cacheKey) != null) return@launch
             if (mangaPageTranslator.isNoTextCached(cacheKey)) return@launch
             val bitmap = decodePageBitmap(next) ?: return@launch
@@ -1217,8 +1229,8 @@ class ReaderViewModel(
                         mangaPageTranslator.cacheTranslatedPage(cacheKey, translated)
                         translated.recycle()
                     }
-                    PageTranslationResult.NoTextFound ->
-                        mangaPageTranslator.cacheNoText(cacheKey)
+                    // p10：预翻译失败/无字不写缓存，防一次忙碌或
+                    // 异常把该页永久钉成无字；翻到时实时重翻。
                     else -> Unit
                 }
             } catch (e: CancellationException) {
@@ -1394,7 +1406,11 @@ class ReaderViewModel(
         data object Idle : PageTranslationState
         data object Translating : PageTranslationState
         data class Showing(val bitmap: Bitmap, val diagnostics: String? = null) : PageTranslationState
-        data class Error(val kind: TranslationError) : PageTranslationState
+        data class Error(
+            val kind: TranslationError,
+            /** 失败段+异常类名，上屏诊断（p10），截图定位。 */
+            val detail: String? = null,
+        ) : PageTranslationState
     }
 
     enum class TranslationError {

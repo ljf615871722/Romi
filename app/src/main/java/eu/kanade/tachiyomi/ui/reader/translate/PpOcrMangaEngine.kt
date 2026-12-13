@@ -67,8 +67,8 @@ class PpOcrMangaEngine(
 
     private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
 
-    private val detSession: OrtSession by lazy { createSession(DET_MODEL, xnnpackThreads = 4) }
-    private val recSession: OrtSession by lazy { createSession(REC_MODEL, xnnpackThreads = 2) }
+    private val detHolder = SessionHolder(DET_MODEL, xnnpackThreads = 4)
+    private val recHolder = SessionHolder(REC_MODEL, xnnpackThreads = 2)
 
     @Volatile
     private var preloaded = false
@@ -84,8 +84,8 @@ class PpOcrMangaEngine(
         preloaded = true
         Thread {
             try {
-                detSession.hashCode()
-                recSession.hashCode()
+                detHolder.session().hashCode()
+                recHolder.session().hashCode()
                 vocab.size
                 logcat(LogPriority.INFO) { "Manga OCR sessions preloaded" }
             } catch (e: Throwable) {
@@ -102,7 +102,7 @@ class PpOcrMangaEngine(
         listOf("blank") + dict + listOf(" ")
     }
 
-    private fun createSession(assetPath: String, xnnpackThreads: Int): OrtSession {
+    private fun createSession(assetPath: String, xnnpackThreads: Int): Pair<OrtSession, Boolean> {
         val bytes = context.assets.open(assetPath).use { it.readBytes() }
         val expected = EXPECTED_MODEL_BYTES[assetPath]
         check(expected == null || bytes.size == expected) {
@@ -113,14 +113,14 @@ class PpOcrMangaEngine(
         // 官方线程建议：XNNPACK 自带线程池，ORT intra 设 1
         // 并关 spinning 防两池争抢。创建失败回落纯 CPU EP，
         // 不整页失败。det 整图单跑给 4 线程，rec 并发给 2。
-        try {
+        if (xnnpackThreads > 0) try {
             val options = OrtSession.SessionOptions().apply {
                 addXnnpack(mapOf("intra_op_num_threads" to xnnpackThreads.toString()))
                 addConfigEntry("session.intra_op.allow_spinning", "0")
                 setIntraOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
-            return env.createSession(bytes, options)
+            return env.createSession(bytes, options) to true
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "XNNPACK session failed, CPU EP fallback: $assetPath" }
         }
@@ -128,7 +128,52 @@ class PpOcrMangaEngine(
             setIntraOpNumThreads(2)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
-        return env.createSession(bytes, options)
+        return env.createSession(bytes, options) to false
+    }
+
+    /**
+     * p10：XNNPACK session 创建成功不等于 run 能跑（算子分区/
+     * 动态形状可能运行期抛错），旧代码 lazy 一次定终身，run
+     * 失败整页回退。holder 在 run 抛错时重建纯 CPU session
+     * 重试一次并记住，以后直走 CPU。
+     */
+    private inner class SessionHolder(
+        private val assetPath: String,
+        private val xnnpackThreads: Int,
+    ) {
+        @Volatile
+        private var current: Pair<OrtSession, Boolean>? = null
+
+        fun session(): OrtSession =
+            current?.first ?: synchronized(this) {
+                current?.first ?: createSession(assetPath, xnnpackThreads)
+                    .also { current = it }.first
+            }
+
+        fun run(input: FloatArray, shape: LongArray): FloatArray {
+            val cur = current ?: synchronized(this) {
+                current ?: createSession(assetPath, xnnpackThreads).also { current = it }
+            }
+            return try {
+                runModel(cur.first, input, shape)
+            } catch (e: Throwable) {
+                if (!cur.second) throw e
+                logcat(LogPriority.WARN, e) {
+                    "XNNPACK run failed, rebuild CPU session: $assetPath"
+                }
+                val cpu = synchronized(this) {
+                    // 另一线程可能已重建，避免重复建。
+                    val latest = current
+                    if (latest != null && !latest.second) {
+                        latest
+                    } else {
+                        createSession(assetPath, xnnpackThreads = 0)
+                            .also { current = it }
+                    }
+                }
+                runModel(cpu.first, input, shape)
+            }
+        }
     }
 
     /**
@@ -283,7 +328,7 @@ class PpOcrMangaEngine(
             input[2 * plane + i] = DET_LUT_R[(p shr 16) and 0xFF]
         }
 
-        val pred = runModel(detSession, input, longArrayOf(1, 3, rh.toLong(), rw.toLong()))
+        val pred = detHolder.run(input, longArrayOf(1, 3, rh.toLong(), rw.toLong()))
         // 诊断统计：两 tile 取 pmax 最大、pmean/imean 平均（p8 并发写加锁）
         var pMax = 0f
         var pSum = 0.0
@@ -467,8 +512,8 @@ class PpOcrMangaEngine(
 
     private fun recognizeLine(bitmap: Bitmap, box: Rect): OcrLine? {
         val prepared = prepareRecInput(bitmap, box) ?: return null
-        val probs = runModel(
-            recSession, prepared.input,
+        val probs = recHolder.run(
+            prepared.input,
             longArrayOf(1, 3, REC_HEIGHT.toLong(), prepared.targetW.toLong()),
         )
         val steps = probs.size / vocab.size
@@ -503,6 +548,8 @@ class PpOcrMangaEngine(
                 }.awaitAll()
             }
             groupLines.flatten()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Throwable) {
             recBatchSupported = false
             logcat(LogPriority.WARN, e) { "Manga OCR rec batch unsupported, per-line fallback" }
@@ -527,8 +574,8 @@ class PpOcrMangaEngine(
                 }
             }
         }
-        val probs = runModel(
-            recSession, batch,
+        val probs = recHolder.run(
+            batch,
             longArrayOf(group.size.toLong(), 3, REC_HEIGHT.toLong(), maxW.toLong()),
         )
         val steps = probs.size / (group.size * vocab.size)

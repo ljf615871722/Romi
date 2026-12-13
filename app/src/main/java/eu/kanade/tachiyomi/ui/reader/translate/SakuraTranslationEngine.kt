@@ -220,7 +220,9 @@ class SakuraTranslationEngine(
                     // p9 流式：generate 迭代器逐块收，解析出完整
                     // 气泡即回调上屏；块边界查 deadline 主动停，
                     // 已生成部分保留（部分交付），不整页等完。
-                    val output = streamComplete(llama, params, deadlineMs) { partial ->
+                    val output = streamComplete(llama, params, prompt, deadlineMs) { partial ->
+                        // p10：上屏回调（渲染）异常不能杀推理。
+                        try {
                         if (onPartial != null) {
                             val parsedPartial =
                                 SakuraPrompt.parseOutput(partial, chunkTexts.size)
@@ -229,6 +231,9 @@ class SakuraTranslationEngine(
                                 parsedPartial.getOrNull(i)?.let { snapshot[index] = it }
                             }
                             if (snapshot.any { it.isNotBlank() }) onPartial(snapshot)
+                        }
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.WARN, e) { "Sakura partial callback failed" }
                         }
                     }
                     genMs += System.currentTimeMillis() - genStart
@@ -251,7 +256,7 @@ class SakuraTranslationEngine(
                     "块$doneChunks/${chunks.size} 线程$loadedThreads"
                 result
             } catch (e: Throwable) {
-                lastFailureReason = "推理异常"
+                lastFailureReason = "推理异常:${e.javaClass.simpleName}"
                 logcat(LogPriority.WARN, e) { "Sakura inference failed" }
                 texts.map { "" }
             } finally {
@@ -289,6 +294,7 @@ class SakuraTranslationEngine(
     private fun streamComplete(
         llama: LlamaModel,
         params: InferenceParameters,
+        prompt: String,
         deadlineMs: Long,
         onChunk: (String) -> Unit,
     ): String {
@@ -305,7 +311,14 @@ class SakuraTranslationEngine(
         } catch (e: Throwable) {
             if (sb.isEmpty()) {
                 logcat(LogPriority.WARN, e) { "Sakura stream failed, sync fallback" }
-                return llama.complete(params)
+                // p10：回退用素参数（不带 cachePrompt/slot/tMax），
+                // 若正是新参数致 native 抛错，同参重试必再失败。
+                val plain = InferenceParameters(prompt)
+                    .withTemperature(0.1f)
+                    .withTopP(0.3f)
+                    .withNPredict(512)
+                    .withStopStrings("<|im_end|>", "<|endoftext|>")
+                return llama.complete(plain)
             }
             logcat(LogPriority.WARN, e) { "Sakura stream interrupted, keep partial" }
         }
