@@ -137,6 +137,14 @@ class PpOcrMangaEngine(
      * 失败整页回退。holder 在 run 抛错时重建纯 CPU session
      * 重试一次并记住，以后直走 CPU。
      */
+    // p11：Entry 不能声明在 inner class SessionHolder 内部
+    // （Kotlin 禁止 inner class 含嵌套类，CI 报
+    // 'Class' is prohibited here），上移到外层类。
+    private class SessionEntry(val session: OrtSession, val xnnpack: Boolean) {
+        var inFlight = 0
+        var retired = false
+    }
+
     private inner class SessionHolder(
         private val assetPath: String,
         private val xnnpackThreads: Int,
@@ -147,29 +155,24 @@ class PpOcrMangaEngine(
         // 世代标记，并发线程可能拿旧引用反复失败。现在：
         // acquire/release 计数，退役 session 等在途 run 全部
         // 结束才 close，close 后绝不再发给新 run。
-        private class Entry(val session: OrtSession, val xnnpack: Boolean) {
-            var inFlight = 0
-            var retired = false
-        }
-
-        private var current: Entry? = null
+        private var current: SessionEntry? = null
 
         fun session(): OrtSession = synchronized(this) {
             (current ?: createEntry(xnnpackThreads).also { current = it }).session
         }
 
-        private fun createEntry(threads: Int): Entry {
+        private fun createEntry(threads: Int): SessionEntry {
             val (session, xnnpack) = createSession(assetPath, threads)
-            return Entry(session, xnnpack)
+            return SessionEntry(session, xnnpack)
         }
 
-        private fun acquireLocked(): Entry = synchronized(this) {
+        private fun acquireLocked(): SessionEntry = synchronized(this) {
             val entry = current ?: createEntry(xnnpackThreads).also { current = it }
             entry.inFlight++
             entry
         }
 
-        private fun release(entry: Entry) {
+        private fun release(entry: SessionEntry) {
             val toClose = synchronized(this) {
                 entry.inFlight--
                 if (entry.retired && entry.inFlight == 0) entry.session else null
