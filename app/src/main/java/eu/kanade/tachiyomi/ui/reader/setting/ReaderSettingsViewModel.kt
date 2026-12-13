@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
+import eu.kanade.tachiyomi.ui.reader.translate.BubbleRenderStyle
 import eu.kanade.tachiyomi.ui.reader.translate.CompositeTranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
 import eu.kanade.tachiyomi.ui.reader.viewer.LongStripSettings
@@ -56,6 +57,16 @@ class ReaderSettingsViewModel(
     fun setTranslationEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         mangaPageTranslator.setEngineChoice(choice)
         mutableEngineChoice.value = choice
+    }
+
+    // p19 气泡渲染方式：白框盖字（默认）/ 去字修复贴原气泡。
+    private val mutableBubbleRenderStyle =
+        MutableStateFlow(mangaPageTranslator.bubbleRenderStyle())
+    val bubbleRenderStyle: StateFlow<BubbleRenderStyle> = mutableBubbleRenderStyle
+
+    fun setBubbleRenderStyle(style: BubbleRenderStyle) {
+        mangaPageTranslator.setBubbleRenderStyle(style)
+        mutableBubbleRenderStyle.value = style
     }
 
     val mangaFlow = readerViewModel.state

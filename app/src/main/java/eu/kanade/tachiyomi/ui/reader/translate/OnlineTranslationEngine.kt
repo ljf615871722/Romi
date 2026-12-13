@@ -54,7 +54,7 @@ class OnlineTranslationEngine(private val context: Context) {
         else -> null
     }
 
-    /** 整页编号一次调用；失败返回空列表由 Composite 退本地。 */
+    /** 整页编号一次调用；失败返回空列表由 Composite 直接 ML Kit 补（p18 不退 Sakura）。 */
     suspend fun translate(
         texts: List<String>,
         config: Config,

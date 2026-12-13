@@ -50,6 +50,7 @@ import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationResult
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPriority
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationProgress
+import eu.kanade.tachiyomi.ui.reader.translate.BubbleRenderStyle
 import eu.kanade.tachiyomi.ui.reader.translate.TranslatedPageRenderer
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -1206,7 +1207,11 @@ class ReaderViewModel(
                 },
             ) { blocks ->
                 if (translatedPageKey == pageKey(page) && !bitmap.isRecycled) {
-                    val partial = TranslatedPageRenderer.render(bitmap, blocks)
+                    val partial = TranslatedPageRenderer.render(
+                        bitmap,
+                        blocks,
+                        mangaPageTranslator.bubbleRenderStyle(),
+                    )
                     mutableTranslationState.value = PageTranslationState.Showing(
                         partial,
                         "翻译中…已译${blocks.size}气泡",
@@ -1223,7 +1228,11 @@ class ReaderViewModel(
             // 渲染完无引用即被 GC，native 内存由系统回收。
             when (result) {
                 is PageTranslationResult.Success -> {
-                    val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
+                    val translated = TranslatedPageRenderer.render(
+                        bitmap,
+                        result.blocks,
+                        mangaPageTranslator.bubbleRenderStyle(),
+                    )
                     // 后台写缓存不阻塞阅读：传副本与显示图隔离，
                     // appScope 保证退出阅读器也写完，下次打开命中。
                     // p13：副本写完只断引用交 GC，不 recycle。
@@ -1290,7 +1299,11 @@ class ReaderViewModel(
                     priority = TranslationPriority.Background,
                 )
                 if (result is PageTranslationResult.Success && !result.lowQuality) {
-                    val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
+                    val translated = TranslatedPageRenderer.render(
+                        bitmap,
+                        result.blocks,
+                        mangaPageTranslator.bubbleRenderStyle(),
+                    )
                     mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
                     // p13：译图只断引用交 GC，绝不 recycle。
                     logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
@@ -1343,8 +1356,11 @@ class ReaderViewModel(
                         )
                     ) {
                         is PageTranslationResult.Success -> {
-                            val translated =
-                                TranslatedPageRenderer.render(bitmap, result.blocks)
+                            val translated = TranslatedPageRenderer.render(
+                                bitmap,
+                                result.blocks,
+                                mangaPageTranslator.bubbleRenderStyle(),
+                            )
                             mangaPageTranslator.cacheTranslatedPage(
                                 cacheKey,
                                 translated,
@@ -1366,8 +1382,18 @@ class ReaderViewModel(
     }
 
     /** 译图缓存键：mangaId-chapterId-pageIndex，均为稳定数据库 id。 */
-    private fun translationCacheKey(page: ReaderPage): String =
-        "$mangaId-${page.chapter.chapter.id}-${page.index}"
+    private fun translationCacheKey(page: ReaderPage): String {
+        // p19：缓存键带渲染方式后缀，切样式不拿旧样式译图冒充；
+        // 白框保持原键（旧缓存继续命中），去字修复单独一份。
+        val styleSuffix = if (
+            mangaPageTranslator.bubbleRenderStyle() == BubbleRenderStyle.Inpaint
+        ) {
+            "-inpaint"
+        } else {
+            ""
+        }
+        return "$mangaId-${page.chapter.chapter.id}-${page.index}$styleSuffix"
+    }
 
     fun dismissTranslation() {
         translationModeActive = false

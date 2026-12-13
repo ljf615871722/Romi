@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translate.BubbleRenderStyle
 import eu.kanade.tachiyomi.ui.reader.translate.CompositeTranslationEngine
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import tachiyomi.i18n.MR
@@ -233,6 +234,34 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         text = "联网翻译只发送识别出的日文文本、不发送图片；" +
             "失败自动退回本地 Sakura。自定义接口在全局设置" +
             "「数据与存储 → 日漫翻译」填写",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // p19 气泡渲染方式（Boss 自己选，默认白框盖字）。
+    val bubbleRenderStyle by viewModel.bubbleRenderStyle.collectFlowAsState()
+    Text(
+        text = "气泡样式",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        FilterChip(
+            selected = bubbleRenderStyle == BubbleRenderStyle.WhiteBox,
+            onClick = { viewModel.setBubbleRenderStyle(BubbleRenderStyle.WhiteBox) },
+            label = { Text("白框盖字") },
+        )
+        FilterChip(
+            selected = bubbleRenderStyle == BubbleRenderStyle.Inpaint,
+            onClick = { viewModel.setBubbleRenderStyle(BubbleRenderStyle.Inpaint) },
+            label = { Text("去字修复") },
+        )
+    }
+    Text(
+        text = "去字修复擦掉原文、按气泡背景补色再写中文，更贴原气泡；" +
+            "背景太复杂的气泡自动退回白框。切换后新翻的页生效，" +
+            "已缓存的页按样式分别保存",
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )

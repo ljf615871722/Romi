@@ -114,6 +114,14 @@ class SakuraTranslationEngine(
     private val activeLastChunkMs = AtomicLong(0L)
     private val activeChunkCount = AtomicInteger(0)
 
+    // p18 僵尸持有者：真机 native 生成卡死持锁 190~231s
+    // （块27 距上块188~229s 截止早过 KV脏），看门狗只救
+    // 等待中的本页，僵尸本身永不放锁，后续每页等锁超时
+    // 白耗预算。超阈值强制熔断跳过：登记自动清、熔断续期
+    // 直至锁真释放，绝不强行 unlock（僵尸 finally 还会再
+    // unlock 一次，误放新持有者的锁致 native 并发）。
+    private val zombieSinceMs = AtomicLong(0L)
+
     // p16 KV slot 脏标记：生成被抢占/截止 break、流异常、
     // 同步回退、停滞自救后，slot0 KV 里留着半截 prompt+
     // 输出；下一轮 cachePrompt 按公共前缀复用可能续写垃圾、
@@ -123,6 +131,7 @@ class SakuraTranslationEngine(
     private var slotKvDirty = false
 
     private fun registerHolder(label: String, stage: String): Long {
+        zombieSinceMs.set(0L)
         val id = holderSeq.incrementAndGet()
         activeHolderId.set(id)
         activeHolderLabel = label
@@ -143,9 +152,68 @@ class SakuraTranslationEngine(
         }
     }
 
+    /**
+     * p18 僵尸判定与强制熔断：持锁超 [ZOMBIE_HOLD_MS] 且
+     * 块停滞/截止逾期超阈值，或登记已清但锁仍被占（僵尸
+     * 未归），即熔断续期 + 登记自动清 + KV 标脏。锁真
+     * 释放（僵尸 native 最终返回）后自动解除。
+     */
+    fun checkZombieHolder(): Boolean {
+        if (!inferenceMutex.isLocked) {
+            zombieSinceMs.set(0L)
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val since = activeSinceMs.get()
+        val heldMs = if (since > 0) now - since else Long.MAX_VALUE
+        val lastChunk = activeLastChunkMs.get()
+        val chunkStaleMs = if (lastChunk > 0) now - lastChunk else heldMs
+        val deadline = activeDeadlineMs.get()
+        val overdueMs = if (deadline > 0) now - deadline else 0L
+        val zombie = zombieSinceMs.get() > 0 ||
+            (heldMs > ZOMBIE_HOLD_MS &&
+                (chunkStaleMs > ZOMBIE_STALE_MS ||
+                    overdueMs > ZOMBIE_STALE_MS))
+        if (!zombie) return false
+        if (zombieSinceMs.get() == 0L) {
+            zombieSinceMs.set(if (since > 0) since else now)
+            logcat(LogPriority.WARN) {
+                "Sakura zombie holder force-poisoned: ${holderInfoRaw(now)}"
+            }
+        }
+        // 登记超时自动清（只清登记不清锁，见字段注释）。
+        activeHolderId.set(0L)
+        activeHolderLabel = ""
+        activeStage = ""
+        activeSinceMs.set(0L)
+        activeLastChunkMs.set(0L)
+        activeChunkCount.set(0)
+        activePriority = null
+        slotKvDirty = true
+        inferencePoisoned = true
+        poisonedUntilMs = now + ZOMBIE_POISON_MS
+        return true
+    }
+
+    private fun holderInfoRaw(now: Long): String {
+        val held = if (activeSinceMs.get() > 0) {
+            (now - activeSinceMs.get()) / 100 / 10.0
+        } else {
+            0.0
+        }
+        return "锁:${activeHolderLabel.ifEmpty { "未知" }}·" +
+            "${activeStage.ifEmpty { "?" }} 已持${held}s " +
+            "块${activeChunkCount.get()}"
+    }
+
     /** 锁持有者一行诊断：谁·阶段·已持·块数·距上块·截止剩。 */
     fun holderInfo(): String {
         if (!inferenceMutex.isLocked) return "锁:空闲"
+        if (checkZombieHolder()) {
+            val held = (System.currentTimeMillis() - zombieSinceMs.get()) /
+                100 / 10.0
+            return "锁:僵尸已熔断跳过 已持${held}s KV脏"
+        }
         val now = System.currentTimeMillis()
         val held = if (activeSinceMs.get() > 0) {
             (now - activeSinceMs.get()) / 100 / 10.0
@@ -300,6 +368,16 @@ class SakuraTranslationEngine(
         }
         if (priority == TranslationPriority.Foreground) {
             preemptActiveHolder()
+        }
+        // p18：僵尸持锁直接熔断返回，不等锁白耗预算。
+        if (checkZombieHolder()) {
+            if (priority == TranslationPriority.Foreground) {
+                lastFailureReason = "僵尸熔断"
+            }
+            return SakuraTranslateResult(
+                texts.map { "" },
+                failureReason = "僵尸熔断",
+            )
         }
         if (!isModelReady()) {
             if (priority == TranslationPriority.Foreground) {
@@ -986,6 +1064,7 @@ class SakuraTranslationEngine(
     }
 
     fun preload() {
+        if (checkZombieHolder()) return
         if (model != null || !isModelReady() || isPoisoned()) return
         // p15：本页在等锁时预载不许抢锁；预载登记为后台
         // 持有者，本页到达可抢占登记（warmup 同步 complete
@@ -1196,6 +1275,15 @@ class SakuraTranslationEngine(
 
         /** 熔断时长：过期自动重试 Sakura，不永久生硬。 */
         const val POISON_MS = 20_000L
+
+        /** p18 僵尸持锁阈值：正常整页含加载远低于此。 */
+        const val ZOMBIE_HOLD_MS = 30_000L
+
+        /** p18 僵尸块停滞/截止逾期阈值（真机距上块188s+）。 */
+        const val ZOMBIE_STALE_MS = 15_000L
+
+        /** p18 僵尸熔断续期：每次判定续到此时长后。 */
+        const val ZOMBIE_POISON_MS = 60_000L
 
         /** 线程自适应持久化 key 与降档阈值（字/秒）。 */
         const val KEY_THREADS = "sakura_threads"

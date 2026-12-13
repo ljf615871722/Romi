@@ -76,8 +76,12 @@ fun translationEngineLabel(raw: String): String {
         head == "Sakura" -> "Sakura 翻译"
         head.startsWith("Sakura(") ->
             "Sakura 翻译" + head.removePrefix("Sakura").replace(":", "：")
-        head.startsWith("Index-Translate") -> "联网 Index-Translate 翻译"
-        head.startsWith("自定义联网") -> "联网自定义翻译"
+        head.startsWith("Index-Translate") ->
+            "联网 Index-Translate 翻译" +
+                head.removePrefix("Index-Translate").replace(":", "：")
+        head.startsWith("自定义联网") ->
+            "联网自定义翻译" +
+                head.removePrefix("自定义联网").replace(":", "：")
         head.startsWith("MLKit") ->
             "ML Kit 翻译" + head.removePrefix("MLKit").replace(":", "：")
         else -> head
@@ -770,6 +774,15 @@ class MangaPageTranslator(
 
     fun setEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         (engine as? CompositeTranslationEngine)?.choice = choice
+    }
+
+    /** p19 气泡渲染方式（阅读设置切换，默认白框盖字）。 */
+    fun bubbleRenderStyle(): BubbleRenderStyle =
+        (engine as? CompositeTranslationEngine)?.bubbleRenderStyle
+            ?: BubbleRenderStyle.WhiteBox
+
+    fun setBubbleRenderStyle(style: BubbleRenderStyle) {
+        (engine as? CompositeTranslationEngine)?.bubbleRenderStyle = style
     }
 
     // p17 自定义联网接口（全局设置填写）。

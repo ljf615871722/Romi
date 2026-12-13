@@ -81,7 +81,28 @@ class CompositeTranslationEngine(
                     },
                 )
                 .apply()
-            if (value == EngineChoice.MlKit) sakura.releaseModel()
+            // p18：切离 Sakura（联网/ML Kit）即释放 native 内存，
+            // 不再预载/回退 Sakura；僵尸占锁时 releaseModel 跳过。
+            if (value != EngineChoice.Sakura) sakura.releaseModel()
+        }
+
+    /**
+     * p19 气泡渲染方式（Boss 自己选，阅读设置切换，默认白框）：
+     * 白框盖字 / 去字修复贴原气泡。存同一 prefs，渲染时读。
+     */
+    var bubbleRenderStyle: BubbleRenderStyle
+        get() = if (prefs().getString(KEY_RENDER_STYLE, STYLE_WHITE_BOX) == STYLE_INPAINT) {
+            BubbleRenderStyle.Inpaint
+        } else {
+            BubbleRenderStyle.WhiteBox
+        }
+        set(value) {
+            prefs().edit()
+                .putString(
+                    KEY_RENDER_STYLE,
+                    if (value == BubbleRenderStyle.Inpaint) STYLE_INPAINT else STYLE_WHITE_BOX,
+                )
+                .apply()
         }
 
     // p17 自定义联网接口配置透传（全局设置填写，Key 不进日志）。
@@ -100,7 +121,7 @@ class CompositeTranslationEngine(
     override suspend fun modelState(): TranslationEngine.ModelState = when (choice) {
         EngineChoice.Sakura -> sakura.modelState()
         EngineChoice.MlKit -> mlKit.modelState()
-        // 联网无本地模型，失败退本地 Sakura/ML Kit。
+        // 联网无本地模型，失败直接 ML Kit（p18 不退 Sakura）。
         else -> TranslationEngine.ModelState.Downloaded
     }
 
@@ -189,14 +210,19 @@ class CompositeTranslationEngine(
             }
         }
         // p17 联网优先（Boss 批准可选，默认本地）：整页编号
-        // 一次调用，只发 OCR 文本。超时/失败/部分缺失退本地
-        // Sakura 再退 ML Kit，绝不整页失败。联网预算封顶，
-        // 给本地回退留足时间。
+        // 一次调用，只发 OCR 文本。
+        // p18：联网模式绝不退 Sakura。真机实锤 Sakura 僵尸
+        // 任务持锁 190~231s 不放，联网失败/缺失退 Sakura 时
+        // 等锁超时白耗预算再退 ML Kit，联网页被本地拖累。
+        // 联网缺失气泡直接 ML Kit 补齐，整页无结果整页
+        // ML Kit，标低质量后台重译（后台同样走联网）。
         val onlineConfig = online.configFor(choice)
         if (onlineConfig != null) {
             notifyStarted()
-            val onlineBudget = minOf(budgetMs / 2, ONLINE_BUDGET_CAP_MS)
-                .coerceAtLeast(1_000L)
+            val onlineBudget = minOf(
+                budgetMs - FALLBACK_RESERVE_MS,
+                ONLINE_BUDGET_CAP_MS,
+            ).coerceAtLeast(1_000L)
             val onlineResults = try {
                 withTimeoutOrNull(onlineBudget) {
                     online.translate(texts, onlineConfig, onlineBudget)
@@ -209,18 +235,54 @@ class CompositeTranslationEngine(
                 }
                 null
             }
-            val cleanedOnline = onlineResults.orEmpty().map {
-                if (hasRomanLeak(it)) "" else it
+            val cleanedOnline = texts.indices.map { index ->
+                val text = onlineResults?.getOrNull(index).orEmpty()
+                if (hasRomanLeak(text)) "" else text
             }
-            if (cleanedOnline.size == texts.size &&
-                cleanedOnline.all { it.isNotBlank() }
-            ) {
+            val onlineMissing = cleanedOnline.indices
+                .filter { cleanedOnline[it].isBlank() }
+            if (onlineMissing.isEmpty()) {
                 recordDiagnostics(onlineConfig.label, false)
                 return result(cleanedOnline)
             }
             logcat(LogPriority.WARN) {
-                "Online translate incomplete, fallback local Sakura"
+                "Online translate incomplete, ML Kit fill " +
+                    "${onlineMissing.size}/${texts.size} (no Sakura)"
             }
+            val remainingMs = budgetMs - (System.currentTimeMillis() - startMs)
+            val filled = cleanedOnline.toMutableList()
+            var mlKitError = ""
+            try {
+                val fillResults = withTimeoutOrNull(
+                    remainingMs.coerceIn(600L, FALLBACK_RESERVE_MS),
+                ) {
+                    mlKit.translate(onlineMissing.map { texts[it] }, priority)
+                }
+                if (fillResults != null) {
+                    onlineMissing.forEachIndexed { i, index ->
+                        val text = fillResults.getOrNull(i).orEmpty()
+                        if (text.isNotBlank() && !hasRomanLeak(text)) {
+                            filled[index] = text
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                mlKitError = " MLKit异常:${e.javaClass.simpleName}"
+                logcat(LogPriority.WARN, e) { "ML Kit online fill failed" }
+            }
+            recordDiagnostics(
+                if (onlineMissing.size < texts.size) {
+                    "${onlineConfig.label}" +
+                        "(部分${texts.size - onlineMissing.size}/${texts.size}" +
+                        "补${onlineMissing.size})"
+                } else {
+                    "MLKit(回退:联网失败$mlKitError)"
+                },
+                true,
+            )
+            return result(filled)
         }
         val remainingBudget = budgetMs - (System.currentTimeMillis() - startMs)
         val sakuraBudget = remainingBudget - FALLBACK_RESERVE_MS
@@ -368,13 +430,27 @@ class CompositeTranslationEngine(
     /** Sakura 最近一次本页分段耗时（诊断小字）。 */
     val sakuraTiming: String get() = lastSakuraTiming
 
-    /** Sakura 推理锁忙判定（预翻译跳过用，p15）。 */
-    fun isBusy(): Boolean = sakura.isInferenceBusy()
+    /**
+     * Sakura 推理锁忙判定（预翻译跳过用，p15）。
+     * p18：联网/ML Kit 模式不占 Sakura 锁，僵尸持锁
+     * 不许挡预翻译。
+     */
+    fun isBusy(): Boolean =
+        choice == EngineChoice.Sakura && sakura.isInferenceBusy()
 
     /** p16 锁持有者诊断（排队/心跳文案与 trace 用）。 */
-    fun holderInfo(): String = sakura.holderInfo()
+    fun holderInfo(): String =
+        if (choice == EngineChoice.Sakura) {
+            sakura.holderInfo()
+        } else {
+            "锁:非Sakura模式"
+        }
 
-    /** 后台预载 Sakura（已下载才载，不触发下载）。 */
+    /**
+     * 后台预载 Sakura（已下载才载，不触发下载）。
+     * p18：仅 Sakura 模式预载，联网选中绝不预加载
+     * （预载 warmup 占锁正是僵尸来源之一）。
+     */
     fun preloadSakura() {
         if (choice == EngineChoice.Sakura && sakura.isDownloaded()) sakura.preload()
     }
@@ -405,6 +481,9 @@ class CompositeTranslationEngine(
         private const val CHOICE_MLKIT = "mlkit"
         private const val CHOICE_INDEX = "index_translate"
         private const val CHOICE_CUSTOM = "custom_online"
+        private const val KEY_RENDER_STYLE = "bubble_render_style"
+        private const val STYLE_WHITE_BOX = "white_box"
+        private const val STYLE_INPAINT = "inpaint"
 
         /** p17 联网单次预算封顶（实测整页约 3.7s）。 */
         const val ONLINE_BUDGET_CAP_MS = 8_000L

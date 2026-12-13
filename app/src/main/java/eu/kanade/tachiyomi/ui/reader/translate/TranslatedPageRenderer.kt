@@ -13,7 +13,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 把译文嵌回原图：每块盖圆角白框 + 中文横排居中，生成"译图"
+ * 把译文嵌回原图：白框盖字或去字修复（p19 可选）+ 中文横排居中，生成"译图"
  * （原图不改动，返回新 Bitmap；调用方负责回收旧译图）。
  *
  * 2026-12-12 Boss 真机反馈后重做盖框：P0 的框只盖识别块一小块，
@@ -26,9 +26,23 @@ import kotlin.math.min
  * - 字号从大到小试，选能塞进框的最大号，垂直居中；
  * - 框高不够时上下对称长（不超页面），不截字。
  */
+/**
+ * p19 气泡渲染方式（Boss 要求自己选，阅读设置切换）：
+ * - [WhiteBox] 白框盖字（现状，默认）：圆角白框盖原文写中文；
+ * - [Inpaint] 去字修复：采样气泡边缘背景色渐变填充擦掉原文，
+ *   无框无边、边缘羽化贴原气泡，中文直接写在修复背景上；
+ *   单气泡背景太复杂（边缘采样离散）或修复异常时该气泡退白框，
+ *   不整页失败、不糊成片。
+ */
+enum class BubbleRenderStyle { WhiteBox, Inpaint }
+
 object TranslatedPageRenderer {
 
-    fun render(source: Bitmap, blocks: List<TranslatedBlock>): Bitmap {
+    fun render(
+        source: Bitmap,
+        blocks: List<TranslatedBlock>,
+        style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
+    ): Bitmap {
         val result = source.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(result)
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -48,6 +62,11 @@ object TranslatedPageRenderer {
         resolveOverlaps(boxes, source.width, source.height)
         boxes.sortByDescending { it.box.width() * it.box.height() }
         for (placed in boxes) {
+            if (style == BubbleRenderStyle.Inpaint &&
+                drawInpainted(canvas, source, result, placed)
+            ) {
+                continue
+            }
             drawPlaced(canvas, source.width, placed, boxPaint, borderPaint)
         }
         return result
@@ -57,6 +76,7 @@ object TranslatedPageRenderer {
         val box: RectF,
         val layout: android.text.StaticLayout,
         val pad: Float,
+        val text: String,
     )
 
     /**
@@ -119,6 +139,142 @@ object TranslatedPageRenderer {
         )
         placed.layout.draw(canvas)
         canvas.restore()
+    }
+
+
+    /**
+     * p19 去字修复单气泡：四边内侧采样背景色（中位数抗原文笔画），
+     * 边缘离散度过高（背景是画面/网点太杂）返回 false 退白框；
+     * 填充为四边色双线性渐变（彩色/渐变气泡不糊成纯色块），
+     * 边缘 8px 羽化与原图融合，无框无描边。字色按背景亮度选
+     * 黑/白。任何异常返回 false，调用方退白框，绝不整页失败。
+     */
+    private fun drawInpainted(
+        canvas: Canvas,
+        source: Bitmap,
+        result: Bitmap,
+        placed: PlacedBox,
+    ): Boolean {
+        return try {
+            val box = placed.box
+            val left = box.left.toInt().coerceIn(0, source.width - 1)
+            val top = box.top.toInt().coerceIn(0, source.height - 1)
+            val right = box.right.toInt().coerceIn(left + 1, source.width)
+            val bottom = box.bottom.toInt().coerceIn(top + 1, source.height)
+            val w = right - left
+            val h = bottom - top
+            if (w < 24 || h < 24) return false
+            val pixels = IntArray(w * h)
+            source.getPixels(pixels, 0, w, left, top, w, h)
+            val inset = 3
+            val topColor = edgeMedian(pixels, w, h, inset, horizontal = true)
+                ?: return false
+            val bottomColor = edgeMedian(pixels, w, h, h - 1 - inset, horizontal = true)
+                ?: return false
+            val leftColor = edgeMedian(pixels, w, h, inset, horizontal = false)
+                ?: return false
+            val rightColor = edgeMedian(pixels, w, h, w - 1 - inset, horizontal = false)
+                ?: return false
+            val feather = 8f
+            for (y in 0 until h) {
+                val v = if (h <= 1) 0f else y.toFloat() / (h - 1)
+                for (x in 0 until w) {
+                    val u = if (w <= 1) 0f else x.toFloat() / (w - 1)
+                    // 双线性：上下边色纵向混合与左右边色横向混合取均值
+                    val vertical = blendColor(topColor, bottomColor, v)
+                    val horizontal = blendColor(leftColor, rightColor, u)
+                    val fill = blendColor(vertical, horizontal, 0.5f)
+                    val edgeDist = min(min(x, w - 1 - x), min(y, h - 1 - y)).toFloat()
+                    val alpha = (edgeDist / feather).coerceIn(0f, 1f)
+                    pixels[y * w + x] = blendColor(pixels[y * w + x], fill, alpha)
+                }
+            }
+            result.setPixels(pixels, 0, w, left, top, w, h)
+            val bg = blendColor(
+                blendColor(topColor, bottomColor, 0.5f),
+                blendColor(leftColor, rightColor, 0.5f),
+                0.5f,
+            )
+            val luminance = (0.299f * Color.red(bg) +
+                0.587f * Color.green(bg) +
+                0.114f * Color.blue(bg)) / 255f
+            val textColor = if (luminance > 0.55f) Color.BLACK else Color.WHITE
+            val layout = if (textColor == Color.BLACK) {
+                placed.layout
+            } else {
+                fitLayout(
+                    placed.text,
+                    (box.width() - placed.pad * 2).toInt().coerceAtLeast(32),
+                    box.height() - placed.pad * 2,
+                    textColor,
+                )
+            }
+            canvas.save()
+            canvas.translate(
+                box.left + placed.pad,
+                box.top + (box.height() - layout.height) / 2f,
+            )
+            layout.draw(canvas)
+            canvas.restore()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * 一条边内侧采样行的背景中位色；离中位色过远的采样占比
+     * 超过 40% 说明这条边压在画面/复杂背景上，返回 null 退白框。
+     * 原文笔画只占少数采样，中位数不受影响。
+     */
+    private fun edgeMedian(
+        pixels: IntArray,
+        w: Int,
+        h: Int,
+        line: Int,
+        horizontal: Boolean,
+    ): Int? {
+        val samples = mutableListOf<Int>()
+        if (horizontal) {
+            val y = line.coerceIn(0, h - 1)
+            var x = 0
+            while (x < w) {
+                samples.add(pixels[y * w + x])
+                x += 4
+            }
+        } else {
+            val x = line.coerceIn(0, w - 1)
+            var y = 0
+            while (y < h) {
+                samples.add(pixels[y * w + x])
+                y += 4
+            }
+        }
+        if (samples.size < 4) return null
+        fun median(values: List<Int>): Int =
+            values.sorted()[values.size / 2]
+        val r = median(samples.map { Color.red(it) })
+        val g = median(samples.map { Color.green(it) })
+        val b = median(samples.map { Color.blue(it) })
+        val far = samples.count {
+            val dr = Color.red(it) - r
+            val dg = Color.green(it) - g
+            val db = Color.blue(it) - b
+            dr * dr + dg * dg + db * db > 60 * 60
+        }
+        if (far.toFloat() / samples.size > 0.40f) return null
+        return Color.rgb(r, g, b)
+    }
+
+    private fun blendColor(a: Int, b: Int, t: Float): Int {
+        val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt()
+        val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt()
+        val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
+        return Color.rgb(
+            r.coerceIn(0, 255),
+            g.coerceIn(0, 255),
+            bl.coerceIn(0, 255),
+        )
     }
 
     private fun layoutBox(
@@ -188,23 +344,33 @@ object TranslatedPageRenderer {
             top = max(0f, bottom - neededHeight)
         }
 
-        return PlacedBox(RectF(left, top, right, bottom), layout, pad)
+        return PlacedBox(RectF(left, top, right, bottom), layout, pad, block.translatedText)
     }
 
     /** 从大到小试字号，选第一个能塞进框高的；都塞不下就用最小号。 */
-    private fun fitLayout(text: String, width: Int, maxHeight: Float): StaticLayout {
+    private fun fitLayout(
+        text: String,
+        width: Int,
+        maxHeight: Float,
+        textColor: Int = Color.BLACK,
+    ): StaticLayout {
         var size = MAX_TEXT_SIZE
         while (size > MIN_TEXT_SIZE) {
-            val layout = buildLayout(text, width, size)
+            val layout = buildLayout(text, width, size, textColor)
             if (layout.height <= maxHeight) return layout
             size -= TEXT_SIZE_STEP
         }
-        return buildLayout(text, width, MIN_TEXT_SIZE)
+        return buildLayout(text, width, MIN_TEXT_SIZE, textColor)
     }
 
-    private fun buildLayout(text: String, width: Int, textSize: Float): StaticLayout {
+    private fun buildLayout(
+        text: String,
+        width: Int,
+        textSize: Float,
+        textColor: Int = Color.BLACK,
+    ): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
+            color = textColor
             this.textSize = textSize
             typeface = Typeface.DEFAULT_BOLD
         }
