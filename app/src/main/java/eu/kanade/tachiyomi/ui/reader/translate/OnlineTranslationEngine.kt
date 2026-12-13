@@ -310,7 +310,7 @@ class OnlineTranslationEngine(private val context: Context) {
                 budgetMs + 500L,
                 JavaTimeUnit.MILLISECONDS,
             )
-            cont.invokeOnCompletion {
+            cont.invokeOnCancellation {
                 watchdogTask.cancel(false)
                 activeCalls.remove(call)
             }
