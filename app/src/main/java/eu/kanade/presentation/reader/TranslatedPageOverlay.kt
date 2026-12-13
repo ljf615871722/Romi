@@ -1,12 +1,14 @@
 package eu.kanade.presentation.reader
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,7 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
@@ -31,6 +33,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,28 +42,67 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** 译图页滑动翻页方向判定（纯逻辑，verify 镜像判例覆盖）。 */
 enum class OverlaySwipe { Forward, Backward, None }
+
+/** p40 点按分区动作（与阅读器 navigation 分区一致，由 Activity 映射）。 */
+enum class OverlayTapAction { Forward, Backward, Menu }
+
+/** p40 双击缩放：未放大时放大到 2.5 倍，已放大复位（同原图 viewer）。 */
+fun overlayDoubleTapScale(current: Float): Float =
+    if (current <= 1.01f) 2.5f else 1f
+
+/**
+ * p40 fling 判定：位移够阈值走原滑动判定；位移过半且松手
+ * 速度够快、速度主轴与位移同向时也翻页（快甩不用拖满
+ * 48dp），慢拖小位移不误翻。速度单位 px/s。
+ */
+fun overlayFlingDirection(
+    dx: Float,
+    dy: Float,
+    vx: Float,
+    vy: Float,
+    vertical: Boolean,
+    reversed: Boolean,
+    thresholdPx: Float,
+): OverlaySwipe {
+    val byDistance = overlaySwipeDirection(dx, dy, vertical, reversed, thresholdPx)
+    if (byDistance != OverlaySwipe.None) return byDistance
+    if (maxOf(abs(dx), abs(dy)) < thresholdPx * 0.5f) return OverlaySwipe.None
+    if (maxOf(abs(vx), abs(vy)) < 1200f) return OverlaySwipe.None
+    val velocityDominantY = abs(vy) >= abs(vx)
+    val displacementDominantY = abs(dy) >= abs(dx)
+    if (velocityDominantY != displacementDominantY) return OverlaySwipe.None
+    val sameSign = if (velocityDominantY) (vy < 0) == (dy < 0) else (vx < 0) == (dx < 0)
+    if (!sameSign) return OverlaySwipe.None
+    return overlaySwipeDirection(dx, dy, vertical, reversed, thresholdPx * 0.5f)
+}
 
 /**
  * p6 重写判定（4.6.54 真机：上下滑多次不翻页）：
@@ -99,6 +141,102 @@ fun overlayAxisLockedOffset(dx: Float, dy: Float, slopPx: Float): Offset {
     val absY = abs(dy)
     if (maxOf(absX, absY) < slopPx) return Offset.Zero
     return if (absY >= absX) Offset(0f, dy) else Offset(dx, 0f)
+}
+
+
+/** p39 译图显示裁剪区（像素坐标，right/bottom 为开区间）。 */
+data class OverlayCropRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = right - left
+    val height: Int get() = bottom - top
+}
+
+/**
+ * p39 译图缩小定位：原图 viewer 开「裁边」时解码即裁掉
+ * 页边白/黑边再 Fit，内容放大到贴边；译图覆盖层旧版
+ * 对未裁的整页 Fit，页边留白还在，内容就比原图小一圈
+ * （录屏量得译图内容宽约原图 92%）。译图显示须与原图
+ * 同裁边、同缩放档、同边距（见 ReaderActivity 传参）。
+ * 这里按原图裁边的语义找四边近白/近黑均匀边带：
+ * 每边以该边中位色为参照，整行/列 98% 采样像素与参照
+ * 接近才算边带；单边最多裁 25%，裁完至少留一半面积，
+ * 整页皆边带时不裁。纯逻辑部分 verify 镜像覆盖。
+ */
+fun overlayCropRect(bitmap: Bitmap, cropBorders: Boolean): OverlayCropRect {
+    val w = bitmap.width
+    val h = bitmap.height
+    val full = OverlayCropRect(0, 0, w, h)
+    if (!cropBorders || w < 16 || h < 16) return full
+    val step = maxOf(1, minOf(w, h) / 256)
+    fun isBorderLine(pixels: IntArray): Boolean {
+        if (pixels.isEmpty()) return false
+        val sorted = pixels.sorted()
+        val ref = sorted[sorted.size / 2]
+        val rr = android.graphics.Color.red(ref)
+        val rg = android.graphics.Color.green(ref)
+        val rb = android.graphics.Color.blue(ref)
+        // 只裁近白/近黑边带，彩色画面边缘不误裁。
+        val nearWhite = rr >= 240 && rg >= 240 && rb >= 240
+        val nearBlack = rr <= 15 && rg <= 15 && rb <= 15
+        if (!nearWhite && !nearBlack) return false
+        var close = 0
+        for (px in pixels) {
+            if (abs(android.graphics.Color.red(px) - rr) <= 24 &&
+                abs(android.graphics.Color.green(px) - rg) <= 24 &&
+                abs(android.graphics.Color.blue(px) - rb) <= 24
+            ) {
+                close++
+            }
+        }
+        return close * 100 >= pixels.size * 98
+    }
+    fun rowPixels(y: Int): IntArray {
+        val xs = (0 until w step step).toList()
+        return IntArray(xs.size) { bitmap.getPixel(xs[it], y) }
+    }
+    fun colPixels(x: Int): IntArray {
+        val ys = (0 until h step step).toList()
+        return IntArray(ys.size) { bitmap.getPixel(x, ys[it]) }
+    }
+    var top = 0
+    while (top < h / 4 && isBorderLine(rowPixels(top))) top++
+    var bottom = h
+    while (bottom > h - h / 4 && bottom > top && isBorderLine(rowPixels(bottom - 1))) bottom--
+    var left = 0
+    while (left < w / 4 && isBorderLine(colPixels(left))) left++
+    var right = w
+    while (right > w - w / 4 && right > left && isBorderLine(colPixels(right - 1))) right--
+    if (right - left < w / 2 || bottom - top < h / 2) return full
+    return OverlayCropRect(left, top, right, bottom)
+}
+
+/**
+ * p39 译图目标矩形：按阅读器缩放档算（与原图同档）。
+ * 返回 (dstOffset, dstSize) 像素。纯逻辑，verify 镜像覆盖。
+ * scaleTypeValue 与 ReaderPreferences.ScaleType.value 一致：
+ * 1 适应屏幕 / 2 拉伸 / 3 适应宽度 / 4 适应高度 /
+ * 5 原始大小 / 6 智能适应（竖页等同适应屏幕）。
+ */
+fun overlayDstRect(
+    srcWidth: Int,
+    srcHeight: Int,
+    containerWidth: Int,
+    containerHeight: Int,
+    scaleTypeValue: Int,
+): Pair<Offset, Size> {
+    if (srcWidth <= 0 || srcHeight <= 0 || containerWidth <= 0 || containerHeight <= 0) {
+        return Offset.Zero to Size.Zero
+    }
+    val cw = containerWidth.toFloat()
+    val ch = containerHeight.toFloat()
+    val scale = when (scaleTypeValue) {
+        3 -> cw / srcWidth
+        4 -> ch / srcHeight
+        5 -> 1f
+        else -> minOf(cw / srcWidth, ch / srcHeight)
+    }
+    val dstW = if (scaleTypeValue == 2) cw else srcWidth * scale
+    val dstH = if (scaleTypeValue == 2) ch else srcHeight * scale
+    return Offset((cw - dstW) / 2f, (ch - dstH) / 2f) to Size(dstW, dstH)
 }
 
 /**
@@ -158,6 +296,22 @@ fun TranslatedPageOverlay(
     // 控件点击回调给 Activity 做点按穿透抑制（见下）。
     menuVisible: Boolean = false,
     onControlTap: () -> Unit = {},
+    // p39 与原图同尺寸：缩放档/裁边跟阅读器设置，边距
+    // 由调用方按 viewer 同款 insets 给 imageModifier。
+    imageScaleTypeValue: Int = 1,
+    cropBorders: Boolean = false,
+    imageModifier: Modifier = Modifier,
+    // p39 点画面切换菜单（覆盖层吞点按，viewer 收不到，
+    // 菜单唤出后无处隐藏）；显示参数入操作日志定位。
+    onTapToggleMenu: () -> Unit = {},
+    onDisplayInfo: (String) -> Unit = {},
+    // p40 点按分区：按阅读器 navigation 分区判定（左右翻页/
+    // 中心菜单），左右区立即响应不延迟；pageKey 让缩放/详情
+    // 状态按页而非 bitmap 实例（流式换图不复位）；onRetry
+    // 为详情里的重新翻译入口（退出/取消不占重翻位）。
+    resolveTapAction: (Offset) -> OverlayTapAction = { OverlayTapAction.Menu },
+    pageKey: String = "",
+    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (bitmap == null && !isTranslating) return
@@ -166,12 +320,17 @@ fun TranslatedPageOverlay(
     // 包装 remember 住，位移改 graphicsLayer lambda 延迟读取，
     // 跟手只走图层变换不重组 Image。
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    // p39 裁边区只随 bitmap/开关算一次，不每帧扫像素。
+    val cropRect = remember(bitmap, cropBorders) {
+        bitmap?.let { overlayCropRect(it, cropBorders) }
+    }
+    var pendingMenuTap by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    var scale by remember(bitmap) { mutableFloatStateOf(1f) }
-    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+    var scale by remember(pageKey) { mutableFloatStateOf(1f) }
+    var offset by remember(pageKey) { mutableStateOf(Offset.Zero) }
     // 跟手位移用 Animatable：松手未翻页时动画回弹到零，不瞬移、
     // 不停在半路（p7）。翻页时先复位再回调。
-    val swipeOffset = remember(bitmap) {
+    val swipeOffset = remember(pageKey) {
         Animatable<Offset, AnimationVector2D>(Offset.Zero, Offset.VectorConverter)
     }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -179,12 +338,27 @@ fun TranslatedPageOverlay(
     // 翻页仍看原图、后台照常翻译，点「看译图」回来；
     // 退出翻译（覆盖层离场）后自动复位。peeking 为长按
     // 预览对侧，松手恢复。detailExpanded 点状态牌展开。
-    var showingOriginal by remember { mutableStateOf(false) }
+    var showingOriginal by rememberSaveable { mutableStateOf(false) }
     var peeking by remember { mutableStateOf(false) }
-    var detailExpanded by remember(bitmap) { mutableStateOf(false) }
+    var detailExpanded by remember(pageKey) { mutableStateOf(false) }
     val effectiveOriginal = showingOriginal xor peeking
     val scope = rememberCoroutineScope()
-    var lastTapTime by remember(bitmap) { mutableLongStateOf(0L) }
+    // p40 控件自动淡出：沉浸时感叹号/看原图不常驻遮挡
+    // 顶部气泡，无操作 3.5s 淡出，点画面/翻页/菜单出现
+    // 时唤回；翻译中进度卡与展开的详情不淡出。
+    var controlsVisible by remember(pageKey) { mutableStateOf(true) }
+    val controlsAlpha by animateFloatAsState(
+        targetValue = if (controlsVisible || menuVisible || detailExpanded) 1f else 0f,
+        animationSpec = tween(200),
+        label = "overlayControlsAlpha",
+    )
+    LaunchedEffect(controlsVisible, menuVisible, detailExpanded, isTranslating, bitmap) {
+        if (controlsVisible && !menuVisible && !detailExpanded && !isTranslating) {
+            delay(3_500L)
+            controlsVisible = false
+        }
+    }
+    var lastTapTime by remember(pageKey) { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         var lastMs = System.currentTimeMillis()
         while (true) {
@@ -197,6 +371,18 @@ fun TranslatedPageOverlay(
     }
     val thresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 24.dp.toPx() }
+    // p39 操作日志定位：译图位图/裁剪区/容器/缩放档，
+    // 与原图对照即可确认缩小出在哪一环。
+    LaunchedEffect(bitmap, cropRect, containerSize, imageScaleTypeValue, cropBorders) {
+        if (bitmap != null && cropRect != null && containerSize != IntSize.Zero) {
+            onDisplayInfo(
+                "bitmap=${bitmap.width}x${bitmap.height}" +
+                    " crop=${cropRect.left},${cropRect.top}-${cropRect.right},${cropRect.bottom}" +
+                    " container=${containerSize.width}x${containerSize.height}" +
+                    " scaleType=$imageScaleTypeValue cropBorders=$cropBorders",
+            )
+        }
+    }
 
     // p32 看原图点几次才切换：旧版 Button 是全屏手势 Box
     // 的子组件，父级 awaitEachGesture 对每个事件全量
@@ -213,23 +399,42 @@ fun TranslatedPageOverlay(
             // 由内层图面 Box 承担（p37 跟随背景色设置/智能
             // 背景），翻译中/看原图/长按预览时透出原图。
             .onSizeChanged { containerSize = it }
-            .pointerInput(bitmap, showingOriginal, verticalSwipe, reversedSwipe, thresholdPx, tapSlopPx) {
+            .then(
+                if (bitmap == null) {
+                    // p40 翻译中无译图：手势透传给 viewer，
+                    // 原图可正常缩放/点按，只留进度卡+取消。
+                    Modifier
+                } else {
+                    Modifier.pointerInput(
+                        pageKey,
+                        showingOriginal,
+                        verticalSwipe,
+                        reversedSwipe,
+                        thresholdPx,
+                        tapSlopPx,
+                    ) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    controlsVisible = true
                     var snapJob: kotlinx.coroutines.Job? = null
+                    var moveTotal = Offset.Zero
+                    var velocity = Offset.Zero
+                    var lastMoveMs = down.uptimeMillis
+                    var lastDragTotal = Offset.Zero
                     val downTime = down.uptimeMillis
                     var dragTotal = Offset.Zero
                     var multiTouch = false
                     var pressed = true
                     var peeked = false
-                    // p36 长按预览：350ms 未动才切对侧，滑动/
-                    // 双指/缩放任一发生即取消，不与翻页抢手势。
-                    val peekJob = if (bitmap != null && scale <= 1.01f) {
+                    // p36 长按预览、p40 缩放时也可长按看原图
+                    // （松手恢复缩放译图，状态不丢）；450ms
+                    // 未动才切对侧，滑动/双指即取消，不抢手势。
+                    val peekJob = if (bitmap != null) {
                         scope.launch {
-                            delay(350L)
+                            delay(450L)
                             if (pressed && !multiTouch &&
-                                abs(dragTotal.x) < tapSlopPx &&
-                                abs(dragTotal.y) < tapSlopPx
+                                abs(moveTotal.x) < tapSlopPx &&
+                                abs(moveTotal.y) < tapSlopPx
                             ) {
                                 peeking = true
                                 peeked = true
@@ -243,11 +448,14 @@ fun TranslatedPageOverlay(
                     while (pressed) {
                         val event = awaitPointerEvent()
                         if (event.changes.size > 1) multiTouch = true
+                        moveTotal += event.changes.firstOrNull { it.id == down.id }
+                            ?.positionChangeIgnoreConsumed() ?: Offset.Zero
                         if (multiTouch ||
-                            abs(dragTotal.x) >= tapSlopPx ||
-                            abs(dragTotal.y) >= tapSlopPx
+                            abs(moveTotal.x) >= tapSlopPx ||
+                            abs(moveTotal.y) >= tapSlopPx
                         ) {
                             peekJob?.cancel()
+                            pendingMenuTap?.cancel()
                             if (peeking) peeking = false
                         }
                         if (multiTouch || scale > 1.01f) {
@@ -289,6 +497,13 @@ fun TranslatedPageOverlay(
                                 swipeOffset.snapTo(locked * 0.85f)
                             }
                         }
+                        val nowMs = event.changes.firstOrNull()?.uptimeMillis ?: lastMoveMs
+                        val dtMs = nowMs - lastMoveMs
+                        if (dtMs > 0) {
+                            velocity = (dragTotal - lastDragTotal) * (1000f / dtMs)
+                            lastMoveMs = nowMs
+                            lastDragTotal = dragTotal
+                        }
                         event.changes.forEach { it.consume() }
                         pressed = event.changes.any { it.pressed }
                     }
@@ -300,18 +515,76 @@ fun TranslatedPageOverlay(
                         }
                         return@awaitEachGesture
                     }
-                    val isTap = abs(dragTotal.x) < tapSlopPx &&
-                        abs(dragTotal.y) < tapSlopPx
+                    val isTap = abs(moveTotal.x) < tapSlopPx &&
+                        abs(moveTotal.y) < tapSlopPx
                     // 长按预览松手只恢复，不算点按/双击。
                     if (peeked && isTap) return@awaitEachGesture
                     if (isTap) {
-                        if (downTime - lastTapTime in 1..300) {
-                            scale = 1f
-                            offset = Offset.Zero
-                            scope.launch { swipeOffset.snapTo(Offset.Zero) }
-                            lastTapTime = 0L
+                        // p40 点按分区恢复：左右区立即翻页不延迟，
+                        // 中心区才等双击判定切菜单；缩放时点按
+                        // 只切菜单/双击缩放，不翻页。
+                        val fraction = if (containerSize.width > 0 &&
+                            containerSize.height > 0
+                        ) {
+                            Offset(
+                                down.position.x / containerSize.width,
+                                down.position.y / containerSize.height,
+                            )
                         } else {
-                            lastTapTime = downTime
+                            Offset(0.5f, 0.5f)
+                        }
+                        val tapAction = if (scale > 1.01f) {
+                            OverlayTapAction.Menu
+                        } else {
+                            resolveTapAction(fraction)
+                        }
+                        when (tapAction) {
+                            OverlayTapAction.Forward -> {
+                                pendingMenuTap?.cancel()
+                                lastTapTime = 0L
+                                onSwipeForward()
+                            }
+                            OverlayTapAction.Backward -> {
+                                pendingMenuTap?.cancel()
+                                lastTapTime = 0L
+                                onSwipeBackward()
+                            }
+                            OverlayTapAction.Menu -> {
+                                if (downTime - lastTapTime in 1..300) {
+                                    // p40 双击放大到点/再双击复位，
+                                    // 同原图 viewer，不切换菜单。
+                                    pendingMenuTap?.cancel()
+                                    val target = overlayDoubleTapScale(scale)
+                                    if (target <= 1.01f) {
+                                        scale = 1f
+                                        offset = Offset.Zero
+                                    } else {
+                                        scale = target
+                                        val center = Offset(
+                                            containerSize.width / 2f,
+                                            containerSize.height / 2f,
+                                        )
+                                        val maxX = containerSize.width * (target - 1f) / 2f
+                                        val maxY = containerSize.height * (target - 1f) / 2f
+                                        val anchored = (down.position - center) * (1f - target)
+                                        offset = Offset(
+                                            anchored.x.coerceIn(-maxX, maxX),
+                                            anchored.y.coerceIn(-maxY, maxY),
+                                        )
+                                    }
+                                    scope.launch { swipeOffset.snapTo(Offset.Zero) }
+                                    lastTapTime = 0L
+                                } else {
+                                    lastTapTime = downTime
+                                    // p39 中心单击切换菜单：延迟
+                                    // 320ms 等双击判定。
+                                    pendingMenuTap?.cancel()
+                                    pendingMenuTap = scope.launch {
+                                        delay(320L)
+                                        onTapToggleMenu()
+                                    }
+                                }
+                            }
                         }
                         return@awaitEachGesture
                     }
@@ -321,9 +594,11 @@ fun TranslatedPageOverlay(
                         }
                         return@awaitEachGesture
                     }
-                    val direction = overlaySwipeDirection(
+                    val direction = overlayFlingDirection(
                         dragTotal.x,
                         dragTotal.y,
+                        velocity.x,
+                        velocity.y,
                         verticalSwipe,
                         reversedSwipe,
                         thresholdPx,
@@ -344,7 +619,9 @@ fun TranslatedPageOverlay(
                         }
                     }
                 }
-            },
+                    }
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (imageBitmap != null && !effectiveOriginal) {
@@ -354,11 +631,10 @@ fun TranslatedPageOverlay(
                     .background(if (bitmap != null) backgroundColor else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    bitmap = imageBitmap,
-                    contentDescription = stringResource(MR.strings.action_translate_page),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
+                // p39 与原图同尺寸：按裁边区 + 缩放档绘制，
+                // imageModifier 带 viewer 同款 insets 边距。
+                Canvas(
+                    modifier = imageModifier
                         .fillMaxSize()
                         .graphicsLayer {
                             scaleX = scale
@@ -366,7 +642,30 @@ fun TranslatedPageOverlay(
                             translationX = offset.x + swipeOffset.value.x
                             translationY = offset.y + swipeOffset.value.y
                         },
-                )
+                ) {
+                    val rect = cropRect ?: return@Canvas
+                    val (dstOffset, dstSize) = overlayDstRect(
+                        srcWidth = rect.width,
+                        srcHeight = rect.height,
+                        containerWidth = size.width.roundToInt(),
+                        containerHeight = size.height.roundToInt(),
+                        scaleTypeValue = imageScaleTypeValue,
+                    )
+                    drawImage(
+                        image = imageBitmap,
+                        srcOffset = IntOffset(rect.left, rect.top),
+                        srcSize = IntSize(rect.width, rect.height),
+                        dstOffset = IntOffset(
+                            dstOffset.x.roundToInt(),
+                            dstOffset.y.roundToInt(),
+                        ),
+                        dstSize = IntSize(
+                            dstSize.width.roundToInt(),
+                            dstSize.height.roundToInt(),
+                        ),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
             }
         }
 
@@ -377,7 +676,11 @@ fun TranslatedPageOverlay(
         // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
         // p38 顶栏是悬浮药丸（状态栏下约 56dp），菜单
         // 可见时控件整体下移 64dp 避开；沉浸时贴顶。
-        val controlTopPadding = if (menuVisible) 80.dp else 16.dp
+        val controlTopPadding by animateDpAsState(
+            targetValue = if (menuVisible) 80.dp else 16.dp,
+            animationSpec = tween(200),
+            label = "overlayControlTop",
+        )
         val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         val cardBorder = BorderStroke(
             width = 1.dp,
@@ -397,7 +700,7 @@ fun TranslatedPageOverlay(
             ) {
                 Column(
                     modifier = Modifier
-                        .width(220.dp)
+                        .widthIn(min = 200.dp, max = 260.dp)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,11 +710,28 @@ fun TranslatedPageOverlay(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
-                        if (progressFraction != null) {
+                        // p40 百分比只留一处：标签已含 % 时右侧
+                        // 不再重复；取消挨着进度（右上只管原图/译图）。
+                        if (progressFraction != null &&
+                            progressLabel?.contains("%") != true
+                        ) {
                             Text(
                                 text = "${(progressFraction * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                onControlTap()
+                                controlsVisible = true
+                                onDismiss()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            Text(
+                                text = "取消",
+                                style = MaterialTheme.typography.labelLarge,
                             )
                         }
                     }
@@ -438,9 +758,15 @@ fun TranslatedPageOverlay(
             }
         } else if (bitmap != null) {
             Surface(
-                onClick = { onControlTap(); detailExpanded = !detailExpanded },
+                onClick = {
+                    onControlTap()
+                    controlsVisible = true
+                    detailExpanded = !detailExpanded
+                },
+                enabled = controlsVisible || menuVisible || detailExpanded,
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .graphicsLayer { alpha = controlsAlpha }
                     .statusBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
                 shape = MaterialTheme.shapes.large,
@@ -477,39 +803,68 @@ fun TranslatedPageOverlay(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    onControlTap()
+                                    detailExpanded = false
+                                    onRetry()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text("重新翻译")
+                            }
+                            Text(
+                                text = "点卡片收起",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 } else {
                     // Boss 定：感叹号详情按钮，平时只有它，
                     // 引擎/耗时/失败原因点开才看。
-                    Text(
-                        text = "！",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "翻译详情" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "！",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
         // p36：按钮与顶/底栏、页码牌同一套（半透明 surface
         // 小牌），不再是实心 primary 大按钮；翻译中无译图
         // 可切，按钮作「取消」逃生口，仍在手势层外（p32）。
+        if (bitmap != null) {
         Button(
             onClick = {
                 onControlTap()
-                if (bitmap == null) {
-                    onDismiss()
-                } else {
-                    showingOriginal = !showingOriginal
-                    onOriginalToggle(showingOriginal, false)
-                }
+                controlsVisible = true
+                showingOriginal = !showingOriginal
+                onOriginalToggle(showingOriginal, false)
             },
+            enabled = controlsVisible || menuVisible || detailExpanded,
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .graphicsLayer { alpha = controlsAlpha }
                 .statusBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
             shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                // p40 原图模式弱提示：按钮换主色容器色，
+                // 一眼知道现在看的是原图、后台仍在翻译。
+                containerColor = if (showingOriginal) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                },
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
             border = BorderStroke(
@@ -525,13 +880,16 @@ fun TranslatedPageOverlay(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
-                text = when {
-                    bitmap == null -> "取消"
-                    showingOriginal -> "看译图"
-                    else -> stringResource(MR.strings.action_show_original_page)
+                // p40 文案跟实际显示走：长按预览原图时写
+                // 「看译图」，不说谎。
+                text = if (effectiveOriginal) {
+                    "看译图"
+                } else {
+                    stringResource(MR.strings.action_show_original_page)
                 },
                 style = MaterialTheme.typography.labelLarge,
             )
+        }
         }
     }
 }

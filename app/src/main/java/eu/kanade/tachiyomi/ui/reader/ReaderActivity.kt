@@ -78,6 +78,7 @@ import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
+import eu.kanade.presentation.reader.OverlayTapAction
 import eu.kanade.presentation.reader.TranslatedPageOverlay
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -159,7 +160,7 @@ class ReaderActivity : BaseActivity() {
     // p38 点「看原图」后阅读器 UI 全弹出：覆盖层控件
     // 点击与底层 viewer 的点按检测同收一次点按（AndroidView
     // 互操作下 Compose 消费挡不住 viewer），viewer 把它
-    // 当中心点按 toggleMenu。记录控件点击时刻，700ms 内
+    // 当中心点按 toggleMenu。记录控件点击时刻，300ms 内
     // 的 viewer 点按视为同一次穿透，忽略。
     private var lastOverlayControlTapMs = 0L
     private var readingModeToast: Toast? = null
@@ -300,7 +301,8 @@ class ReaderActivity : BaseActivity() {
                     val error = translationState as? ReaderViewModel.PageTranslationState.Error
                     if (error != null) {
                         if (error.detail != null) {
-                            toast("翻译失败，点一下重试")
+                            // p40 失败只留弹窗一种提示，不再
+                            // toast+弹窗双打断。
                             translationErrorDetail = error.detail
                         } else toast(
                             when (error.kind) {
@@ -384,11 +386,51 @@ class ReaderActivity : BaseActivity() {
                     onSwipeBackward = { viewer?.moveBackward() },
                     onDismiss = viewModel::dismissTranslation,
                     onMainThreadStall = viewModel::logMainThreadStall,
-                    onOriginalToggle = viewModel::logOriginalToggle,
+                    onOriginalToggle = { original, peek ->
+                        viewModel.logOriginalToggle(original, peek)
+                        // p39 切原图/译图后恢复沉浸：菜单自动
+                        // 隐藏，不再一直挂着（长按预览不算切换，
+                        // 松手恢复原状，菜单不动）。
+                        if (!peek) hideMenu()
+                    },
                     backgroundColor = backgroundColor,
                     menuVisible = state.menuVisible,
                     onControlTap = {
                         lastOverlayControlTapMs = System.currentTimeMillis()
+                    },
+                    // p39 译图与原图同尺寸：缩放档/裁边跟
+                    // 阅读器设置（分页/条漫各取其裁边开关），
+                    // 边距与 viewer 同款 insets。
+                    imageScaleTypeValue = readerPreferences.imageScaleType.get(),
+                    cropBorders = if (
+                        ReadingMode.isPagerType(viewModel.getMangaReadingMode())
+                    ) {
+                        readerPreferences.cropBorders.get()
+                    } else {
+                        readerPreferences.cropBordersWebtoon.get()
+                    },
+                    imageModifier = Modifier.windowInsetsPadding(
+                        when {
+                            !general.fullscreen -> WindowInsets.systemBars
+                            !general.drawUnderCutout -> WindowInsets.displayCutout
+                            else -> WindowInsets(0)
+                        },
+                    ),
+                    onTapToggleMenu = ::toggleMenu,
+                    // p40 点按分区跟阅读器 navigation 设置走。
+                    resolveTapAction = { pos ->
+                        when (
+                            settingsViewModel.navigation.value?.getAction(pos)
+                        ) {
+                            Action.FORWARD -> OverlayTapAction.Forward
+                            Action.BACKWARD -> OverlayTapAction.Backward
+                            else -> OverlayTapAction.Menu
+                        }
+                    },
+                    pageKey = "${state.currentChapter?.chapter?.id}-${state.currentPage}",
+                    onRetry = viewModel::retryTranslateCurrentPage,
+                    onDisplayInfo = { info ->
+                        viewModel.logReaderUi("译图显示", info)
                     },
                 )
             }
@@ -664,14 +706,14 @@ class ReaderActivity : BaseActivity() {
         // p38 穿透抑制（操作日志定位：切原图与菜单弹出
         // 同一时刻）：译图覆盖层在场时，顶部控件区
         // （感叹号/看原图所在带）的点按、以及控件点击后
-        // 700ms 内的点按，都不触发菜单/翻页，保持沉浸。
+        // 300ms 内的点按，都不触发菜单/翻页，保持沉浸。
         val overlayActive = viewModel.translationState.value.let {
             it is ReaderViewModel.PageTranslationState.Showing ||
                 it is ReaderViewModel.PageTranslationState.Translating
         }
         val inControlBand = pos.y < 0.14f && (pos.x < 0.25f || pos.x > 0.65f)
         val recentControlTap =
-            System.currentTimeMillis() - lastOverlayControlTapMs < 700L
+            System.currentTimeMillis() - lastOverlayControlTapMs < 300L
         if (overlayActive && (inControlBand || recentControlTap)) {
             viewModel.logReaderUi(
                 "点按穿透抑制",
@@ -759,8 +801,11 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
             onClickSettings = viewModel::openSettingsDialog,
-            translateActive = viewModel.translationState.collectAsState().value
-                is ReaderViewModel.PageTranslationState.Showing,
+            // p40 翻译中（含流式）底栏「译」也高亮，点它=取消。
+            translateActive = viewModel.translationState.collectAsState().value.let {
+                it is ReaderViewModel.PageTranslationState.Showing ||
+                    it is ReaderViewModel.PageTranslationState.Translating
+            },
             onClickTranslate = viewModel::toggleTranslateCurrentPage,
 
             // 悬浮快调入口已移除：亮度在正规阅读设置的「滤镜」页，背景主题/全屏在「常规」页，

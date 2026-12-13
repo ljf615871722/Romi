@@ -1120,19 +1120,14 @@ class ReaderViewModel(
      */
     fun toggleTranslateCurrentPage() {
         val current = mutableTranslationState.value
-        if (current is PageTranslationState.Showing && current.progress == null) {
-            dismissTranslation()
-            return
-        }
-        // p23 失败后重试被吞根治：旧守卫 translationJob.isActive
-        // 在失败/超时后僵尸 job 未退（native 取消不掉、withTimeout
-        // 恢复排队）时把重试点击直接 return，看起来没反应；
-        // partial Showing（progress 非空/部分交付）点翻译也被
-        // 当切原图吞掉。现：只有正在翻译中才防重复点，失败/
-        // 空闲/部分交付一律取消旧 job 强制重跑本页管线。
-        if (current is PageTranslationState.Translating &&
-            translationJob?.isActive == true
+        // p40 取消/退出语义理顺：显示译图（含流式部分交付）
+        // 或正在翻译时点「译」=退出/取消；重翻入口在详情
+        // 与失败弹窗，不占退出位。旧版流式时点「译」变重翻、
+        // 翻译中点被守卫吞掉无反馈，均已去掉。
+        if (current is PageTranslationState.Showing ||
+            current is PageTranslationState.Translating
         ) {
+            dismissTranslation()
             return
         }
         retryTranslateCurrentPage()
