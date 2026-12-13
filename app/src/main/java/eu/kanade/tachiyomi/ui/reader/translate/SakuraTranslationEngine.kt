@@ -11,12 +11,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import net.ladenthin.llama.LlamaModel
@@ -30,6 +30,8 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * SakuraLLM 1.5B（Qwen2.5-1.5B 微调日译中）端侧翻译引擎。
@@ -50,6 +52,21 @@ import java.security.MessageDigest
  * 下载后校验文件大小 + GGUF 魔数；SHA-256 需首次实测后钉死
  * （见 NOTES 未验证项），校验不过删文件不加载。
  */
+/**
+ * p15 Sakura 单次调用结果：失败原因/截断/耗时随返回值走，
+ * 不再靠 last* 全局字段传递——后台与本页并发时全局字段被
+ * 后完成者覆盖，正是跨页诊断污染/误判回退原因的来源。
+ * [preempted]=被本页抢占或排队让路，调用方不得再拿
+ * ML Kit 补译与本页抢 CPU，也不得熔断连坐下一页。
+ */
+data class SakuraTranslateResult(
+    val texts: List<String>,
+    val preempted: Boolean = false,
+    val failureReason: String = "",
+    val truncationInfo: String = "",
+    val timing: String = "",
+)
+
 @Inject
 @SingleIn(AppScope::class)
 class SakuraTranslationEngine(
@@ -64,6 +81,39 @@ class SakuraTranslationEngine(
     private var downloading = false
 
     private val inferenceMutex = Mutex()
+
+    // p15 本页优先抢占（跨页实锤：预翻译/后台重译占锁，
+    // 本页排队 0/5 卡 15s+）：登记等锁的本页数、当前持有者
+    // 优先级与其截止时刻。本页到达时把后台/上一页持有者的
+    // 截止缩到 now+宽限，streamComplete 在下一 token 块
+    // 边界 break、迭代器 close 取消 native task 真停
+    // （tMax 是生成开始时定的墙钟，改不了已在跑的生成，
+    // 块边界截止才是现有真停机制）；排队中的后台见本页
+    // 等锁立即放弃，不占 FIFO 队首饿死本页。
+    private val foregroundWaiters = AtomicInteger(0)
+    private val foregroundGeneration = AtomicLong(0L)
+
+    @Volatile
+    private var activePriority: TranslationPriority? = null
+    private val activeDeadlineMs = AtomicLong(0L)
+
+    @Volatile
+    private var activePreempted = false
+
+    /** Sakura 推理锁是否被占（预翻译忙判定用，p15）。 */
+    fun isInferenceBusy(): Boolean = inferenceMutex.isLocked
+
+    /** 本页到达：缩短当前持有者截止，令其在块边界真停让路。 */
+    private fun preemptActiveHolder() {
+        if (activePriority == null) return
+        val graceDeadline = System.currentTimeMillis() + PREEMPT_GRACE_MS
+        while (true) {
+            val current = activeDeadlineMs.get()
+            if (current in 1..graceDeadline) break
+            if (activeDeadlineMs.compareAndSet(current, graceDeadline)) break
+        }
+        activePreempted = true
+    }
 
     /**
      * 熔断标记：一次推理超时后置 true，后续直接回退 ML Kit，
@@ -147,7 +197,7 @@ class SakuraTranslationEngine(
      * 用空串标记，复合引擎见空串即回退）。
      */
     override suspend fun translate(texts: List<String>): List<String> =
-        translate(texts, LOCK_WAIT_MS + INFERENCE_TIMEOUT_MS)
+        translate(texts, LOCK_WAIT_MS + INFERENCE_TIMEOUT_MS).texts
 
     /** 预算不足被上层跳过时标明原因，进诊断小字。 */
     fun markBudgetSkipped() {
@@ -163,39 +213,166 @@ class SakuraTranslationEngine(
     suspend fun translate(
         texts: List<String>,
         budgetMs: Long,
+        priority: TranslationPriority = TranslationPriority.Foreground,
+        onWaiting: (() -> Unit)? = null,
+        onStarted: (() -> Unit)? = null,
         onPartial: ((List<String>) -> Unit)? = null,
-    ): List<String> {
+    ): SakuraTranslateResult {
         val startMs = System.currentTimeMillis()
-        if (texts.isEmpty()) return texts
+        if (texts.isEmpty()) return SakuraTranslateResult(texts)
+        // p15：本页登记世代并抢占当前持有者（后台预翻译/
+        // 后台重译，或已翻走的上一页）。取消协程停不掉
+        // native 生成，缩短截止才是真停；旧逻辑只 cancel
+        // job，native 照跑占锁到预算耗尽，本页只能排队。
+        val myGeneration = if (priority == TranslationPriority.Foreground) {
+            foregroundGeneration.incrementAndGet()
+        } else {
+            0L
+        }
+        if (priority == TranslationPriority.Foreground) {
+            preemptActiveHolder()
+        }
         if (!isModelReady()) {
-            lastFailureReason = "模型未下载"
-            return texts.map { "" }
+            if (priority == TranslationPriority.Foreground) {
+                lastFailureReason = "模型未下载"
+            }
+            return SakuraTranslateResult(
+                texts.map { "" },
+                failureReason = "模型未下载",
+            )
         }
         if (isPoisoned()) {
-            lastFailureReason = "熔断中"
-            return texts.map { "" }
+            if (priority == TranslationPriority.Foreground) {
+                lastFailureReason = "熔断中"
+            }
+            return SakuraTranslateResult(
+                texts.map { "" },
+                failureReason = "熔断中",
+            )
+        }
+        // p15：后台见本页在等锁/生成中直接让路，不进排队。
+        if (priority == TranslationPriority.Background &&
+            (foregroundWaiters.get() > 0 ||
+                activePriority == TranslationPriority.Foreground)
+        ) {
+            return SakuraTranslateResult(
+                texts.map { "" },
+                preempted = true,
+                failureReason = "让路本页",
+            )
         }
         // p7：等锁而不是 tryLock 立退。预载占锁加载模型时旧逻辑
         // 直接退 ML Kit 出生硬译文（真机彩页实锤）；等预载/上一页
         // 推理结束（上限 LOCK_WAIT）再跑 Sakura，Boss 只要自然。
         // 等不到才退 ML Kit 并标明原因。
+        // p15 等锁预算：本页等抢占宽限+生成收尾，给到预算
+        // 一半（上限 4s）；后台维持旧上限且见本页立即让路。
+        // 轮询 tryLock 而非 Mutex.lock FIFO 排队：后台排在
+        // 本页前面时旧逻辑本页只能等它整页生成完。
+        val lockWait = if (priority == TranslationPriority.Foreground) {
+            minOf(FOREGROUND_LOCK_WAIT_MS, (budgetMs / 2).coerceAtLeast(300L))
+        } else {
+            minOf(LOCK_WAIT_MS, (budgetMs / 3).coerceAtLeast(300L))
+        }
+        val lockStart = System.currentTimeMillis()
+        if (priority == TranslationPriority.Foreground) {
+            foregroundWaiters.incrementAndGet()
+            // 登记等锁后再抢占一次，堵住持有者刚登记的窗口。
+            preemptActiveHolder()
+        }
+        var locked = false
+        var yielded = false
+        var waitingNotified = false
+        try {
+            while (true) {
+                if (priority == TranslationPriority.Background &&
+                    (foregroundWaiters.get() > 0 ||
+                        activePriority == TranslationPriority.Foreground)
+                ) {
+                    yielded = true
+                    break
+                }
+                if (priority == TranslationPriority.Foreground &&
+                    myGeneration < foregroundGeneration.get()
+                ) {
+                    // 已有更新的本页到达，本调用是翻走的旧页。
+                    yielded = true
+                    break
+                }
+                if (inferenceMutex.tryLock()) {
+                    locked = true
+                    break
+                }
+                if (System.currentTimeMillis() - lockStart >= lockWait) break
+                if (!waitingNotified) {
+                    waitingNotified = true
+                    try {
+                        onWaiting?.invoke()
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.WARN, e) {
+                            "Sakura waiting callback failed"
+                        }
+                    }
+                }
+                delay(50L)
+            }
+        } finally {
+            if (priority == TranslationPriority.Foreground) {
+                foregroundWaiters.decrementAndGet()
+            }
+        }
+        val lockWaitMs = System.currentTimeMillis() - lockStart
+        if (!locked) {
+            if (yielded) {
+                // 让路/被新页取代：不写全局诊断、不熔断，
+                // 调用方也不许 ML Kit 补译抢本页 CPU。
+                return SakuraTranslateResult(
+                    texts.map { "" },
+                    preempted = true,
+                    failureReason = "让路本页",
+                )
+            }
+            if (priority == TranslationPriority.Foreground) {
+                lastTiming = "锁${lockWaitMs / 100 / 10.0}s超时"
+                lastFailureReason = "忙(等锁超时)"
+            }
+            logcat(LogPriority.WARN) { "Sakura busy, ML Kit fallback" }
+            return SakuraTranslateResult(
+                texts.map { "" },
+                failureReason = "忙(等锁超时)",
+            )
+        }
+        val deadlineMs = startMs + budgetMs
+        // 登记持有者（先登记再复查让路，堵竞态窗口）：
+        // 后台抢到锁瞬间本页刚开始等，立刻放锁让路；
+        // 本页抢到锁时已有更新本页，同样放锁。
+        activePriority = priority
+        activeDeadlineMs.set(deadlineMs)
+        activePreempted = false
+        if ((priority == TranslationPriority.Background &&
+                foregroundWaiters.get() > 0) ||
+            (priority == TranslationPriority.Foreground &&
+                myGeneration < foregroundGeneration.get())
+        ) {
+            activePriority = null
+            activeDeadlineMs.set(0L)
+            inferenceMutex.unlock()
+            return SakuraTranslateResult(
+                texts.map { "" },
+                preempted = true,
+                failureReason = "让路本页",
+            )
+        }
+        // 全局诊断只在持锁后重置，排队者不许清掉持有者的
+        // 诊断（跨页污染）；结果另随返回值传递。
         lastFailureReason = ""
         lastTruncated = false
         lastTruncationInfo = ""
-        val lockWait = minOf(LOCK_WAIT_MS, (budgetMs / 3).coerceAtLeast(300L))
-        val lockStart = System.currentTimeMillis()
-        val locked = withTimeoutOrNull(lockWait) {
-            inferenceMutex.lock()
-            true
-        } ?: false
-        val lockWaitMs = System.currentTimeMillis() - lockStart
-        if (!locked) {
-            lastTiming = "锁${lockWaitMs / 100 / 10.0}s超时"
-            lastFailureReason = "忙(等锁超时)"
-            logcat(LogPriority.WARN) { "Sakura busy, ML Kit fallback" }
-            return texts.map { "" }
+        try {
+            onStarted?.invoke()
+        } catch (e: Throwable) {
+            logcat(LogPriority.WARN, e) { "Sakura started callback failed" }
         }
-        val deadlineMs = startMs + budgetMs
         // p14 超时保留已解析气泡：result 提到 deferred 外，
         // 超时快照返回，不再全空串整页退 ML Kit。
         val sharedResult = java.util.concurrent.atomic.AtomicReference(
@@ -204,7 +381,10 @@ class SakuraTranslationEngine(
         val deferred = inferenceScope.async {
             try {
                 val loadStart = System.currentTimeMillis()
-                val llama = loadModel() ?: return@async texts.map { "" }
+                val llama = loadModel() ?: return@async SakuraTranslateResult(
+                    texts.map { "" },
+                    failureReason = "模型加载失败",
+                )
                 // p9：翻译路径不再 warmup。旧逻辑首翻现付 dummy
                 // 32 token（约 1.5-3s）才开始真推理，真机等锁 2s
                 // 超时+推理超时的直接推手；真推理本身即预热。
@@ -223,16 +403,30 @@ class SakuraTranslationEngine(
                 var outChars = 0
                 var doneChunks = 0
                 for (chunk in chunks) {
+                    // p15：被本页抢占就停在块边界，已出气泡
+                    // 带走（部分交付），不继续占锁生成剩余块。
+                    if (activePreempted) {
+                        if (lastFailureReason.isEmpty()) {
+                            lastFailureReason = "被本页抢占"
+                        }
+                        break
+                    }
                     // 预算不够跑下一块就停，已完成块照常返回（部分降级）。
-                    if (System.currentTimeMillis() > deadlineMs - MIN_CHUNK_MS &&
+                    // 截止取 min(自身预算, 抢占缩短后的截止)。
+                    val effectiveDeadlineMs = minOf(
+                        deadlineMs,
+                        activeDeadlineMs.get().takeIf { it > 0 } ?: deadlineMs,
+                    )
+                    if (System.currentTimeMillis() > effectiveDeadlineMs - MIN_CHUNK_MS &&
                         result.any { it.isNotBlank() }
                     ) {
-                        lastFailureReason = "部分超时"
+                        lastFailureReason =
+                            if (activePreempted) "被本页抢占" else "部分超时"
                         break
                     }
                     val chunkTexts = chunk.map { texts[it] }
                     val prompt = SakuraPrompt.buildPrompt(chunkTexts)
-                    val chunkBudgetMs = (deadlineMs - System.currentTimeMillis())
+                    val chunkBudgetMs = (effectiveDeadlineMs - System.currentTimeMillis())
                         .coerceAtLeast(500L)
                     val nPredict = maxPredictTokens(chunkTexts)
                     val params = InferenceParameters(prompt)
@@ -250,7 +444,20 @@ class SakuraTranslationEngine(
                     // p9 流式：generate 迭代器逐块收，解析出完整
                     // 气泡即回调上屏；块边界查 deadline 主动停，
                     // 已生成部分保留（部分交付），不整页等完。
-                    val streamResult = streamComplete(llama, params, prompt, deadlineMs) { partial ->
+                    val streamResult = streamComplete(
+                        llama,
+                        params,
+                        prompt,
+                        // p15：截止动态读取，本页抢占缩短后
+                        // 下一 token 块边界即 break 真停。
+                        {
+                            minOf(
+                                deadlineMs,
+                                activeDeadlineMs.get().takeIf { it > 0 }
+                                    ?: deadlineMs,
+                            )
+                        },
+                    ) { partial ->
                         // p10：上屏回调（渲染）异常不能杀推理。
                         try {
                         if (onPartial != null) {
@@ -320,12 +527,27 @@ class SakuraTranslationEngine(
                     "生${genMs / 100 / 10.0}s 字${texts.sumOf { it.length }}→$outChars " +
                     "块$doneChunks/${chunks.size} 线程$loadedThreads" +
                     if (lastTruncationInfo.isEmpty()) "" else " $lastTruncationInfo"
-                result
+                SakuraTranslateResult(
+                    texts = result,
+                    preempted = activePreempted,
+                    failureReason = lastFailureReason,
+                    truncationInfo = lastTruncationInfo,
+                    timing = lastTiming,
+                )
             } catch (e: Throwable) {
                 lastFailureReason = "推理异常:${e.javaClass.simpleName}"
                 logcat(LogPriority.WARN, e) { "Sakura inference failed" }
-                texts.map { "" }
+                SakuraTranslateResult(
+                    texts.map { "" },
+                    preempted = activePreempted,
+                    failureReason = lastFailureReason,
+                )
             } finally {
+                // 先清持有者登记再放锁，防新持有者登记被旧
+                // finally 清掉（跨页状态污染）。
+                activePriority = null
+                activeDeadlineMs.set(0L)
+                activePreempted = false
                 inferenceMutex.unlock()
                 // native 最终返回（哪怕超时后）说明没真卡死，解除熔断。
                 inferencePoisoned = false
@@ -339,15 +561,27 @@ class SakuraTranslationEngine(
                     // 熔断 Sakura，本页逐条回退 ML Kit，绝不无限转圈。
                     // 已流式出气泡说明 native 在正常生成、tMax
                     // 会真停，不熔断连累下一页；零产出才熔断。
-                    if (sharedResult.get().all { it.isBlank() }) {
+                    // p15：后台超时不熔断——熔断是跨页状态，
+                    // 后台一次卡住连坐本页 20s 退 ML Kit 正是
+                    // 「后面出错」链之一；只有本页超时才熔断。
+                    if (priority == TranslationPriority.Foreground &&
+                        sharedResult.get().all { it.isBlank() }
+                    ) {
                         inferencePoisoned = true
                         poisonedUntilMs = System.currentTimeMillis() + POISON_MS
                     }
-                    lastFailureReason = "推理超时"
+                    if (priority == TranslationPriority.Foreground) {
+                        lastFailureReason = "推理超时"
+                    }
                     logcat(LogPriority.WARN) {
                         "Sakura inference timeout budget=${budgetMs}ms, circuit open"
                     }
-                    sharedResult.get().toList()
+                    SakuraTranslateResult(
+                        texts = sharedResult.get().toList(),
+                        preempted = activePreempted,
+                        failureReason = "推理超时",
+                        truncationInfo = lastTruncationInfo,
+                    )
                 }
         } catch (e: CancellationException) {
             // 用户翻页/退出取消等待；native 后台继续，锁由 finally 释放，
@@ -372,7 +606,7 @@ class SakuraTranslationEngine(
         llama: LlamaModel,
         params: InferenceParameters,
         prompt: String,
-        deadlineMs: Long,
+        deadlineMs: () -> Long,
         onChunk: (String) -> Unit,
     ): StreamResult {
         val sb = StringBuilder()
@@ -388,7 +622,7 @@ class SakuraTranslationEngine(
                         stoppedNaturally = true
                         break
                     }
-                    if (System.currentTimeMillis() > deadlineMs) break
+                    if (System.currentTimeMillis() > deadlineMs()) break
                 }
             }
         } catch (e: Throwable) {
@@ -568,11 +802,21 @@ class SakuraTranslationEngine(
 
     fun preload() {
         if (model != null || !isModelReady() || isPoisoned()) return
+        // p15：本页在等锁时预载不许抢锁；预载登记为后台
+        // 持有者，本页到达可抢占登记（warmup 同步 complete
+        // 无块边界可停，只能等它跑完，本页等锁预算覆盖）。
+        if (foregroundWaiters.get() > 0) return
         if (!inferenceMutex.tryLock()) return
+        activePriority = TranslationPriority.Background
+        activeDeadlineMs.set(System.currentTimeMillis() + PRELOAD_HOLD_MS)
+        activePreempted = false
         inferenceScope.launch {
             try {
                 loadModel()?.let { warmup(it) }
             } finally {
+                activePriority = null
+                activeDeadlineMs.set(0L)
+                activePreempted = false
                 inferenceMutex.unlock()
             }
         }
@@ -728,6 +972,15 @@ class SakuraTranslationEngine(
 
         /** 等预载/上一页推理释放锁的上限（p8 另受预算 1/3 约束）。 */
         const val LOCK_WAIT_MS = 2_000L
+
+        /** p15 本页等锁上限：覆盖抢占宽限+后台收尾放锁。 */
+        const val FOREGROUND_LOCK_WAIT_MS = 4_000L
+
+        /** p15 抢占宽限：持有者截止缩到 now+此值，块边界真停。 */
+        const val PREEMPT_GRACE_MS = 800L
+
+        /** p15 预载持有登记时长（仅诊断/抢占登记用）。 */
+        const val PRELOAD_HOLD_MS = 15_000L
 
         const val WHOLE_PAGE_MAX_BLOCKS = 15
         const val MAX_CHUNK_BLOCKS = 10

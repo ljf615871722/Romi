@@ -23,6 +23,19 @@ import tachiyomi.core.common.util.system.logcat
  * 引擎选择存 SharedPreferences（key: translation_engine），
  * 设置页读写见 ReaderSettingsViewModel。
  */
+/**
+ * p15 Composite 单次结果：引擎/低质量/耗时随返回值走。
+ * 后台不写诊断全局后，管线若还读 lastLowQuality 会读到
+ * 上一页残留（后台 ML Kit 译文被误判高质量入缓存），
+ * 故质量判定必须用本次结果，不用跨页全局。
+ */
+data class CompositeTranslateResult(
+    val texts: List<String>,
+    val engineUsed: String = "",
+    val lowQuality: Boolean = false,
+    val sakuraTiming: String = "",
+)
+
 @Inject
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -83,7 +96,7 @@ class CompositeTranslationEngine(
     }
 
     override suspend fun translate(texts: List<String>): List<String> =
-        translateWithBudget(texts, DEFAULT_BUDGET_MS)
+        translateWithBudget(texts, DEFAULT_BUDGET_MS).texts
 
     /**
      * p8 预算制翻译：[budgetMs] 是本段可用总时长（含 ML Kit 回退）。
@@ -95,22 +108,60 @@ class CompositeTranslationEngine(
     suspend fun translateWithBudget(
         texts: List<String>,
         budgetMs: Long,
+        priority: TranslationPriority = TranslationPriority.Foreground,
+        onWaiting: (() -> Unit)? = null,
+        onStarted: (() -> Unit)? = null,
         onPartial: ((List<String>) -> Unit)? = null,
-    ): List<String> {
+    ): CompositeTranslateResult {
         val startMs = System.currentTimeMillis()
+        // p15：诊断全局只由本页写。后台预翻译/重译完成时
+        // 覆盖 lastEngineUsed/lastLowQuality，会污染本页
+        // 诊断徽标与低质量判定（跨页状态污染）。
+        var resultEngine = ""
+        var resultLowQuality = false
+        var resultTiming = ""
+        fun recordDiagnostics(engine: String, lowQuality: Boolean) {
+            resultEngine = engine
+            resultLowQuality = lowQuality
+            if (priority == TranslationPriority.Foreground) {
+                lastEngineUsed = engine
+                lastLowQuality = lowQuality
+            }
+        }
+        fun result(texts: List<String>) = CompositeTranslateResult(
+            texts = texts,
+            engineUsed = resultEngine,
+            lowQuality = resultLowQuality,
+            sakuraTiming = resultTiming,
+        )
+        var started = false
+        fun notifyStarted() {
+            if (started) return
+            started = true
+            try {
+                onStarted?.invoke()
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Started callback failed" }
+            }
+        }
         if (choice == EngineChoice.MlKit) {
-            lastEngineUsed = "MLKit(设置)"
-            lastLowQuality = true
+            recordDiagnostics("MLKit(设置)", true)
+            notifyStarted()
             return try {
-                withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
-                    mlKit.translate(texts)
-                } ?: texts.map { "" }
+                result(
+                    withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
+                        mlKit.translate(texts, priority)
+                    } ?: texts.map { "" },
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                lastEngineUsed = "MLKit(异常:${e.javaClass.simpleName})"
+                recordDiagnostics(
+                    "MLKit(异常:${e.javaClass.simpleName})",
+                    true,
+                )
                 logcat(LogPriority.WARN, e) { "ML Kit translate failed" }
-                texts.map { "" }
+                result(texts.map { "" })
             }
         }
         val sakuraBudget = budgetMs - FALLBACK_RESERVE_MS
@@ -118,22 +169,50 @@ class CompositeTranslationEngine(
         // 已逐气泡上屏的译文被整页丢弃退 ML Kit（密页实锤）。
         // 快照每份 partial，超时/异常时用最新快照打底。
         val partialSnapshot = java.util.concurrent.atomic.AtomicReference<List<String>>()
+        var sakuraPreempted = false
+        var sakuraFailureReason = ""
+        var sakuraTruncationInfo = ""
         val sakuraResultsRaw = if (sakuraBudget < MIN_SAKURA_BUDGET_MS) {
-            sakura.markBudgetSkipped()
+            if (priority == TranslationPriority.Foreground) {
+                sakura.markBudgetSkipped()
+            }
+            sakuraFailureReason = "预算不足"
             texts.map { "" }
         } else {
             try {
-                withTimeoutOrNull(sakuraBudget) {
-                    sakura.translate(texts, sakuraBudget, { partial ->
+                val sakuraResult = withTimeoutOrNull(sakuraBudget) {
+                    sakura.translate(
+                        texts,
+                        sakuraBudget,
+                        priority = priority,
+                        onWaiting = onWaiting,
+                        onStarted = { notifyStarted() },
+                    ) { partial ->
                         partialSnapshot.set(partial)
                         try { onPartial?.invoke(partial) } catch (e: Throwable) {
                             logcat(LogPriority.WARN, e) { "Partial callback failed" }
                         }
-                    })
-                } ?: texts.map { "" }
+                    }
+                }
+                if (sakuraResult == null) {
+                    sakuraFailureReason = "推理超时"
+                    texts.map { "" }
+                } else {
+                    sakuraPreempted = sakuraResult.preempted
+                    sakuraFailureReason = sakuraResult.failureReason
+                    sakuraTruncationInfo = sakuraResult.truncationInfo
+                    resultTiming = sakuraResult.timing
+                    if (priority == TranslationPriority.Foreground &&
+                        sakuraResult.timing.isNotEmpty()
+                    ) {
+                        lastSakuraTiming = sakuraResult.timing
+                    }
+                    sakuraResult.texts
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                sakuraFailureReason = "推理异常:${e.javaClass.simpleName}"
                 logcat(LogPriority.WARN, e) { "Sakura translate failed, ML Kit fallback" }
                 texts.map { "" }
             }
@@ -148,10 +227,19 @@ class CompositeTranslationEngine(
             if (hasRomanLeak(it)) "" else it
         }
         val missing = cleaned.indices.filter { cleaned[it].isBlank() }
+        // p15：被本页抢占/排队让路的后台（或翻走的旧页）
+        // 直接带已出气泡返回，绝不转头 ML Kit 补译与本页
+        // 抢 CPU/锁，也不写诊断全局连坐本页。
+        if (sakuraPreempted) {
+            logcat(LogPriority.INFO) {
+                "Sakura preempted/yielded, skip ML Kit fill"
+            }
+            recordDiagnostics("Sakura(被抢占)", true)
+            return result(cleaned)
+        }
         if (missing.isEmpty()) {
-            lastEngineUsed = "Sakura"
-            lastLowQuality = false
-            return cleaned
+            recordDiagnostics("Sakura", false)
+            return result(cleaned)
         }
         // p12 截断补译：n_predict 截断缺的气泡用 ML Kit 补上
         // （空白框比风格割裂更伤阅读）；非截断的部分交付仍
@@ -159,9 +247,10 @@ class CompositeTranslationEngine(
         if (missing.size < texts.size) {
             val remainingMs = budgetMs - (System.currentTimeMillis() - startMs)
             val filled = cleaned.toMutableList()
+            notifyStarted()
             try {
                 val fillResults = withTimeoutOrNull(remainingMs.coerceIn(600L, FALLBACK_RESERVE_MS)) {
-                    mlKit.translate(missing.map { texts[it] })
+                    mlKit.translate(missing.map { texts[it] }, priority)
                 }
                 if (fillResults != null) {
                     missing.forEachIndexed { i, index ->
@@ -174,22 +263,27 @@ class CompositeTranslationEngine(
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "ML Kit truncation fill failed" }
             }
-            lastEngineUsed = if (sakura.lastTruncationInfo.isNotEmpty()) {
-                "Sakura(${sakura.lastTruncationInfo}补${missing.size})"
-            } else {
-                "Sakura(部分${texts.size - missing.size}/${texts.size}补${missing.size})"
-            }
-            lastLowQuality = true
-            return filled
+            recordDiagnostics(
+                if (sakuraTruncationInfo.isNotEmpty()) {
+                    "Sakura(${sakuraTruncationInfo}补${missing.size})"
+                } else {
+                    "Sakura(部分${texts.size - missing.size}/${texts.size}补${missing.size})"
+                },
+                true,
+            )
+            return result(filled)
         }
         // p14：部分交付不再留空（漏气泡日文上屏实锤 blocks8/10），
         // 缺失气泡一律 ML Kit 补并标低质量后台重译；整页无
         // Sakura 结果才整页 ML Kit 兜底（下方）。
         val remaining = budgetMs - (System.currentTimeMillis() - startMs)
         var mlKitError = ""
+        // p15：Sakura 等锁超时退 ML Kit 时先报已开始，
+        // 进度从排队不定式切到翻译中计数，不再假装 0%。
+        notifyStarted()
         val fallback = try {
             withTimeoutOrNull(remaining.coerceIn(600L, FALLBACK_RESERVE_MS)) {
-                mlKit.translate(texts)
+                mlKit.translate(texts, priority)
             } ?: texts.map { "" }
         } catch (e: CancellationException) {
             throw e
@@ -199,14 +293,23 @@ class CompositeTranslationEngine(
             logcat(LogPriority.WARN, e) { "ML Kit fallback translate failed" }
             texts.map { "" }
         }
-        lastEngineUsed =
-            "MLKit(回退:${sakura.lastFailureReason.ifEmpty { "Sakura无结果" }}$mlKitError)"
-        lastLowQuality = true
-        return fallback
+        recordDiagnostics(
+            "MLKit(回退:${sakuraFailureReason.ifEmpty { "Sakura无结果" }}$mlKitError)",
+            true,
+        )
+        return result(fallback)
     }
 
-    /** Sakura 最近一次分段耗时（诊断小字）。 */
-    val sakuraTiming: String get() = sakura.lastTiming
+    // p15：耗时只记本页结果（随 SakuraTranslateResult 返回），
+    // 后台完成不覆盖本页诊断。
+    @Volatile
+    private var lastSakuraTiming: String = ""
+
+    /** Sakura 最近一次本页分段耗时（诊断小字）。 */
+    val sakuraTiming: String get() = lastSakuraTiming
+
+    /** Sakura 推理锁忙判定（预翻译跳过用，p15）。 */
+    fun isBusy(): Boolean = sakura.isInferenceBusy()
 
     /** 后台预载 Sakura（已下载才载，不触发下载）。 */
     fun preloadSakura() {

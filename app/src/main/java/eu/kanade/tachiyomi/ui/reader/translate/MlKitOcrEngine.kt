@@ -10,13 +10,14 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * ML Kit 日文 OCR（打包版 com.google.mlkit:text-recognition-japanese）。
@@ -35,7 +36,17 @@ class MlKitOcrEngine : OcrEngine {
 
     // p11：同一 recognizer 串行 process。预翻译/本页并发调用
     // + 调用方 recycle 原图竞态，是 ML Kit 回退失败嫌疑之一。
+    // p15：等锁有预算且本页优先。旧 withLock 无界排队，
+    // 后台预翻译占着 recognizer 时本页回退在锁外干等、
+    // 预算被排队吃光报「回退忙(等锁超时)」。现在轮询
+    // tryLock：本页等锁上限 1.5s 并报排队进度，后台见
+    // 本页等锁/持有立即让路；超时明确抛 busy 带等待时长。
+    // 已在跑的 process Task 取消不掉，只能等它收尾。
     private val processMutex = Mutex()
+    private val foregroundWaiters = AtomicInteger(0)
+
+    @Volatile
+    private var holderPriority: TranslationPriority? = null
 
     @Volatile
     private var warmedUp = false
@@ -57,7 +68,65 @@ class MlKitOcrEngine : OcrEngine {
         }.apply { isDaemon = true; name = "mlkit-ocr-preload" }.start()
     }
 
-    override suspend fun recognize(bitmap: Bitmap): List<OcrLine> = processMutex.withLock {
+    override suspend fun recognize(bitmap: Bitmap): List<OcrLine> =
+        recognize(bitmap, TranslationPriority.Foreground, null)
+
+    suspend fun recognize(
+        bitmap: Bitmap,
+        priority: TranslationPriority,
+        onWaiting: (() -> Unit)?,
+    ): List<OcrLine> {
+        val waitBudgetMs =
+            if (priority == TranslationPriority.Foreground) 1_500L else 500L
+        val waitStartMs = System.currentTimeMillis()
+        if (priority == TranslationPriority.Foreground) {
+            foregroundWaiters.incrementAndGet()
+        }
+        var locked = false
+        var waitingNotified = false
+        try {
+            while (true) {
+                if (priority == TranslationPriority.Background &&
+                    (foregroundWaiters.get() > 0 ||
+                        holderPriority == TranslationPriority.Foreground)
+                ) {
+                    throw IllegalStateException("MLKit OCR 让路本页")
+                }
+                if (processMutex.tryLock()) {
+                    if (priority == TranslationPriority.Background &&
+                        foregroundWaiters.get() > 0
+                    ) {
+                        processMutex.unlock()
+                        throw IllegalStateException("MLKit OCR 让路本页")
+                    }
+                    locked = true
+                    break
+                }
+                if (System.currentTimeMillis() - waitStartMs >= waitBudgetMs) {
+                    break
+                }
+                if (!waitingNotified) {
+                    waitingNotified = true
+                    try {
+                        onWaiting?.invoke()
+                    } catch (e: Throwable) {
+                        // 进度回调异常不杀 OCR 回退。
+                    }
+                }
+                delay(50L)
+            }
+        } finally {
+            if (priority == TranslationPriority.Foreground) {
+                foregroundWaiters.decrementAndGet()
+            }
+        }
+        if (!locked) {
+            throw IllegalStateException(
+                "MLKit OCR busy(wait ${waitBudgetMs}ms)",
+            )
+        }
+        holderPriority = priority
+        try {
         // p12 bitmap 所有权：防御副本归本引擎，源图绝不回收。
         // check 与 copy 之间源图仍可能被回收（竞态窗口），copy
         // 对已回收源图返回 null 或抛错，统一转 IllegalState
@@ -91,6 +160,11 @@ class MlKitOcrEngine : OcrEngine {
             }
         }
         return lines
+        } finally {
+            // 先清持有者再放锁，防跨页登记被旧 finally 清掉。
+            holderPriority = null
+            processMutex.unlock()
+        }
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->

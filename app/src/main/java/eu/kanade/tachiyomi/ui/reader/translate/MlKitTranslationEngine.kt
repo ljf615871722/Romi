@@ -24,6 +24,8 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * ML Kit 端侧翻译（日→中），P0 的 [TranslationEngine] 实现。
@@ -52,6 +54,14 @@ class MlKitTranslationEngine(
             .build()
         Translation.getClient(options)
     }
+
+    // p15 本页优先：ML Kit 翻译无锁、逐条并行，后台回退
+    // 补译与本页同时跑会抢 CPU 拖慢本页。登记本页在跑数
+    // 与世代：后台见本页在跑直接让路返回空（调用方按缺条
+    // 处理/放弃本轮），翻走的旧页逐条检查世代不再新发
+    // Task。已发出的 Task 取消不掉，靠单条 1.2s 超时收尾。
+    private val foregroundActive = AtomicInteger(0)
+    private val foregroundGeneration = AtomicLong(0L)
 
     @Volatile
     private var downloading = false
@@ -103,14 +113,40 @@ class MlKitTranslationEngine(
         }
     }
 
-    override suspend fun translate(texts: List<String>): List<String> {
+    override suspend fun translate(texts: List<String>): List<String> =
+        translate(texts, TranslationPriority.Foreground)
+
+    suspend fun translate(
+        texts: List<String>,
+        priority: TranslationPriority,
+    ): List<String> {
         if (texts.isEmpty()) return texts
+        if (priority == TranslationPriority.Background &&
+            foregroundActive.get() > 0
+        ) {
+            return texts.map { "" }
+        }
+        val myGeneration = if (priority == TranslationPriority.Foreground) {
+            foregroundActive.incrementAndGet()
+            foregroundGeneration.incrementAndGet()
+        } else {
+            0L
+        }
+        try {
         // p7 并行逐条：串行时气泡多则 3s×N 吃光总预算。
         return coroutineScope {
             texts.map { text ->
                 async {
                     if (text.isBlank()) {
                         text
+                    } else if (
+                        (priority == TranslationPriority.Background &&
+                            foregroundActive.get() > 0) ||
+                        (priority == TranslationPriority.Foreground &&
+                            myGeneration < foregroundGeneration.get())
+                    ) {
+                        // p15 让路/旧页：不再新发 Task 抢本页。
+                        ""
                     } else {
                         try {
                             // p8：单条 1.2s，超时返回空串标记失败（旧逻辑回原文，
@@ -129,6 +165,11 @@ class MlKitTranslationEngine(
                     }
                 }
             }.awaitAll()
+        }
+        } finally {
+            if (priority == TranslationPriority.Foreground) {
+                foregroundActive.decrementAndGet()
+            }
         }
     }
 

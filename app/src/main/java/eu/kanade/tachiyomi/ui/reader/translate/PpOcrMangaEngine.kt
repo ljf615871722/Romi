@@ -651,8 +651,13 @@ class PpOcrMangaEngine(
         return OcrLine(text, Rect(box), confidence, prepared.vertical)
     }
 
+    // p15：批量失败不再永久禁用（跨页污染：一次 buffer 形状
+    // 错误/真取消就把 recBatchSupported 钉死 false，后面每页
+    // 都退逐行）。改冷却重试：失败后 60s 内逐行，过期再试
+    // 批量；模型真不支持动态 batch 也只是每分钟多付一次
+    // 失败尝试，不整会话降级。
     @Volatile
-    private var recBatchSupported = true
+    private var recBatchDisabledUntilMs = 0L
 
     /**
      * rec 批量：按 targetW 排序分组（每组 ≤REC_BATCH_SIZE），
@@ -660,7 +665,7 @@ class PpOcrMangaEngine(
      * 返回 null = 不支持/失败，调用方回退逐行。
      */
     private suspend fun recognizeBatch(bitmap: Bitmap, boxes: List<DetBox>): List<OcrLine>? {
-        if (!recBatchSupported || boxes.size < 2) return null
+        if (System.currentTimeMillis() < recBatchDisabledUntilMs || boxes.size < 2) return null
         return try {
             // p14优化：裁剪/旋转/缩放/归一化逐行预处理旧逻辑
             // 串行（25 行在 rec 计时内顺序跑），改并行；
@@ -684,7 +689,7 @@ class PpOcrMangaEngine(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            recBatchSupported = false
+            recBatchDisabledUntilMs = System.currentTimeMillis() + REC_BATCH_RETRY_MS
             logcat(LogPriority.WARN, e) { "Manga OCR rec batch unsupported, per-line fallback" }
             null
         }
@@ -734,7 +739,21 @@ class PpOcrMangaEngine(
     ): FloatArray {
         // p14优化：direct buffer 线程内复用（det 单次 21MB，
         // 每页 allocateDirect+清零是纯浪费）；并发 run 各线程
-        // 一份，grow-only。put 后 position 须归零供 tensor 读。
+        // 一份，grow-only。
+        // p15 真机实锤跨页污染：第一页 det 大 buffer（5376000
+        // 元素）被第二页 rec 小 shape（[1,3,48,101]=14544）
+        // 复用，旧代码 put 后 rewind 只归零 position、limit 仍
+        // 是大容量，OnnxTensor.createTensor 要求 buffer 剩余
+        // 元素数与 shape 精确一致，直接 OrtException——正是
+        // 「第一张正常、后面出错」。修法：put 后 flip 把 limit
+        // 精确切到 input.size（position=0、remaining=shape
+        // 元素数），大 buffer 只复用内存、绝不把多余容量暴露
+        // 给 tensor。det/rec/批量全走本函数，唯一 createTensor
+        // 调用点在此，一处修全覆盖。
+        val shapeElements = shape.fold(1L) { acc, dim -> acc * dim }
+        require(shapeElements == input.size.toLong()) {
+            "OCR tensor shape ${shape.toList()}=$shapeElements != input ${input.size}"
+        }
         val needed = input.size * 4
         var raw = directBufferCache.get()
         if (raw == null || raw.capacity() < needed) {
@@ -744,7 +763,10 @@ class PpOcrMangaEngine(
         raw.clear()
         val buffer = raw.asFloatBuffer()
         buffer.put(input)
-        buffer.rewind()
+        buffer.flip()
+        check(buffer.remaining() == input.size) {
+            "OCR tensor buffer remaining ${buffer.remaining()} != ${input.size}"
+        }
         OnnxTensor.createTensor(env, buffer, shape).use { tensor ->
             session.run(mapOf(INPUT_NAME to tensor), options).use { result ->
                 val output = result[0] as OnnxTensor
@@ -790,6 +812,7 @@ class PpOcrMangaEngine(
         const val MAX_DET_BOXES = 56
         const val REC_PARALLELISM = 3
         const val REC_BATCH_SIZE = 4
+        const val REC_BATCH_RETRY_MS = 60_000L
         const val MIN_BOX_PX = 8
         const val THRESH = 0.15f
         const val BOX_THRESH = 0.25f

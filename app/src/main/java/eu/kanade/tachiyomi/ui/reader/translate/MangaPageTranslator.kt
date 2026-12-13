@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,17 @@ import tachiyomi.core.common.util.system.logcat
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * p15 翻译优先级：本页（用户正看的页）永远压过后台
+ * （预翻译下两页/低质量缓存后台重译）。跨页实锤：第一页
+ * 正常、翻页后预翻译/后台重译占着 Sakura/OCR 锁，本页
+ * 排队 0/5 卡 15s+ 直至 UI 超时。后台任务在排队时让路、
+ * 运行中被本页抢占（缩短截止真停），不得饿死本页，
+ * 也不得把熔断/诊断等跨页状态连坐到本页。
+ */
+enum class TranslationPriority { Foreground, Background }
 
 /** 一块译好的文字：位置（原图像素坐标，气泡整体包围盒）+ 原文 + 译文。 */
 data class TranslatedBlock(
@@ -190,8 +202,48 @@ class MangaPageTranslator(
     // 即放弃，UI/管线先走 ML Kit，后台 native 自生自灭。
     private val ocrScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // p15：本页管线在跑计数，后台管线在入口/阶段边界见它
+    // >0 即让路放弃（不写缓存、不报无字），把 CPU/锁全留本页。
+    private val foregroundActive = AtomicInteger(0)
+
+    // p15：OCR 锁持有者优先级与等锁的本页计数。后台占锁时
+    // 本页等 600ms 即 terminateActiveRuns 真停后台 det/rec
+    // 再继续等锁拿到漫画 OCR，而不是旧逻辑等满 2.5s 后
+    // 终止上一页却自己退 ML Kit。
+    @Volatile
+    private var ocrHolderPriority: TranslationPriority? = null
+    private val ocrForegroundWaiters = AtomicInteger(0)
+
     suspend fun translatePage(
         bitmap: Bitmap,
+        priority: TranslationPriority = TranslationPriority.Foreground,
+        onProgress: ((TranslationProgress) -> Unit)? = null,
+        onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
+    ): PageTranslationResult {
+        // p15：后台入口让路——本页正在翻时预翻译/后台重译
+        // 直接放弃本轮（调用方不写缓存），不进管线排队抢锁。
+        if (priority == TranslationPriority.Background && foregroundActive.get() > 0) {
+            return PageTranslationResult.Failed(
+                IllegalStateException("后台翻译让路本页"),
+                "排队",
+                trace = "yield=foreground-active",
+            )
+        }
+        if (priority == TranslationPriority.Foreground) {
+            foregroundActive.incrementAndGet()
+        }
+        return try {
+            translatePageInternal(bitmap, priority, onProgress, onPartialBlocks)
+        } finally {
+            if (priority == TranslationPriority.Foreground) {
+                foregroundActive.decrementAndGet()
+            }
+        }
+    }
+
+    private suspend fun translatePageInternal(
+        bitmap: Bitmap,
+        priority: TranslationPriority,
         onProgress: ((TranslationProgress) -> Unit)? = null,
         onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
     ): PageTranslationResult {
@@ -239,7 +291,30 @@ class MangaPageTranslator(
         return try {
             stage = "OCR"
             emitProgress(TranslationProgress("识别中"))
-            val recognition = recognizeWithFallback(bitmap, deadlineMs)
+            val recognition = recognizeWithFallback(
+                bitmap,
+                deadlineMs,
+                priority,
+                // p15：等 OCR 锁时报排队不定式，不假装在识别；
+                // 拿到锁回「识别中」。
+                onWaiting = {
+                    emitProgress(TranslationProgress("排队中，等待上一页"))
+                },
+                onRecognizing = {
+                    emitProgress(TranslationProgress("识别中"))
+                },
+            )
+            // p15 阶段边界让路：后台 OCR 期间本页开始翻，
+            // 后台到此放弃，不再进 Sakura 排队抢锁。
+            if (priority == TranslationPriority.Background &&
+                foregroundActive.get() > 0
+            ) {
+                return PageTranslationResult.Failed(
+                    IllegalStateException("后台翻译让路本页"),
+                    "排队",
+                    trace = "yield=after-ocr",
+                )
+            }
             stage = "聚类过滤"
             val allClusters = clusterLines(recognition.lines)
             // 拟声词在聚类后判，不在行阶段判：竖排台词拆列后单列
@@ -271,14 +346,35 @@ class MangaPageTranslator(
                 System.currentTimeMillis() + estimatedGenMs + RENDER_RESERVE_MS,
             ).coerceAtMost(pipelineStartMs + MAX_PIPELINE_DEADLINE_MS)
             stage = "翻译"
-            emitProgress(TranslationProgress("翻译中", 0, clusters.size))
+            // p15：不再一进翻译段就报「翻译中 0/N · 0%」——
+            // Sakura 锁被预翻译/后台重译占住时那是假进度
+            // （真机 0/5 卡 15s+）。等锁报排队不定式，真正
+            // 拿到锁/开始生成才报 0/N。
+            var translationStarted = false
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
             val translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
-            val translations = (engine as? CompositeTranslationEngine)
-                ?.translateWithBudget(clusters.map { it.text }, translateBudget) { partial ->
+            val compositeResult = (engine as? CompositeTranslationEngine)
+                ?.translateWithBudget(
+                    clusters.map { it.text },
+                    translateBudget,
+                    priority = priority,
+                    onWaiting = {
+                        if (!translationStarted) {
+                            emitProgress(
+                                TranslationProgress("排队中，等待上一页"),
+                            )
+                        }
+                    },
+                    onStarted = {
+                        translationStarted = true
+                        emitProgress(
+                            TranslationProgress("翻译中", 0, clusters.size),
+                        )
+                    },
+                ) { partial ->
                     // p9 流式逐气泡上屏：已译出的气泡先贴框显示，
                     // 剩余气泡保持原文，整页完成后再出终版。
                     val blocks = clusters.mapIndexedNotNull { index, cluster ->
@@ -298,9 +394,25 @@ class MangaPageTranslator(
                         onPartialBlocks(blocks)
                     }
                 }
-                ?: withTimeoutOrNull(translateBudget) {
+            val translations = compositeResult?.texts ?: run {
+                emitProgress(TranslationProgress("翻译中", 0, clusters.size))
+                withTimeoutOrNull(translateBudget) {
                     engine.translate(clusters.map { it.text })
                 } ?: clusters.map { "" }
+            }
+            // p15：后台翻译期间本页开始翻，后台结果直接
+            // 放弃不入缓存（可能是被抢占的部分译文，入缓存
+            // 会把低质量钉到翻到那页时）；本页翻完后预翻译
+            // 会重新备这页。
+            if (priority == TranslationPriority.Background &&
+                foregroundActive.get() > 0
+            ) {
+                return PageTranslationResult.Failed(
+                    IllegalStateException("后台翻译让路本页"),
+                    "排队",
+                    trace = "yield=after-translate",
+                )
+            }
             val translateMs = System.currentTimeMillis() - translateStart
             val blocks = clusters.mapIndexed { index, cluster ->
                 TranslatedBlock(
@@ -311,8 +423,10 @@ class MangaPageTranslator(
                 )
             }.filter { block -> isUsableTranslation(block.translatedText) }
             if (blocks.isEmpty()) return PageTranslationResult.NoTextFound
-            val composite = engine as? CompositeTranslationEngine
-            val lowQuality = composite?.lastLowQuality == true ||
+            // p15：低质量用本次 Composite 结果判定，不读
+            // 跨页全局 lastLowQuality（后台不写全局，读到
+            // 的是上一页残留，会误判质量入缓存）。
+            val lowQuality = compositeResult?.lowQuality == true ||
                 blocks.size < clusters.size
             val trace = buildString {
                 append("ensure${ensureMs}ms")
@@ -338,9 +452,13 @@ class MangaPageTranslator(
                     ocrMs = recognition.ocrMs,
                     translateMs = translateMs,
                     translationEngine =
-                        composite?.let {
-                            it.lastEngineUsed +
-                                if (it.sakuraTiming.isEmpty()) "" else " ${it.sakuraTiming}"
+                        compositeResult?.let {
+                            it.engineUsed +
+                                if (it.sakuraTiming.isEmpty()) {
+                                    ""
+                                } else {
+                                    " ${it.sakuraTiming}"
+                                }
                         } ?: "",
                     trace = trace,
                 ),
@@ -382,6 +500,9 @@ class MangaPageTranslator(
     private suspend fun recognizeWithFallback(
         bitmap: Bitmap,
         deadlineMs: Long,
+        priority: TranslationPriority = TranslationPriority.Foreground,
+        onWaiting: (() -> Unit)? = null,
+        onRecognizing: (() -> Unit)? = null,
     ): Recognition {
         val ocrStart = System.currentTimeMillis()
         var mangaDetected = 0
@@ -392,28 +513,97 @@ class MangaPageTranslator(
         var lockWaitMs = 0L
         var terminated = false
         val mangaLines = try {
-            // p11：等锁而非 tryLock 即失败。上一页 OCR 超时放弃后
-            // native 仍占锁（预翻译/连翻），旧逻辑新页立刻
-            // IllegalStateException("OCR busy") 走 ML Kit，ML Kit
-            // 再超时即双因整页失败——真机 toast 实锤链。等锁上限
-            // 2.5s，拿到锁正常跑漫画 OCR；等不到才回退。
+            // p11：等锁而非 tryLock 即失败（上限 2.5s）。
+            // p15 本页优先：轮询 tryLock（不用 Mutex FIFO
+            // 排队，后台排在本页前面会饿死本页）；后台见本页
+            // 等锁/持有立即让路放弃排队；本页等后台/上一页
+            // 持有者超过 600ms 即 terminateActiveRuns 真停
+            // 其 det/rec（RunOptions.setTerminate），然后继续
+            // 等锁自己跑漫画 OCR——旧逻辑等满 2.5s 才终止、
+            // 自己却退 ML Kit，白等又降级。
             val lockStartMs = System.currentTimeMillis()
-            val locked = withTimeoutOrNull(2_500L) { ocrMutex.lock(); true } ?: false
+            val lockWaitBudgetMs =
+                if (priority == TranslationPriority.Foreground) 2_500L else 800L
+            if (priority == TranslationPriority.Foreground) {
+                ocrForegroundWaiters.incrementAndGet()
+            }
+            var locked = false
+            var waitingNotified = false
+            try {
+                while (true) {
+                    if (priority == TranslationPriority.Background &&
+                        (ocrForegroundWaiters.get() > 0 ||
+                            ocrHolderPriority == TranslationPriority.Foreground)
+                    ) {
+                        throw IllegalStateException("OCR 让路本页")
+                    }
+                    if (ocrMutex.tryLock()) {
+                        // 后台抢到锁的瞬间本页刚开始等：立刻
+                        // 放锁让路，不许插队到本页前面。
+                        if (priority == TranslationPriority.Background &&
+                            ocrForegroundWaiters.get() > 0
+                        ) {
+                            ocrMutex.unlock()
+                            throw IllegalStateException("OCR 让路本页")
+                        }
+                        locked = true
+                        break
+                    }
+                    val waitedMs = System.currentTimeMillis() - lockStartMs
+                    if (waitedMs >= lockWaitBudgetMs) break
+                    if (!waitingNotified) {
+                        waitingNotified = true
+                        try {
+                            onWaiting?.invoke()
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.WARN, e) {
+                                "OCR waiting callback failed"
+                            }
+                        }
+                    }
+                    if (priority == TranslationPriority.Foreground &&
+                        waitedMs >= 600L && !terminated &&
+                        ocrHolderPriority != null
+                    ) {
+                        // 持有者是后台或已翻走的上一页：真停
+                        // 它释放锁，本页继续等锁接管。
+                        mangaOcr.terminateActiveRuns()
+                        terminated = true
+                    }
+                    delay(50L)
+                }
+            } finally {
+                if (priority == TranslationPriority.Foreground) {
+                    ocrForegroundWaiters.decrementAndGet()
+                }
+            }
             lockWaitMs = System.currentTimeMillis() - lockStartMs
             if (!locked) {
-                // p12：等锁超时说明上一页 native 还在跑，真取消它
-                // 释放锁（setTerminate），本页先走 ML Kit，
-                // 下一页不再连锁 busy。
                 mangaOcr.terminateActiveRuns()
                 terminated = true
-                throw IllegalStateException("OCR busy(wait 2.5s,terminated prev)")
+                throw IllegalStateException(
+                    "OCR busy(wait ${lockWaitBudgetMs}ms,terminated prev)",
+                )
             }
+            if (waitingNotified) {
+                try {
+                    onRecognizing?.invoke()
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) {
+                        "OCR recognizing callback failed"
+                    }
+                }
+            }
+            ocrHolderPriority = priority
             // 锁在 async finally 里释放：超时放弃等待时 native 还在跑，
             // 锁必须占到它真结束，防 ORT session 并发 run。
             val deferred = ocrScope.async {
                 try {
                     mangaOcr.recognize(bitmap)
                 } finally {
+                    // 先清持有者再放锁，防新持有者刚登记就被
+                    // 旧 finally 清掉（跨页状态污染）。
+                    ocrHolderPriority = null
                     ocrMutex.unlock()
                 }
             }
@@ -460,6 +650,13 @@ class MangaPageTranslator(
             )
         }
         logcat(LogPriority.WARN) { "Manga OCR empty, falling back to ML Kit OCR" }
+        // p15：后台在漫画 OCR 让路/失败后不许转头抢 ML Kit
+        // OCR 与本页竞态；本页在翻就整轮放弃。
+        if (priority == TranslationPriority.Background &&
+            foregroundActive.get() > 0
+        ) {
+            throw IllegalStateException("后台翻译让路本页")
+        }
         // 剩余预算不够翻译就不跑 ML Kit OCR 雪上加霜，直接空结果。
         // p11：ML Kit 预算 2s→3.5s、翻译预留 4s→3s。冷启动
         // recognizer 首次 process 常超 2s，旧预算必 Timeout 双因失败。
@@ -470,7 +667,9 @@ class MangaPageTranslator(
             emptyList()
         } else {
             try {
-                withTimeoutOrNull(mlKitBudget) { mlKitOcr.recognize(bitmap) }
+                withTimeoutOrNull(mlKitBudget) {
+                    mlKitOcr.recognize(bitmap, priority, onWaiting)
+                }
                     ?: run { mlKitError = "Timeout"; emptyList() }
             } catch (e: CancellationException) {
                 throw e
@@ -517,8 +716,13 @@ class MangaPageTranslator(
      * 旧逻辑点翻译才预载，与 OCR 并行抢 CPU 且占推理锁，
      * 真机等锁 2s 超时实锤；提前到打开阅读器时空闲加载。
      */
-    /** 管线忙（OCR native 在跑）时预翻译跳过，不占本页资源（p10）。 */
-    fun isPipelineBusy(): Boolean = ocrMutex.isLocked
+    /**
+     * 管线忙时预翻译跳过（p10）；p15 忙判定补 Sakura 推理锁，
+     * 旧逻辑只看 OCR 锁，预翻译会在 Sakura 生成中排队进管线
+     * 抢下一轮锁，正是翻页后本页排队的来源之一。
+     */
+    fun isPipelineBusy(): Boolean = ocrMutex.isLocked ||
+        (engine as? CompositeTranslationEngine)?.isBusy() == true
 
     fun preloadEngine() {
         mangaOcr.preload()

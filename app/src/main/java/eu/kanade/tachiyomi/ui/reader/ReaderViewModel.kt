@@ -48,6 +48,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationResult
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationPriority
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationProgress
 import eu.kanade.tachiyomi.ui.reader.translate.TranslatedPageRenderer
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -158,6 +159,12 @@ class ReaderViewModel(
 
     /** p9 预翻译下一页 job（译图模式下当前页出结果后后台跑）。 */
     private var prefetchTranslationJob: Job? = null
+
+    // p15：低质量后台重译 job 必须有句柄。旧逻辑 appScope
+    // 裸 launch 无句柄，本页开始翻也取消不掉它，它与预翻译
+    // 一起占 Sakura/OCR 锁饿死本页（第一页正常、后面出错
+    // 链之一）；多次命中还会堆积多个重译排队。
+    private var backgroundRetranslateJob: Job? = null
     private var translatedPageKey: String? = null
 
     // 译图模式开关：点「翻译」开启，点「看原图」/再点「翻译」关闭。
@@ -1072,8 +1079,11 @@ class ReaderViewModel(
         // 取消上一页未完成的翻译；native 推理停不掉时靠引擎
         // tryLock/熔断让本页走 ML Kit，不排队。
         translationJob?.cancel()
-        // 预翻译与本页抢锁/CPU，翻页时先停预翻译保本页。
+        // 预翻译/后台重译与本页抢锁/CPU，翻页时先停后台保
+        // 本页。取消停不掉已在跑的 native 生成，引擎层
+        // 本页抢占（缩短截止真停）+ 排队让路兜底（p15）。
         prefetchTranslationJob?.cancel()
+        backgroundRetranslateJob?.cancel()
         translatedPageKey = pageKey(page)
         mutableTranslationState.value = PageTranslationState.Translating()
         // p13 bitmap 所有权定案：显示层 bitmap 绝不 recycle，交 GC。
@@ -1253,18 +1263,26 @@ class ReaderViewModel(
      */
     private fun backgroundRetranslateLowQuality(page: ReaderPage, cacheKey: String) {
         if (page.status != Page.State.Ready || page.stream == null) return
-        appScope.launch(Dispatchers.IO) {
+        // p15：只保留一个后台重译，旧的先取消防排队堆积；
+        // 本页开始翻/关翻译时一并取消（见 start/dismiss）。
+        backgroundRetranslateJob?.cancel()
+        backgroundRetranslateJob = appScope.launch(Dispatchers.IO) {
             delay(1_000)
             if (mangaPageTranslator.isPipelineBusy()) return@launch
             val bitmap = decodePageBitmap(page) ?: return@launch
             try {
-                val result = mangaPageTranslator.translatePage(bitmap)
+                val result = mangaPageTranslator.translatePage(
+                    bitmap,
+                    priority = TranslationPriority.Background,
+                )
                 if (result is PageTranslationResult.Success && !result.lowQuality) {
                     val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
                     mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
                     // p13：译图只断引用交 GC，绝不 recycle。
                     logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "Background retranslate failed" }
             }
@@ -1304,7 +1322,12 @@ class ReaderViewModel(
                 if (mangaPageTranslator.isNoTextCached(cacheKey)) continue
                 val bitmap = decodePageBitmap(next) ?: continue
                 try {
-                    when (val result = mangaPageTranslator.translatePage(bitmap)) {
+                    when (
+                        val result = mangaPageTranslator.translatePage(
+                            bitmap,
+                            priority = TranslationPriority.Background,
+                        )
+                    ) {
                         is PageTranslationResult.Success -> {
                             val translated =
                                 TranslatedPageRenderer.render(bitmap, result.blocks)
@@ -1335,6 +1358,7 @@ class ReaderViewModel(
     fun dismissTranslation() {
         translationModeActive = false
         prefetchTranslationJob?.cancel()
+        backgroundRetranslateJob?.cancel()
         translationJob?.cancel()
         translationJob = null
         translatedPageKey = null
