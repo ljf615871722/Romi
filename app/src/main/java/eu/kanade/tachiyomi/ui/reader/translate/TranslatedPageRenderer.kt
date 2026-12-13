@@ -101,12 +101,15 @@ object TranslatedPageRenderer {
         onStage?.invoke("排版")
         val boxes = blocks
             .filter { it.translatedText.isNotBlank() }
-            .map {
+            .mapIndexed { boxIndex, block ->
+                // p30 逐框心跳：排版卡死定案到具体框。
+                onStage?.invoke("排版框$boxIndex")
                 layoutBox(
                     source.width,
                     source.height,
-                    it,
-                    fastLayout = System.currentTimeMillis() >= inpaintDeadlineMs,
+                    block,
+                    fastLayout = System.currentTimeMillis() >= inpaintDeadlineMs ||
+                        System.currentTimeMillis() - layoutStartMs > MAX_LAYOUT_MS,
                 )
             }
             .toMutableList()
@@ -373,19 +376,25 @@ object TranslatedPageRenderer {
         var top = rect.top - expandY
         var bottom = rect.bottom + expandY
 
-        // 高窄的竖排气泡：先按气泡本身宽度试排，字号被压到可读下限
-        // 以下才逐步加宽（每步 8% 页宽），上限页宽 34% / 气泡宽 2.2 倍。
+        // p30 高窄竖排气泡加宽改面积估算一次到位（对照
+        // manga-image-translator 按气泡区域/面积估字号）：
+        // 旧 while 逐步加宽+每步试排，浮点宽度逼近上限时
+        // grow 小于 float 精度、left/right 不再变化而条件
+        // 恒真，试排死循环（真机排版心跳后卡死定案）。
+        // 现按可读字号估所需行数/宽度，一次加宽封顶，
+        // 无循环、无试排。
         if (!fastLayout && rect.height() > rect.width()) {
             val maxBoxWidth = min(
                 pageWidth * MAX_BOX_WIDTH_RATIO,
                 rect.width() * MAX_WIDEN_RATIO + pad * 2,
             )
-            val boxHeight = bottom - top - pad * 2
-            while (right - left < maxBoxWidth) {
-                val trialWidth = (right - left - pad * 2).toInt().coerceAtLeast(32)
-                val trial = fitLayout(block.translatedText, trialWidth, boxHeight)
-                if (trial.paint.textSize >= READABLE_TEXT_SIZE) break
-                val grow = min(pageWidth * WIDEN_STEP_RATIO, maxBoxWidth - (right - left)) / 2f
+            val boxHeight = (bottom - top - pad * 2).coerceAtLeast(READABLE_TEXT_SIZE * 1.2f)
+            val maxLines = max(1f, boxHeight / (READABLE_TEXT_SIZE * 1.2f))
+            val charsPerLineNeeded = block.translatedText.length / maxLines
+            val neededTextWidth = charsPerLineNeeded * READABLE_TEXT_SIZE * 1.05f
+            val targetWidth = min(maxBoxWidth, neededTextWidth + pad * 2)
+            if (targetWidth > right - left) {
+                val grow = (targetWidth - (right - left)) / 2f
                 left -= grow
                 right += grow
             }
@@ -461,8 +470,15 @@ object TranslatedPageRenderer {
             this.textSize = textSize
             typeface = Typeface.DEFAULT_BOLD
         }
+        // p30 异常超长译文（复读等）截断排版，StaticLayout
+        // 测量成本有界，绝不整页卡死。
+        val capped = if (text.length > MAX_LAYOUT_CHARS) {
+            text.take(MAX_LAYOUT_CHARS) + "…"
+        } else {
+            text
+        }
         return StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, width)
+            .obtain(capped, 0, capped.length, paint, width.coerceAtLeast(32))
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, 1.2f)
             .setIncludePad(false)
@@ -475,7 +491,12 @@ object TranslatedPageRenderer {
     private const val TEXT_SIZE_STEP = 4f
     private const val MAX_BOX_WIDTH_RATIO = 0.34f
     private const val MAX_WIDEN_RATIO = 2.2f
-    private const val WIDEN_STEP_RATIO = 0.08f
+
+    /** p30 排版总预算：超了剩余框走快速排版。 */
+    private const val MAX_LAYOUT_MS = 1_500L
+
+    /** p30 单框排版文本上限（字）。 */
+    private const val MAX_LAYOUT_CHARS = 800
 
     /** 试排字号低于此值才加宽（原图像素单位）。 */
     private const val READABLE_TEXT_SIZE = 30f
