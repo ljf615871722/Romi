@@ -23,8 +23,10 @@ import java.io.FileOutputStream
  *
  * 存 filesDir 私有目录（非 cacheDir：系统清缓存不会误删，
  * Boss 要的是持久；卸载 App 时随之删除）。译图 JPEG q92
- * （1488x2232 约 0.4~0.7MB，文字边缘可接受），上限 2GB
- * 约三千页以上；超限按 lastModified LRU 淘汰，命中时 touch。
+ * （1488x2232 约 0.4~0.7MB，文字边缘可接受），上限 p43 起
+ * 可调（2/5/10/20GB，默认 5GB，Boss 2026-12-13 批准，
+ * 整章预译一章约百 MB，2GB 太小）；超限按 lastModified
+ * LRU 淘汰，命中时 touch。
  * 无文字页存空标记文件，避免每次重跑 OCR。
  *
  * 全部方法做文件 IO，调用方须在 IO 线程；内部 synchronized
@@ -142,7 +144,7 @@ class TranslatedPageCache(
                 }
                 // p26 trim 全扫降频：listFiles 扫数千文件不必
                 // 每写一页都做，每 20 次写入扫一次，超限最多
-                // 多留 19 页，2GB 上限语义不变。
+                // 多留 19 页，上限语义不变。
                 if (++putsSinceTrim >= TRIM_EVERY_PUTS) {
                     putsSinceTrim = 0
                     trimToLimit()
@@ -239,13 +241,32 @@ class TranslatedPageCache(
     private fun mangaIdOf(fileName: String): Long? =
         FILE_NAME_REGEX.matchEntire(fileName)?.groupValues?.get(1)?.toLongOrNull()
 
+    /** p43 缓存上限档位（GB），设置页可选，默认 5GB。 */
+    fun limitGb(): Int {
+        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LIMIT_GB, DEFAULT_LIMIT_GB)
+        return if (saved in LIMIT_GB_OPTIONS) saved else DEFAULT_LIMIT_GB
+    }
+
+    /** 改上限立即按新上限 LRU 清理（调小当场释放空间）。IO 线程调用。 */
+    @Synchronized
+    fun setLimitGb(gb: Int) {
+        val value = if (gb in LIMIT_GB_OPTIONS) gb else DEFAULT_LIMIT_GB
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_LIMIT_GB, value).apply()
+        trimToLimit()
+    }
+
+    fun limitBytes(): Long = limitGb().toLong() * 1024 * 1024 * 1024
+
     /** 超上限按 lastModified 从旧到新删，直到降回上限内。 */
     private fun trimToLimit() {
+        val limit = limitBytes()
         val files = dir.listFiles()?.filter { it.isFile } ?: return
         var total = files.sumOf { it.length() }
-        if (total <= MAX_BYTES) return
+        if (total <= limit) return
         for (file in files.sortedBy { it.lastModified() }) {
-            if (total <= MAX_BYTES) break
+            if (total <= limit) break
             val length = file.length()
             if (file.delete()) total -= length
         }
@@ -264,8 +285,11 @@ class TranslatedPageCache(
 
         private const val JPEG_QUALITY = 92
 
-        /** 2GB 上限，设置页可见占用、可清空。 */
-        const val MAX_BYTES = 2L * 1024 * 1024 * 1024
+        /** p43 上限档位与默认（GB）。 */
+        val LIMIT_GB_OPTIONS = listOf(2, 5, 10, 20)
+        const val DEFAULT_LIMIT_GB = 5
+        private const val PREFS_NAME = "manga_translation"
+        private const val KEY_LIMIT_GB = "translation_cache_limit_gb"
 
         /** p26 每写入多少页做一次 LRU 全扫淘汰。 */
         private const val TRIM_EVERY_PUTS = 20

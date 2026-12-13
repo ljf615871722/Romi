@@ -4,7 +4,13 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +58,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSearchEvent
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.library.splitAuthorNames
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.translate.GlossaryEntry
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
@@ -143,6 +150,128 @@ fun MangaScreen(
                     "已译 ${usage.pages} 页 · $size"
                 }
         }
+    }
+
+    // p43 本书术语表：溢出菜单「术语表」打开，增删改按书保存；
+    // 变更不自动清缓存，已译页保持旧译名、新翻页生效。
+    var showGlossary by remember { mutableStateOf(false) }
+    var glossaryEntries by remember {
+        mutableStateOf<List<GlossaryEntry>>(emptyList())
+    }
+    var glossarySource by remember { mutableStateOf("") }
+    var glossaryTarget by remember { mutableStateOf("") }
+    if (showGlossary) {
+        AlertDialog(
+            onDismissRequest = { showGlossary = false },
+            title = { Text("术语表") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        "人名/称呼按表翻译，全书叫法一致。" +
+                            "已译好的页不自动改，清除翻译版本后重译生效。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (glossaryEntries.isEmpty()) {
+                        Text(
+                            "暂无条目，在下方添加，如原文人名 → 中文译名。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    glossaryEntries.forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        ) {
+                            Text(
+                                "${entry.source} → ${entry.target}",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        glossarySource = entry.source
+                                        glossaryTarget = entry.target
+                                    },
+                            )
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        glossaryEntries = withContext(
+                                            Dispatchers.IO,
+                                        ) {
+                                            context.appGraph
+                                                .mangaPageTranslator
+                                                .removeGlossaryEntry(
+                                                    successState.manga.id,
+                                                    entry.source,
+                                                )
+                                        }
+                                    }
+                                },
+                            ) { Text("删除") }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = glossarySource,
+                        onValueChange = { glossarySource = it },
+                        label = { Text("原文（日文人名/称呼）") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                    )
+                    OutlinedTextField(
+                        value = glossaryTarget,
+                        onValueChange = { glossaryTarget = it },
+                        label = { Text("译名（中文）") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                    Text(
+                        "点已有条目可修改，保存同原文会覆盖旧译名。",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val source = glossarySource.trim()
+                        val target = glossaryTarget.trim()
+                        if (source.isEmpty() || target.isEmpty()) {
+                            context.toast("原文和译名都要填")
+                        } else {
+                            scope.launch {
+                                glossaryEntries = withContext(
+                                    Dispatchers.IO,
+                                ) {
+                                    context.appGraph.mangaPageTranslator
+                                        .upsertGlossaryEntry(
+                                            successState.manga.id,
+                                            GlossaryEntry(source, target),
+                                        )
+                                }
+                                glossarySource = ""
+                                glossaryTarget = ""
+                                context.toast("术语已保存")
+                            }
+                        }
+                    },
+                ) { Text("添加/保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGlossary = false }) {
+                    Text("关闭")
+                }
+            },
+        )
     }
 
     // P0: 从书跳作者分组——按作者名找到多个分组时，弹出候选让用户选。
@@ -314,6 +443,15 @@ fun MangaScreen(
             }
         },
         translationCacheInfo = translationCacheInfo,
+        onGlossaryClicked = {
+            scope.launch {
+                glossaryEntries = withContext(Dispatchers.IO) {
+                    context.appGraph.mangaPageTranslator
+                        .glossaryEntries(successState.manga.id)
+                }
+                showGlossary = true
+            }
+        },
         onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,

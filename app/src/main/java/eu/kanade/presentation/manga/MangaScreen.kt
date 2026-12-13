@@ -136,6 +136,7 @@ fun MangaScreen(
     // 日漫翻译：清除本翻译版本主入口 + 已译信息（页数/占用）；null = 无缓存不显示。
     onClearTranslationClicked: (() -> Unit)? = null,
     translationCacheInfo: String? = null,
+    onGlossaryClicked: (() -> Unit)? = null,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
@@ -227,6 +228,7 @@ fun MangaScreen(
             onEditNotesClicked = onEditNotesClicked,
             onClearTranslationClicked = onClearTranslationClicked,
             translationCacheInfo = translationCacheInfo,
+            onGlossaryClicked = onGlossaryClicked,
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -276,6 +278,7 @@ fun MangaScreen(
             onEditNotesClicked = onEditNotesClicked,
             onClearTranslationClicked = onClearTranslationClicked,
             translationCacheInfo = translationCacheInfo,
+            onGlossaryClicked = onGlossaryClicked,
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -365,6 +368,7 @@ private fun MangaScreenSmallImpl(
     onEditNotesClicked: () -> Unit,
     onClearTranslationClicked: (() -> Unit)? = null,
     translationCacheInfo: String? = null,
+    onGlossaryClicked: (() -> Unit)? = null,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
@@ -448,6 +452,7 @@ private fun MangaScreenSmallImpl(
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
                 onClickClearTranslation = onClearTranslationClicked,
+                onClickGlossary = onGlossaryClicked,
                 clearTranslationTitle = translationCacheInfo?.let { "清除翻译版本（$it）" },
                 actionModeCounter = state.selectedChapters.size,
                 onCancelActionMode = { onAllChapterSelected(false) },
@@ -672,6 +677,7 @@ fun MangaScreenLargeImpl(
     onEditNotesClicked: () -> Unit,
     onClearTranslationClicked: (() -> Unit)? = null,
     translationCacheInfo: String? = null,
+    onGlossaryClicked: (() -> Unit)? = null,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
@@ -739,6 +745,7 @@ fun MangaScreenLargeImpl(
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
                 onClickClearTranslation = onClearTranslationClicked,
+                onClickGlossary = onGlossaryClicked,
                 clearTranslationTitle = translationCacheInfo?.let { "清除翻译版本（$it）" },
                 onCancelActionMode = { onAllChapterSelected(false) },
                 actionModeCounter = state.selectedChapters.size,

@@ -187,7 +187,12 @@ fun overlayCropRect(bitmap: Bitmap, cropBorders: Boolean): OverlayCropRect {
                 close++
             }
         }
-        return close * 100 >= pixels.size * 98
+        // p43 贴边气泡缩图根治：旧 98% 均匀判定下，气泡
+        // 抵住页边占一小段就让整行/列不算边带，裁边提前
+        // 停、src 变大、Fit 缩放比变小，整图被迫缩小留白
+        // 变大。放宽到 92%：小段贴边气泡不挡裁边，画面
+        // 大面积压边仍不误裁。
+        return close * 100 >= pixels.size * 92
     }
     fun rowPixels(y: Int): IntArray {
         val xs = (0 until w step step).toList()
@@ -314,6 +319,11 @@ fun TranslatedPageOverlay(
     resolveTapAction: (Offset) -> OverlayTapAction = { OverlayTapAction.Menu },
     pageKey: String = "",
     onRetry: () -> Unit = {},
+    // p43 整章预译：详情里入口 + 进度小牌（不打扰阅读）。
+    pretranslateLabel: String? = null,
+    pretranslateRunning: Boolean = false,
+    onPretranslateChapter: () -> Unit = {},
+    onCancelPretranslate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (bitmap == null && !isTranslating) return
@@ -377,11 +387,17 @@ fun TranslatedPageOverlay(
     // 与原图对照即可确认缩小出在哪一环。
     LaunchedEffect(bitmap, cropRect, containerSize, imageScaleTypeValue, cropBorders) {
         if (bitmap != null && cropRect != null && containerSize != IntSize.Zero) {
+            val dst = overlayDstRect(
+                cropRect.width, cropRect.height,
+                containerSize.width, containerSize.height,
+                imageScaleTypeValue,
+            ).second
             onDisplayInfo(
                 "bitmap=${bitmap.width}x${bitmap.height}" +
                     " crop=${cropRect.left},${cropRect.top}-${cropRect.right},${cropRect.bottom}" +
                     " container=${containerSize.width}x${containerSize.height}" +
-                    " scaleType=$imageScaleTypeValue cropBorders=$cropBorders",
+                    " scaleType=$imageScaleTypeValue cropBorders=$cropBorders" +
+                    " 缩放比=${"%.3f".format(dst.width / cropRect.width)}",
             )
         }
     }
@@ -822,6 +838,29 @@ fun TranslatedPageOverlay(
                             ) {
                                 Text("重新翻译")
                             }
+                            // p43 整章预译入口放详情里，不占画面。
+                            if (pretranslateRunning) {
+                                TextButton(
+                                    onClick = {
+                                        onControlTap()
+                                        onCancelPretranslate()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text("取消预译")
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = {
+                                        onControlTap()
+                                        detailExpanded = false
+                                        onPretranslateChapter()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text("预译本章")
+                                }
+                            }
                             Text(
                                 text = "点卡片收起",
                                 style = MaterialTheme.typography.bodySmall,
@@ -845,6 +884,34 @@ fun TranslatedPageOverlay(
                         )
                     }
                 }
+            }
+        }
+        // p43 预译进度小牌：感叹号下方，淡出跟随控件，
+        // 翻页阅读时瞥一眼知道进度，不遮气泡主体。
+        if (pretranslateLabel != null && !detailExpanded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer { alpha = controlsAlpha }
+                    .statusBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        top = controlTopPadding +
+                            if (isTranslating) 84.dp else 60.dp,
+                    ),
+                shape = MaterialTheme.shapes.large,
+                color = cardColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = cardBorder,
+            ) {
+                Text(
+                    text = pretranslateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        horizontal = 10.dp, vertical = 6.dp),
+                )
             }
         }
         // p36：按钮与顶/底栏、页码牌同一套（半透明 surface

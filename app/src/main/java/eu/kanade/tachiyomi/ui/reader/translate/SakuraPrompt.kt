@@ -23,12 +23,21 @@ object SakuraPrompt {
             "译文只用简体中文，不要输出罗马音、拼音或日文假名。"
 
     /** 编号行：【1】原文。原文内部换行压成空格，防串行。 */
-    fun buildPrompt(texts: List<String>): String {
+    fun buildPrompt(
+        texts: List<String>,
+        glossary: List<GlossaryEntry> = emptyList(),
+    ): String {
         val numbered = texts.mapIndexed { index, text ->
             "【${index + 1}】" + text.replace(Regex("\\s+"), " ").trim()
         }.joinToString("\n")
+        // p43 术语表注入 user 段（只带本页命中的条目）：
+        // 人名/称呼严格按表译，跨页叫法一致。
+        val glossaryBlock =
+            TranslationGlossaryStore.promptBlock(texts, glossary)
+        val glossaryPart =
+            if (glossaryBlock.isEmpty()) "" else "$glossaryBlock\n"
         return "<|im_start|>system\n$SYSTEM_PROMPT<|im_end|>\n" +
-            "<|im_start|>user\n将下面的日文文本翻译成中文：\n$numbered<|im_end|>\n" +
+            "<|im_start|>user\n${glossaryPart}将下面的日文文本翻译成中文：\n$numbered<|im_end|>\n" +
             "<|im_start|>assistant\n"
     }
 

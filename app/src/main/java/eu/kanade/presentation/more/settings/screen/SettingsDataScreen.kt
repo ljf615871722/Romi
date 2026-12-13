@@ -432,6 +432,53 @@ data object SettingsDataScreen : SearchableSettings {
                 },
             )
         }
+        // p43 缓存上限档位选择（默认 5GB）。
+        var showCacheLimit by remember { mutableStateOf(false) }
+        if (showCacheLimit) {
+            AlertDialog(
+                onDismissRequest = { showCacheLimit = false },
+                title = { Text("译文缓存上限") },
+                text = {
+                    Column {
+                        listOf(2, 5, 10, 20).forEach { gb ->
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            translator
+                                                .setTranslationCacheLimitGb(gb)
+                                        }
+                                        context.toast("缓存上限已设为 ${gb}GB")
+                                        showCacheLimit = false
+                                        refreshKey++
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    "${gb}GB" + if (
+                                        gb == translator
+                                            .translationCacheLimitGb()
+                                    ) {
+                                        "（当前）"
+                                    } else {
+                                        ""
+                                    },
+                                )
+                            }
+                        }
+                        Text(
+                            "调小会立即清理最旧的译文缓存到新上限内。",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCacheLimit = false }) {
+                        Text("关闭")
+                    }
+                },
+            )
+        }
         // p23 翻译操作日志：查看/复制/清空，不含 Key 与原文。
         var showLog by remember { mutableStateOf(false) }
         var logText by remember { mutableStateOf("") }
@@ -553,7 +600,14 @@ data object SettingsDataScreen : SearchableSettings {
         items += Preference.PreferenceItem.TextPreference(
             title = "译文缓存占用",
             subtitle = (cacheSize?.let { formatTranslationBytes(it) } ?: "统计中…") +
-                "（上限 2GB，超限自动清理最旧的）",
+                "（上限 ${translator.translationCacheLimitGb()}GB，" +
+                "超限自动清理最旧的）",
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "译文缓存上限",
+            subtitle = "当前 ${translator.translationCacheLimitGb()}GB，" +
+                "可选 2/5/10/20GB（整章预译一章约百 MB）",
+            onClick = { showCacheLimit = true },
         )
         items += Preference.PreferenceItem.TextPreference(
             title = "清空全部译文缓存",

@@ -350,6 +350,7 @@ class SakuraTranslationEngine(
         texts: List<String>,
         budgetMs: Long,
         priority: TranslationPriority = TranslationPriority.Foreground,
+        glossary: List<GlossaryEntry> = emptyList(),
         onWaiting: (() -> Unit)? = null,
         onStarted: (() -> Unit)? = null,
         onHeartbeat: ((String) -> Unit)? = null,
@@ -581,7 +582,7 @@ class SakuraTranslationEngine(
                         break
                     }
                     val chunkTexts = chunk.map { texts[it] }
-                    val prompt = SakuraPrompt.buildPrompt(chunkTexts)
+                    val prompt = SakuraPrompt.buildPrompt(chunkTexts, glossary)
                     val chunkBudgetMs = (effectiveDeadlineMs - System.currentTimeMillis())
                         .coerceAtLeast(500L)
                     val nPredict = maxPredictTokens(chunkTexts)

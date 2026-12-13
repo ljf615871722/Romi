@@ -56,6 +56,13 @@ object TranslatedPageRenderer {
         // p42 退白框原因汇总（如 背景复杂×3 超时×1），
         // 入日志 + 感叹号详情，Boss 能看出去字修复为何退。
         val fallbackReason: String = "",
+        // p43 粉气泡叠字定位：每气泡擦除覆盖率/残留率/
+        // 退白框原因，入操作日志（不含原文译文）。
+        val eraseDetail: String = "",
+        // p43 碰撞避让过的气泡数（收紧/缩字/微移）。
+        val overlapAdjusted: Int = 0,
+        // p43 贴边钳制气泡数（填充框抵页边内移）。
+        val edgeClamped: Int = 0,
     )
 
     fun render(
@@ -118,13 +125,58 @@ object TranslatedPageRenderer {
             .toMutableList()
         val layoutMs = System.currentTimeMillis() - layoutStartMs
         onStage?.invoke("排版完成避让")
-        resolveOverlaps(boxes, source.width, source.height)
+        // p43 贴边钳制：气泡抵住页边时白填充框贴边会
+        // 改掉译图边缘行列的均匀性，覆盖层裁边判定被
+        // 扰动、整图被迫缩小。填充框/文字框一律内移到
+        // 离页边至少 edgeInset，译图边缘与原图一致，
+        // 显示尺寸只由裁边/缩放档决定，绝不因气泡贴边
+        // 缩小整图。钳制数入日志。
+        var edgeClamped = 0
+        val edgeInset = max(6f, source.width * 0.01f)
+        for (placed in boxes) {
+            var clamped = false
+            val fill = placed.fillBox
+            if (fill.left < edgeInset) { fill.left = edgeInset; clamped = true }
+            if (fill.top < edgeInset) { fill.top = edgeInset; clamped = true }
+            if (fill.right > source.width - edgeInset) {
+                fill.right = source.width - edgeInset; clamped = true
+            }
+            if (fill.bottom > source.height - edgeInset) {
+                fill.bottom = source.height - edgeInset; clamped = true
+            }
+            val box = placed.box
+            var dx = 0f
+            var dy = 0f
+            if (box.left < edgeInset) dx = edgeInset - box.left
+            if (box.right > source.width - edgeInset) {
+                dx = source.width - edgeInset - box.right
+            }
+            if (box.top < edgeInset) dy = edgeInset - box.top
+            if (box.bottom > source.height - edgeInset) {
+                dy = source.height - edgeInset - box.bottom
+            }
+            if (dx != 0f || dy != 0f) {
+                box.offset(dx, dy)
+                if (fill !== box) fill.offset(dx, dy)
+                clamped = true
+            }
+            // 填充框不得小于文字框（钳制后回扩到文字框）。
+            if (fill !== box) {
+                fill.left = min(fill.left, box.left)
+                fill.top = min(fill.top, box.top)
+                fill.right = max(fill.right, box.right)
+                fill.bottom = max(fill.bottom, box.bottom)
+            }
+            if (clamped) edgeClamped++
+        }
+        val overlapAdjusted = resolveOverlaps(boxes, source.width, source.height)
         onStage?.invoke("绘制")
         boxes.sortByDescending { it.box.width() * it.box.height() }
         var inpainted = 0
         var whiteBoxFallback = 0
         var inpaintPixels = 0L
         val fallbackReasons = mutableMapOf<String, Int>()
+        val eraseDetails = mutableListOf<String>()
         for ((boxIndex, placed) in boxes.withIndex()) {
             onStage?.invoke("绘制框$boxIndex")
             val area = placed.originalRect.width().toLong() *
@@ -137,7 +189,8 @@ object TranslatedPageRenderer {
                 System.currentTimeMillis() < inpaintDeadlineMs
             if (inpaintAllowed) {
                 val failReason = drawInpainted(
-                    canvas, source, result, placed, inpaintDeadlineMs)
+                    canvas, source, result, placed, inpaintDeadlineMs,
+                    eraseDetails)
                 if (failReason == null) {
                     inpainted++
                     inpaintPixels += area
@@ -163,15 +216,18 @@ object TranslatedPageRenderer {
             copyMs = copyMs,
             fallbackReason = fallbackReasons.entries
                 .joinToString(" ") { "${it.key}×${it.value}" },
+            eraseDetail = eraseDetails.joinToString(" "),
+            overlapAdjusted = overlapAdjusted,
+            edgeClamped = edgeClamped,
         )
     }
 
     private class PlacedBox(
         val box: RectF,
-        val layout: android.text.StaticLayout?,
+        var layout: android.text.StaticLayout?,
         val pad: Float,
         val text: String,
-        val textSize: Float,
+        var textSize: Float,
         // p42 填充区：检测到气泡时为气泡整体（白框贴合
         // 原气泡），否则与文字框相同。
         val fillBox: RectF,
@@ -184,45 +240,169 @@ object TranslatedPageRenderer {
     )
 
     /**
-     * 框重叠避让（p7，真机底部两框叠字）：相交超过小框面积 8%
-     * 时把小框沿穿透较浅的轴推开（远离大框中心），夹回页面内；
-     * 迭代 4 轮。推不开（贴边）则接受轻微重叠，小框后画保译文可见。
+     * p43 碰撞避让（Boss 真机：右边上下两白框压在一起）：
+     * 旧版只比文字框、重叠 <=小框 8% 还放行，但白框画的
+     * 是 fillBox（整个气泡），气泡框比文字框大一圈，相邻
+     * 气泡的白填充就互相压。现按实际绘制区（文字框与
+     * 填充框并集）判碰撞，任意重叠都处理，顺序：
+     * 1) 收紧填充框（向文字框内缩，不动字）；
+     * 2) 缩小字号重排并收紧文字框；
+     * 3) 沿穿透较浅轴微移小框（贴边推不动则推大框反向）。
+     * 返回被避让调整过的气泡数，入操作日志。
      */
-    private fun resolveOverlaps(boxes: MutableList<PlacedBox>, pageWidth: Int, pageHeight: Int) {
-        repeat(4) {
-            var moved = false
+    private fun resolveOverlaps(
+        boxes: MutableList<PlacedBox>,
+        pageWidth: Int,
+        pageHeight: Int,
+    ): Int {
+        fun eff(placed: PlacedBox): RectF = RectF(
+            min(placed.box.left, placed.fillBox.left),
+            min(placed.box.top, placed.fillBox.top),
+            max(placed.box.right, placed.fillBox.right),
+            max(placed.box.bottom, placed.fillBox.bottom),
+        )
+        val adjusted = mutableSetOf<Int>()
+        repeat(6) {
+            var changed = false
             for (i in boxes.indices) {
                 for (j in i + 1 until boxes.size) {
-                    val a = boxes[i].box
-                    val b = boxes[j].box
+                    val a = eff(boxes[i])
+                    val b = eff(boxes[j])
                     val overlapW = min(a.right, b.right) - max(a.left, b.left)
                     val overlapH = min(a.bottom, b.bottom) - max(a.top, b.top)
-                    if (overlapW <= 0 || overlapH <= 0) continue
-                    val smallPlaced = if (a.width() * a.height() <=
-                        b.width() * b.height()) boxes[i] else boxes[j]
-                    val small = smallPlaced.box
-                    val big = if (small === a) b else a
-                    if (overlapW * overlapH <= small.width() * small.height() * 0.08f) continue
-                    val oldLeft = small.left
-                    val oldTop = small.top
-                    if (overlapW <= overlapH) {
-                        val dir = if (small.centerX() >= big.centerX()) 1f else -1f
-                        small.offset(dir * (overlapW + 4f), 0f)
+                    if (overlapW <= 1f || overlapH <= 1f) continue
+                    adjusted += i
+                    adjusted += j
+                    changed = true
+                    val vertical = overlapH <= overlapW
+                    // 1) 收紧填充框：两框各让一半，不缩进文字框。
+                    for (placed in listOf(boxes[i], boxes[j])) {
+                        val fill = placed.fillBox
+                        if (fill === placed.box) continue
+                        if (vertical) {
+                            val shrink = overlapH / 2f + 2f
+                            if (fill.centerY() <= placed.box.centerY()) {
+                                fill.bottom = max(
+                                    placed.box.bottom, fill.bottom - shrink)
+                            } else {
+                                fill.top = min(
+                                    placed.box.top, fill.top + shrink)
+                            }
+                        } else {
+                            val shrink = overlapW / 2f + 2f
+                            if (fill.centerX() <= placed.box.centerX()) {
+                                fill.right = max(
+                                    placed.box.right, fill.right - shrink)
+                            } else {
+                                fill.left = min(
+                                    placed.box.left, fill.left + shrink)
+                            }
+                        }
+                    }
+                    val a2 = eff(boxes[i])
+                    val b2 = eff(boxes[j])
+                    val ow2 = min(a2.right, b2.right) - max(a2.left, b2.left)
+                    val oh2 = min(a2.bottom, b2.bottom) - max(a2.top, b2.top)
+                    if (ow2 <= 1f || oh2 <= 1f) continue
+                    // 2) 缩字号收紧文字框（下限页宽 2.1%）。
+                    val minSize = (pageWidth * MIN_TEXT_RATIO)
+                        .coerceIn(18f, 64f)
+                    for (placed in listOf(boxes[i], boxes[j])) {
+                        if (placed.textSize <= minSize + 0.5f) continue
+                        val newSize = max(minSize, placed.textSize * 0.9f)
+                        val ratio = newSize / placed.textSize
+                        placed.textSize = newSize
+                        val box = placed.box
+                        val cx = box.centerX()
+                        val cy = box.centerY()
+                        val newW = max(
+                            placed.pad * 2 + 32f,
+                            (box.width() - placed.pad * 2) * ratio +
+                                placed.pad * 2,
+                        )
+                        val newH = max(
+                            placed.pad * 2 + newSize * 1.2f,
+                            (box.height() - placed.pad * 2) * ratio +
+                                placed.pad * 2,
+                        )
+                        box.set(
+                            cx - newW / 2f, cy - newH / 2f,
+                            cx + newW / 2f, cy + newH / 2f,
+                        )
+                        if (!placed.vertical) {
+                            placed.layout = buildLayout(
+                                placed.text,
+                                (box.width() - placed.pad * 2).toInt()
+                                    .coerceAtLeast(32),
+                                newSize,
+                            )
+                            val needH = (placed.layout?.height ?: 0) +
+                                placed.pad * 2
+                            if (needH > box.height()) {
+                                val grow = (needH - box.height()) / 2f
+                                box.top -= grow
+                                box.bottom += grow
+                            }
+                        }
+                        // 填充框同步收紧到不小于文字框。
+                        val fill = placed.fillBox
+                        if (fill !== box) {
+                            fill.left = min(fill.left, box.left)
+                            fill.top = min(fill.top, box.top)
+                            fill.right = max(fill.right, box.right)
+                            fill.bottom = max(fill.bottom, box.bottom)
+                        }
+                    }
+                    val a3 = eff(boxes[i])
+                    val b3 = eff(boxes[j])
+                    val ow3 = min(a3.right, b3.right) - max(a3.left, b3.left)
+                    val oh3 = min(a3.bottom, b3.bottom) - max(a3.top, b3.top)
+                    if (ow3 <= 1f || oh3 <= 1f) continue
+                    // 3) 微移：小框沿浅轴远离，贴边则大框反向让。
+                    val smallIdx = if (
+                        a3.width() * a3.height() <= b3.width() * b3.height()
+                    ) i else j
+                    val bigIdx = if (smallIdx == i) j else i
+                    fun move(idx: Int, dx: Float, dy: Float): Boolean {
+                        val placed = boxes[idx]
+                        val oldL = placed.box.left
+                        val oldT = placed.box.top
+                        placed.box.offset(dx, dy)
+                        clampToPage(placed.box, pageWidth, pageHeight)
+                        val realDx = placed.box.left - oldL
+                        val realDy = placed.box.top - oldT
+                        if (placed.fillBox !== placed.box) {
+                            placed.fillBox.offset(realDx, realDy)
+                        }
+                        return kotlin.math.abs(realDx) > 0.5f ||
+                            kotlin.math.abs(realDy) > 0.5f
+                    }
+                    val smallEff = eff(boxes[smallIdx])
+                    val bigEff = eff(boxes[bigIdx])
+                    if (oh3 <= ow3) {
+                        val dir = if (smallEff.centerY() >= bigEff.centerY()) {
+                            1f
+                        } else {
+                            -1f
+                        }
+                        if (!move(smallIdx, 0f, dir * (oh3 + 4f))) {
+                            move(bigIdx, 0f, -dir * (oh3 + 4f))
+                        }
                     } else {
-                        val dir = if (small.centerY() >= big.centerY()) 1f else -1f
-                        small.offset(0f, dir * (overlapH + 4f))
+                        val dir = if (smallEff.centerX() >= bigEff.centerX()) {
+                            1f
+                        } else {
+                            -1f
+                        }
+                        if (!move(smallIdx, dir * (ow3 + 4f), 0f)) {
+                            move(bigIdx, -dir * (ow3 + 4f), 0f)
+                        }
                     }
-                    clampToPage(small, pageWidth, pageHeight)
-                    // p42 填充框跟文字框同步移动，不脱节。
-                    if (smallPlaced.fillBox !== small) {
-                        smallPlaced.fillBox.offset(
-                            small.left - oldLeft, small.top - oldTop)
-                    }
-                    moved = true
                 }
             }
-            if (!moved) return
+            if (!changed) return adjusted.size
         }
+        return adjusted.size
     }
 
     private fun clampToPage(box: RectF, pageWidth: Int, pageHeight: Int) {
@@ -333,6 +513,7 @@ object TranslatedPageRenderer {
         result: Bitmap,
         placed: PlacedBox,
         deadlineMs: Long = Long.MAX_VALUE,
+        eraseDetails: MutableList<String>? = null,
     ): String? {
         return try {
             if (System.currentTimeMillis() >= deadlineMs) {
@@ -358,44 +539,101 @@ object TranslatedPageRenderer {
                 ?: return "背景复杂"
             val bg = blendColor(topColor, bottomColor, 0.5f)
             val bgLum = luminance(bg)
-            // 笔画 mask：与背景亮度反差 >80 的像素。
-            // 白气泡黑字、黑气泡白字都成立；网点灰与背景
-            // 反差小，不误擦。
+            // p43 粉气泡叠字根治（Boss 真机：粉气泡原字没
+            // 擦干净、中文黑字叠上去；白气泡正常）：旧判定
+            // 只看亮度反差 >0.31，白底黑字成立，但粉字压
+            // 浅粉底亮度差只有约 0.2，笔画整片漏检、mask
+            // 近乎为空却仍报修复成功。现笔画判定 = 亮度反差
+            // >0.22 或 RGB 颜色距离 >85（饱和色字与浅色底
+            // 色距大），彩色气泡同样擦得掉。
             val pixels = IntArray(w * h)
             source.getPixels(pixels, 0, w, left, top, w, h)
+            fun colorDist(color: Int): Float {
+                val dr = (Color.red(color) - Color.red(bg)).toFloat()
+                val dg = (Color.green(color) - Color.green(bg)).toFloat()
+                val db = (Color.blue(color) - Color.blue(bg)).toFloat()
+                return kotlin.math.sqrt(dr * dr + dg * dg + db * db)
+            }
             val mask = BooleanArray(w * h)
             var maskCount = 0
             for (i in pixels.indices) {
-                val lum = luminance(pixels[i])
-                val isStroke = if (bgLum > 0.5f) {
-                    lum < bgLum - 0.31f
-                } else {
-                    lum > bgLum + 0.31f
-                }
-                if (isStroke) {
+                val lumDiff = kotlin.math.abs(luminance(pixels[i]) - bgLum)
+                if (lumDiff > 0.22f || colorDist(pixels[i]) > 85f) {
                     mask[i] = true
                     maskCount++
                 }
             }
+            val coverage = maskCount.toFloat() / (w * h)
+            fun detail(reason: String, residual: Float = -1f) {
+                eraseDetails?.add(
+                    "框${placed.originalRect.left},${placed.originalRect.top}" +
+                        " 覆盖${(coverage * 100).toInt()}%" +
+                        (if (residual >= 0f) {
+                            " 残留${(residual * 100).toInt()}%"
+                        } else {
+                            ""
+                        }) +
+                        " $reason",
+                )
+            }
             // 笔画占比异常（>45% 多半压在画面上）退白框，
-            // 不把画面擦成色块。
-            if (maskCount == 0) return "无笔画"
-            if (maskCount > w * h * 0.45f) return "背景复杂"
+            // 不把画面擦成色块；覆盖率太低（<0.8%）说明
+            // 原字没检出来，宁退白框盖字也不能叠字。
+            if (maskCount == 0 || coverage < 0.008f) {
+                detail("擦除不足退白框")
+                return "擦除不足"
+            }
+            if (maskCount > w * h * 0.45f) {
+                detail("背景复杂退白框")
+                return "背景复杂"
+            }
             if (System.currentTimeMillis() >= deadlineMs) {
                 return "超时"
             }
-            // 膨胀 1px + 按行渐变填回背景色，其余像素不动。
-            val dilated = BooleanArray(w * h)
-            for (y in 0 until h) {
-                for (x in 0 until w) {
+            // 膨胀包住抗锯齿残影：彩色底膨胀 2px（粉字
+            // 边缘渐变宽），中性底 1px；其余像素不动。
+            val bgSaturation = max(
+                Color.red(bg), max(Color.green(bg), Color.blue(bg)),
+            ) - min(
+                Color.red(bg), min(Color.green(bg), Color.blue(bg)),
+            )
+            val dilateRadius = if (bgSaturation > 40) 2 else 1
+            var dilated = mask
+            repeat(dilateRadius) {
+                val next = BooleanArray(w * h)
+                for (y in 0 until h) {
+                    for (x in 0 until w) {
+                        val i = y * w + x
+                        next[i] = dilated[i] ||
+                            (x > 0 && dilated[i - 1]) ||
+                            (x < w - 1 && dilated[i + 1]) ||
+                            (y > 0 && dilated[i - w]) ||
+                            (y < h - 1 && dilated[i + w])
+                    }
+                }
+                dilated = next
+            }
+            // p43 残留判定：膨胀后仍有成片与背景色距 >55
+            // 的像素（排除外圈 3px 气泡轮廓），说明原字
+            // 没擦干净——提交像素前退白框盖字，宁可白框
+            // 也不能中文叠原字。残留率入日志定位。
+            var residualCount = 0
+            for (y in 3 until h - 3) {
+                for (x in 3 until w - 3) {
                     val i = y * w + x
-                    dilated[i] = mask[i] ||
-                        (x > 0 && mask[i - 1]) ||
-                        (x < w - 1 && mask[i + 1]) ||
-                        (y > 0 && mask[i - w]) ||
-                        (y < h - 1 && mask[i + w])
+                    if (!dilated[i] && colorDist(pixels[i]) > 55f) {
+                        residualCount++
+                    }
                 }
             }
+            val residualRatio = residualCount.toFloat() / (w * h)
+            if (residualRatio > 0.006f &&
+                residualCount > maskCount * 0.25f
+            ) {
+                detail("残留退白框", residualRatio)
+                return "擦除残留"
+            }
+            detail("修复成功", residualRatio)
             for (y in 0 until h) {
                 val rowColor = blendColor(
                     topColor, bottomColor,

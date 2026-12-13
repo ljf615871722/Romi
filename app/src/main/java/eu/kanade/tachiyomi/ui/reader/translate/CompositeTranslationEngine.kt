@@ -172,6 +172,7 @@ class CompositeTranslationEngine(
         texts: List<String>,
         budgetMs: Long,
         priority: TranslationPriority = TranslationPriority.Foreground,
+        glossary: List<GlossaryEntry> = emptyList(),
         onWaiting: (() -> Unit)? = null,
         onStarted: (() -> Unit)? = null,
         onHeartbeat: ((String) -> Unit)? = null,
@@ -214,7 +215,7 @@ class CompositeTranslationEngine(
             return try {
                 result(
                     withTimeoutOrNull(budgetMs.coerceAtLeast(800L)) {
-                        mlKit.translate(texts, priority)
+                        mlKitWithGlossary(texts, priority, glossary)
                     } ?: texts.map { "" },
                 )
             } catch (e: CancellationException) {
@@ -285,6 +286,7 @@ class CompositeTranslationEngine(
                                     onlineConfig,
                                     onlineBudget,
                                     priority,
+                                    glossary,
                                 )
                             }
                         } catch (e: CancellationException) {
@@ -334,9 +336,10 @@ class CompositeTranslationEngine(
                                         FALLBACK_RESERVE_MS,
                                     ),
                                 ) {
-                                    mlKit.translate(
+                                    mlKitWithGlossary(
                                         missing.map { texts[it] },
                                         priority,
+                                        glossary,
                                     )
                                 }
                             }
@@ -410,6 +413,7 @@ class CompositeTranslationEngine(
                         texts,
                         sakuraBudget,
                         priority = priority,
+                        glossary = glossary,
                         onWaiting = onWaiting,
                         onStarted = { notifyStarted() },
                         onHeartbeat = onHeartbeat,
@@ -476,7 +480,7 @@ class CompositeTranslationEngine(
             notifyStarted()
             try {
                 val fillResults = withTimeoutOrNull(remainingMs.coerceIn(600L, FALLBACK_RESERVE_MS)) {
-                    mlKit.translate(missing.map { texts[it] }, priority)
+                    mlKitWithGlossary(missing.map { texts[it] }, priority, glossary)
                 }
                 if (fillResults != null) {
                     missing.forEachIndexed { i, index ->
@@ -509,7 +513,7 @@ class CompositeTranslationEngine(
         notifyStarted()
         val fallback = try {
             withTimeoutOrNull(remaining.coerceIn(600L, FALLBACK_RESERVE_MS)) {
-                mlKit.translate(texts, priority)
+                mlKitWithGlossary(texts, priority, glossary)
             } ?: texts.map { "" }
         } catch (e: CancellationException) {
             throw e
@@ -539,6 +543,17 @@ class CompositeTranslationEngine(
      * p18：联网/ML Kit 模式不占 Sakura 锁，僵尸持锁
      * 不许挡预翻译。
      */
+    /** p43 ML Kit 无 prompt：译后按术语表纠名（原文命中才替换）。 */
+    private suspend fun mlKitWithGlossary(
+        texts: List<String>,
+        priority: TranslationPriority,
+        glossary: List<GlossaryEntry>,
+    ): List<String> = TranslationGlossaryStore.applyToMlKit(
+        texts,
+        mlKit.translate(texts, priority),
+        glossary,
+    )
+
     fun isBusy(): Boolean =
         choice == EngineChoice.Sakura && sakura.isInferenceBusy()
 

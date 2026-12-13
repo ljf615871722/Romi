@@ -179,6 +179,34 @@ class ReaderViewModel(
     // 一起占 Sakura/OCR 锁饿死本页（第一页正常、后面出错
     // 链之一）；多次命中还会堆积多个重译排队。
     private var backgroundRetranslateJob: Job? = null
+
+    // p43 整章预译（Boss 2026-12-13 批准）：后台逐页翻
+    // 本章未缓存页，当前页永远优先（Background 优先级
+    // 让路/被抢占后等本页翻完再重试该页）；失败页跳过
+    // 不卡整章；退出阅读器即停（页面加载器会被回收，
+    // 继续跑也拿不到图），已译页在缓存里，再进点预译
+    // 自动跳过已译页续跑。
+    data class ChapterPretranslateState(
+        val done: Int = 0,
+        val total: Int = 0,
+        val failed: Int = 0,
+        val running: Boolean = false,
+        val chapterId: Long = -1L,
+    ) {
+        val label: String
+            get() = if (running) {
+                "预译中 $done/$total" +
+                    if (failed > 0) "（失败 $failed）" else ""
+            } else {
+                "预译完成 $done/$total" +
+                    if (failed > 0) "（失败 $failed）" else ""
+            }
+    }
+
+    private val mutableChapterPretranslate =
+        MutableStateFlow<ChapterPretranslateState?>(null)
+    val chapterPretranslateState = mutableChapterPretranslate.asStateFlow()
+    private var chapterPretranslateJob: Job? = null
     private var translatedPageKey: String? = null
 
     // p25 代次守卫：同页重试 pageKey 相同，旧 job 的 UI
@@ -441,6 +469,15 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
+        // p43 退出阅读器停整章预译（加载器回收后拿不到图；
+        // 已译页留缓存，再进续跑跳过）。
+        if (chapterPretranslateJob?.isActive == true) {
+            mangaPageTranslator.logOperation(
+                "整章预译取消",
+                "退出阅读器 ${mutableChapterPretranslate.value?.label.orEmpty()}",
+            )
+        }
+        chapterPretranslateJob?.cancel()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -707,6 +744,15 @@ class ReaderViewModel(
         // InsertPage doesn't change page progress
         if (page is InsertPage) {
             return
+        }
+
+        // p43 切到别的章：旧章预译停（加载器将回收），
+        // 已译页留缓存。
+        val pretranslate = mutableChapterPretranslate.value
+        if (pretranslate?.running == true &&
+            pretranslate.chapterId != page.chapter.chapter.id
+        ) {
+            cancelChapterPretranslate()
         }
 
         // 译图模式下翻页自动翻译新页；未开启则翻页退出译图
@@ -1431,6 +1477,7 @@ class ReaderViewModel(
             var lastProgress = TranslationProgress("识别中")
             val result = mangaPageTranslator.translatePage(
                 bitmap,
+                mangaId = mangaId,
                 onProgress = { progress ->
                     if (translatedPageKey == pageKey(page) &&
                         translationGeneration == generation
@@ -1525,7 +1572,10 @@ class ReaderViewModel(
                             "修复=${renderStats.inpainted} " +
                             "退白框=${renderStats.whiteBoxFallback} " +
                             "原因=${renderStats.fallbackReason} " +
-                            "像素=${renderStats.inpaintPixels} 代次=$generation",
+                            "像素=${renderStats.inpaintPixels} " +
+                            "碰撞避让=${renderStats.overlapAdjusted} " +
+                            "贴边钳制=${renderStats.edgeClamped} " +
+                            "擦除=[${renderStats.eraseDetail}] 代次=$generation",
                     )
                     prepareToDrawAsync(translated, "终版", generation)
                     // 后台写缓存不阻塞阅读，appScope 保证退出
@@ -1607,6 +1657,7 @@ class ReaderViewModel(
                 val result = mangaPageTranslator.translatePage(
                     bitmap,
                     priority = TranslationPriority.Background,
+                    mangaId = mangaId,
                 )
                 if (result is PageTranslationResult.Success && !result.lowQuality) {
                     val translated = TranslatedPageRenderer.render(
@@ -1638,6 +1689,8 @@ class ReaderViewModel(
      */
     private fun prefetchNextPageTranslation(page: ReaderPage) {
         if (!translationModeActive) return
+        // p43 整章预译在跑时不再叠加预翻下一页，免重复抢锁。
+        if (chapterPretranslateJob?.isActive == true) return
         prefetchTranslationJob?.cancel()
         // p14优化：预翻译覆盖下两页（顺序跑，翻页/关翻译取消）。
         // Boss 连翻时只备一页常追不上；两页后停，不无限预取
@@ -1679,6 +1732,7 @@ class ReaderViewModel(
                         val result = mangaPageTranslator.translatePage(
                             bitmap,
                             priority = TranslationPriority.Background,
+                            mangaId = mangaId,
                         )
                     ) {
                         is PageTranslationResult.Success -> {
@@ -1721,6 +1775,211 @@ class ReaderViewModel(
             ""
         }
         return "$mangaId-${page.chapter.chapter.id}-${page.index}$styleSuffix"
+    }
+
+    /** p43 开始整章预译：从当前页往后翻，再补前面页。 */
+    fun startChapterPretranslate() {
+        if (chapterPretranslateJob?.isActive == true) return
+        val chapter = state.value.currentChapter ?: return
+        val pages = chapter.pages ?: return
+        if (pages.isEmpty()) return
+        prefetchTranslationJob?.cancel()
+        val startIndex = (state.value.currentPage - 1)
+            .coerceIn(0, pages.lastIndex)
+        val ordered = pages.drop(startIndex) + pages.take(startIndex)
+        val chapterId = chapter.chapter.id
+        mutableChapterPretranslate.value = ChapterPretranslateState(
+            done = 0,
+            total = pages.size,
+            running = true,
+            chapterId = chapterId,
+        )
+        mangaPageTranslator.logOperation(
+            "整章预译开始",
+            "总页=${pages.size} 起始页=${startIndex + 1} " +
+                "引擎=${mangaPageTranslator.engineChoice()}",
+        )
+        chapterPretranslateJob = appScope.launch(Dispatchers.IO) {
+            var done = 0
+            var failed = 0
+            try {
+                for (page in ordered) {
+                    var attempts = 0
+                    while (true) {
+                        attempts++
+                        val cacheKey = translationCacheKey(page)
+                        val cachedOk =
+                            mangaPageTranslator.hasCachedTranslatedPage(cacheKey) &&
+                                !mangaPageTranslator.isCachedLowQuality(cacheKey)
+                        if (cachedOk ||
+                            mangaPageTranslator.isNoTextCached(cacheKey)
+                        ) {
+                            break
+                        }
+                        // 等图就绪：触发加载后等状态，超时记失败跳过。
+                        if (page.status != Page.State.Ready ||
+                            page.stream == null
+                        ) {
+                            val loader = page.chapter.pageLoader
+                            if (loader != null) {
+                                appScope.launch {
+                                    try {
+                                        loader.loadPage(page)
+                                    } catch (e: Throwable) {
+                                        logcat(LogPriority.WARN, e) {
+                                            "Pretranslate loadPage failed"
+                                        }
+                                    }
+                                }
+                            }
+                            val ready = withTimeoutOrNull(60_000L) {
+                                page.statusFlow.first {
+                                    it == Page.State.Ready ||
+                                        it is Page.State.Error
+                                }
+                            }
+                            if (ready != Page.State.Ready ||
+                                page.stream == null
+                            ) {
+                                failed++
+                                mangaPageTranslator.logOperation(
+                                    "整章预译失败页",
+                                    "页=${page.index + 1} 原因=图片未就绪",
+                                )
+                                break
+                            }
+                        }
+                        if (mangaPageTranslator.isPipelineBusy()) {
+                            delay(1_500L)
+                            continue
+                        }
+                        val bitmap = decodePageBitmap(page)
+                        if (bitmap == null) {
+                            failed++
+                            mangaPageTranslator.logOperation(
+                                "整章预译失败页",
+                                "页=${page.index + 1} 原因=解码失败",
+                            )
+                            break
+                        }
+                        when (
+                            val result = mangaPageTranslator.translatePage(
+                                bitmap,
+                                priority = TranslationPriority.Background,
+                                mangaId = mangaId,
+                            )
+                        ) {
+                            is PageTranslationResult.Success -> {
+                                val translated =
+                                    TranslatedPageRenderer.render(
+                                        bitmap,
+                                        result.blocks,
+                                        mangaPageTranslator
+                                            .bubbleRenderStyle(),
+                                        inpaintDeadlineMs =
+                                            System.currentTimeMillis() +
+                                                2_500L,
+                                    )
+                                mangaPageTranslator.cacheTranslatedPage(
+                                    cacheKey,
+                                    translated,
+                                    result.lowQuality,
+                                )
+                                break
+                            }
+                            PageTranslationResult.NoTextFound -> {
+                                mangaPageTranslator.cacheNoText(cacheKey)
+                                break
+                            }
+                            PageTranslationResult.ModelNotReady -> {
+                                failed++
+                                mangaPageTranslator.logOperation(
+                                    "整章预译中止",
+                                    "模型未就绪 已完成=$done/${pages.size}",
+                                )
+                                mutableChapterPretranslate.value =
+                                    ChapterPretranslateState(
+                                        done = done,
+                                        total = pages.size,
+                                        failed = failed,
+                                        running = false,
+                                        chapterId = chapterId,
+                                    )
+                                return@launch
+                            }
+                            is PageTranslationResult.Failed -> {
+                                // 让路本页不是失败：等本页翻完重试
+                                // 同一页（本页翻的正是这页时缓存
+                                // 已写入，循环头直接跳过）。
+                                if (result.cause.message
+                                        ?.contains("让路") == true &&
+                                    attempts < 40
+                                ) {
+                                    delay(1_500L)
+                                    continue
+                                }
+                                failed++
+                                mangaPageTranslator.logOperation(
+                                    "整章预译失败页",
+                                    "页=${page.index + 1} " +
+                                        "段=${result.stage} " +
+                                        "原因=${result.cause.message}",
+                                )
+                                break
+                            }
+                        }
+                    }
+                    done++
+                    mutableChapterPretranslate.value =
+                        ChapterPretranslateState(
+                            done = done,
+                            total = pages.size,
+                            failed = failed,
+                            running = true,
+                            chapterId = chapterId,
+                        )
+                    if (done % 10 == 0 || done == pages.size) {
+                        mangaPageTranslator.logOperation(
+                            "整章预译进度",
+                            "$done/${pages.size} 失败=$failed",
+                        )
+                    }
+                }
+                mutableChapterPretranslate.value =
+                    ChapterPretranslateState(
+                        done = done,
+                        total = pages.size,
+                        failed = failed,
+                        running = false,
+                        chapterId = chapterId,
+                    )
+                mangaPageTranslator.logOperation(
+                    "整章预译完成",
+                    "$done/${pages.size} 失败=$failed",
+                )
+            } catch (e: CancellationException) {
+                mutableChapterPretranslate.value =
+                    ChapterPretranslateState(
+                        done = done,
+                        total = pages.size,
+                        failed = failed,
+                        running = false,
+                        chapterId = chapterId,
+                    )
+                throw e
+            }
+        }
+    }
+
+    fun cancelChapterPretranslate() {
+        if (chapterPretranslateJob?.isActive != true) return
+        mangaPageTranslator.logOperation(
+            "整章预译取消",
+            mutableChapterPretranslate.value?.label.orEmpty(),
+        )
+        chapterPretranslateJob?.cancel()
+        mutableChapterPretranslate.value =
+            mutableChapterPretranslate.value?.copy(running = false)
     }
 
     fun dismissTranslation() {

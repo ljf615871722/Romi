@@ -293,6 +293,8 @@ class ReaderActivity : BaseActivity() {
 
                 // 日漫本地翻译 P0：译图覆盖层（翻页自动退出，见 ReaderViewModel）。
                 val translationState by viewModel.translationState.collectAsState()
+                val chapterPretranslate by
+                    viewModel.chapterPretranslateState.collectAsState()
                 // p11：失败完整原因对话框（多行可选中复制），
                 // toast 只留短句——p10 长 detail 被 toast 截断看不全。
                 var translationErrorDetail by remember { mutableStateOf<String?>(null) }
@@ -428,6 +430,13 @@ class ReaderActivity : BaseActivity() {
                     },
                     pageKey = "${state.currentChapter?.chapter?.id}-${state.currentPage}",
                     onRetry = viewModel::retryTranslateCurrentPage,
+                    pretranslateLabel = chapterPretranslate?.label,
+                    pretranslateRunning =
+                        chapterPretranslate?.running == true,
+                    onPretranslateChapter =
+                        viewModel::startChapterPretranslate,
+                    onCancelPretranslate =
+                        viewModel::cancelChapterPretranslate,
                     onDisplayInfo = { info ->
                         viewModel.logReaderUi("译图显示", info)
                     },

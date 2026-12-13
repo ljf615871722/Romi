@@ -141,6 +141,7 @@ class OnlineTranslationEngine(private val context: Context) {
         config: Config,
         timeoutMs: Long,
         priority: TranslationPriority = TranslationPriority.Foreground,
+        glossary: List<GlossaryEntry> = emptyList(),
     ): Result {
         val circuitKey = config.baseUrl
         val openUntil = circuitOpenUntilMs[circuitKey] ?: 0L
@@ -205,7 +206,7 @@ class OnlineTranslationEngine(private val context: Context) {
                 return Result(texts.map { "" }, "联网排队超时")
             }
             requestSent = true
-            val result = translateInternal(texts, config, remainingMs, priority)
+            val result = translateInternal(texts, config, remainingMs, priority, glossary)
             recordOnlineOutcome(circuitKey, result)
             return result
         } finally {
@@ -263,6 +264,7 @@ class OnlineTranslationEngine(private val context: Context) {
         config: Config,
         timeoutMs: Long,
         priority: TranslationPriority,
+        glossary: List<GlossaryEntry> = emptyList(),
     ): Result {
         val numbered = texts.mapIndexed { i, t ->
             "【${i + 1}】" + t.replace(Regex("\\s+"), " ").trim()
@@ -292,7 +294,9 @@ class OnlineTranslationEngine(private val context: Context) {
                     .put(
                         JSONObject().put("role", "user").put(
                             "content",
-                            "将下面的日文文本翻译成中文，保持【编号】逐行对应输出：\n$numbered",
+                            TranslationGlossaryStore.promptBlock(texts, glossary)
+                                .let { if (it.isEmpty()) "" else "$it\n" } +
+                                "将下面的日文文本翻译成中文，保持【编号】逐行对应输出：\n$numbered",
                         ),
                     ),
             )

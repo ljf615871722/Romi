@@ -41,6 +41,8 @@ fun MangaToolbar(
     // 日漫翻译：清除本的翻译版本（主入口，Boss 2026-12-12）；null = 本无译文缓存不显示。
     onClickClearTranslation: (() -> Unit)? = null,
     clearTranslationTitle: String? = null,
+    // p43 本书术语表入口（与清除翻译版本相邻）。
+    onClickGlossary: (() -> Unit)? = null,
 
     // For action mode
     actionModeCounter: Int,
@@ -156,6 +158,14 @@ fun MangaToolbar(
                             onClick = onClickEditNotes,
                         ),
                     )
+                    if (onClickGlossary != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = "术语表",
+                                onClick = onClickGlossary,
+                            ),
+                        )
+                    }
                     if (onClickClearTranslation != null) {
                         add(
                             AppBar.OverflowAction(

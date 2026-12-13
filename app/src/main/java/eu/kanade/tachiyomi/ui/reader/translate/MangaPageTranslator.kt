@@ -198,6 +198,7 @@ class MangaPageTranslator(
     private val mlKitOcr: MlKitOcrEngine,
     private val pageCache: TranslatedPageCache,
     private val operationLog: TranslationOperationLog,
+    private val glossaryStore: TranslationGlossaryStore,
 ) {
 
     // p6：OCR native 调用取消不掉，翻页连点会堆积抢 CPU
@@ -224,6 +225,7 @@ class MangaPageTranslator(
     suspend fun translatePage(
         bitmap: Bitmap,
         priority: TranslationPriority = TranslationPriority.Foreground,
+        mangaId: Long = -1L,
         onProgress: ((TranslationProgress) -> Unit)? = null,
         onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
     ): PageTranslationResult {
@@ -241,7 +243,7 @@ class MangaPageTranslator(
         }
         val startedMs = System.currentTimeMillis()
         return try {
-            val result = translatePageInternal(bitmap, priority, onProgress, onPartialBlocks)
+            val result = translatePageInternal(bitmap, priority, mangaId, onProgress, onPartialBlocks)
             // p23 操作日志：每页结果/引擎/耗时/气泡数，不记原文。
             val elapsed = System.currentTimeMillis() - startedMs
             when (result) {
@@ -270,6 +272,7 @@ class MangaPageTranslator(
     private suspend fun translatePageInternal(
         bitmap: Bitmap,
         priority: TranslationPriority,
+        mangaId: Long = -1L,
         onProgress: ((TranslationProgress) -> Unit)? = null,
         onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
     ): PageTranslationResult {
@@ -409,11 +412,19 @@ class MangaPageTranslator(
                         CompositeTranslationEngine.FALLBACK_RESERVE_MS,
                 )
             }
+            // p43 本书术语表（只记条数入日志，不记内容）。
+            val glossary = glossaryStore.entries(mangaId)
+            if (glossary.isNotEmpty() &&
+                priority == TranslationPriority.Foreground
+            ) {
+                operationLog.log("术语表", "条数=${glossary.size}")
+            }
             val compositeResult = (engine as? CompositeTranslationEngine)
                 ?.translateWithBudget(
                     clusters.map { it.text },
                     translateBudget,
                     priority = priority,
+                    glossary = glossary,
                     onWaiting = {
                         if (!translationStarted) {
                             // p16：排队文案带持有者（谁占锁/卡
@@ -933,6 +944,32 @@ class MangaPageTranslator(
 
     /** 只删某一本的翻译缓存。IO 线程调用。 */
     fun clearTranslationCacheForManga(mangaId: Long) = pageCache.clearManga(mangaId)
+
+    /** p43 缓存上限档位（GB），默认 5。 */
+    fun translationCacheLimitGb(): Int = pageCache.limitGb()
+
+    /** p43 改缓存上限并立即按新上限清理。IO 线程调用。 */
+    fun setTranslationCacheLimitGb(gb: Int) {
+        pageCache.setLimitGb(gb)
+        operationLog.log("改缓存上限", "${gb}GB")
+    }
+
+    // p43 术语表透传（书籍详情页增删改）；变更只记条数，
+    // 不记原文/译名内容，不自动清缓存。
+    fun glossaryEntries(mangaId: Long): List<GlossaryEntry> =
+        glossaryStore.entries(mangaId)
+
+    fun upsertGlossaryEntry(mangaId: Long, entry: GlossaryEntry): List<GlossaryEntry> {
+        val updated = glossaryStore.upsert(mangaId, entry)
+        operationLog.log("术语表变更", "新增/修改 条数=${updated.size}")
+        return updated
+    }
+
+    fun removeGlossaryEntry(mangaId: Long, source: String): List<GlossaryEntry> {
+        val updated = glossaryStore.remove(mangaId, source)
+        operationLog.log("术语表变更", "删除 条数=${updated.size}")
+        return updated
+    }
 
     private data class Cluster(
         val text: String,
