@@ -67,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -181,6 +182,16 @@ class ReaderViewModel(
     // （卡在识别/翻译哪一步），不许只有「UI超时:30s」。
     @Volatile
     private var lastTranslationProgressLabel: String = ""
+
+    // p27：已上屏成功的代次。UI 超时晚到时若本代次已成功
+    // 上屏（或状态已是 Showing），绝不弹超时框覆盖成功态；
+    // 旧代次更不许（p25 守卫 + 本标记双保险）。
+    @Volatile
+    private var lastShowingGeneration: Long = -1L
+
+    // p27：当前阶段开始时刻，UI 超时日志带段耗时定案卡在哪段。
+    @Volatile
+    private var lastStageStartedMs: Long = 0L
 
     // 译图模式开关：点「翻译」开启，点「看原图」/再点「翻译」关闭。
     // 开启期间滑动翻页自动翻译新页（引擎熔断/tryLock 保证不排队卡死，
@@ -1158,10 +1169,39 @@ class ReaderViewModel(
             if (outcome == null) {
                 work.cancel()
                 logcat(LogPriority.WARN) { "Manga page translation UI timeout 30s" }
+                val stageElapsedMs = if (lastStageStartedMs > 0L) {
+                    System.currentTimeMillis() - lastStageStartedMs
+                } else {
+                    -1L
+                }
                 mangaPageTranslator.logOperation(
                     "UI超时",
-                    "段=${lastTranslationProgressLabel} 代次=$generation",
+                    "段=${lastTranslationProgressLabel} 代次=$generation " +
+                        "段耗时=${stageElapsedMs}ms " +
+                        "当前代次=$translationGeneration " +
+                        "成功代次=$lastShowingGeneration " +
+                        "状态=${mutableTranslationState.value.javaClass.simpleName}",
                 )
+                // p27：旧代次/已成功上屏/状态已 Showing 的超时
+                // 晚到绝不弹框。真机 18:37:44 翻译成功、18:38:08
+                // UI超时段=去字修复中代次=1 仍弹框：翻译段成功
+                // 日志在渲染前，渲染/prepare 卡住时状态仍是
+                // Translating，p25 的 Showing 守卫挡不住；现以
+                // 成功代次+状态双判，渲染看门狗（见管线）保证
+                // 成功后必切 Showing 不停在去字修复中。
+                if (translationGeneration != generation ||
+                    lastShowingGeneration == generation ||
+                    mutableTranslationState.value is PageTranslationState.Showing &&
+                    (mutableTranslationState.value as PageTranslationState.Showing)
+                        .progress == null
+                ) {
+                    mangaPageTranslator.logOperation(
+                        "UI超时忽略",
+                        "代次=$generation 当前代次=$translationGeneration " +
+                            "成功代次=$lastShowingGeneration",
+                    )
+                    return@launch
+                }
                 // p17：已流式上屏部分气泡时绝不整页失败——保留
                 // partial 译图交付（低质量，后台重译/下次补全），
                 // 只有零产出才报 UI 超时。
@@ -1188,10 +1228,39 @@ class ReaderViewModel(
                     )
                 }
             } else {
+                if (outcome is PageTranslationState.Showing) {
+                    // p27：先记成功代次再切 Showing，进度状态
+                    // 随 outcome 一并清掉（终版 progress=null），
+                    // 覆盖层立即切译图不停在去字修复中。
+                    lastShowingGeneration = generation
+                }
                 mutableTranslationState.value = outcome
                 if (outcome is PageTranslationState.Showing) {
                     prefetchNextPageTranslation(page)
                 }
+            }
+        }
+    }
+
+    /**
+     * p27 prepareToDraw 异步预上传：同步调用无界等 GPU，
+     * 曾卡管线至 UI 超时且段文案定格。异步执行+耗时入日志，
+     * 慢也只慢预上传，不挡切 Showing。
+     */
+    private fun prepareToDrawAsync(bitmap: Bitmap, where: String, generation: Long) {
+        appScope.launch(Dispatchers.Default) {
+            val startMs = System.currentTimeMillis()
+            try {
+                bitmap.prepareToDraw()
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "prepareToDraw failed" }
+            }
+            val elapsedMs = System.currentTimeMillis() - startMs
+            if (elapsedMs > 300L) {
+                mangaPageTranslator.logOperation(
+                    "prepareToDraw",
+                    "位置=$where 耗时=${elapsedMs}ms 代次=$generation",
+                )
             }
         }
     }
@@ -1213,6 +1282,13 @@ class ReaderViewModel(
                 mutableTranslationState.value !is PageTranslationState.Showing
             ) {
                 lastTranslationProgressLabel = stage
+                lastStageStartedMs = System.currentTimeMillis()
+                // p27 全阶段入日志：超时看最后阶段+段耗时定案，
+                // 不再靠界面文案猜卡在渲染还是渲染外。
+                mangaPageTranslator.logOperation(
+                    "阶段",
+                    "$stage 代次=$generation",
+                )
                 mutableTranslationState.value = PageTranslationState.Translating(
                     TranslationProgress(stage),
                 )
@@ -1222,11 +1298,19 @@ class ReaderViewModel(
             emitStage("查缓存中")
             // 持久缓存优先：下次再看同一本直接秒出译图，
             // 不跑 OCR/Sakura；原图还没加载好也能出缓存。
+            val cacheStartMs = System.currentTimeMillis()
             val cachedPage = mangaPageTranslator.cachedTranslatedPageWithQuality(cacheKey)
+            mangaPageTranslator.logOperation(
+                "查缓存",
+                "命中=${cachedPage != null} " +
+                    "耗时=${System.currentTimeMillis() - cacheStartMs}ms 代次=$generation",
+            )
             if (cachedPage != null) {
-                // p23 首帧卡顿：IO 线程先 prepareToDraw 上传 GPU，
-                // 显示/切换时主线程不再同步上传整张大图。
-                cachedPage.bitmap.prepareToDraw()
+                // p27：prepareToDraw 同步 GPU 上传无界，可能
+                // 卡住管线至 UI 超时（段文案定格上一阶段）。
+                // 改异步预上传，不阻塞切 Showing；绘制时
+                // 系统照常上传，prepare 只是提示。
+                prepareToDrawAsync(cachedPage.bitmap, "缓存", generation)
                 mangaPageTranslator.logOperation(
                     "缓存命中",
                     "低质量=${cachedPage.lowQuality}",
@@ -1257,11 +1341,17 @@ class ReaderViewModel(
                 return PageTranslationState.Error(TranslationError.PageNotReady)
             }
             emitStage("解码中")
+            val decodeStartMs = System.currentTimeMillis()
             val bitmap = decodePageBitmap(page)
                 ?: return PageTranslationState.Error(
                     TranslationError.Failed,
                     "解码:BitmapNull",
                 )
+            mangaPageTranslator.logOperation(
+                "解码",
+                "尺寸=${bitmap.width}x${bitmap.height} " +
+                    "耗时=${System.currentTimeMillis() - decodeStartMs}ms 代次=$generation",
+            )
             // p9 流式逐气泡上屏：Sakura 译出一个气泡先贴一个，
             // 不整页等完。p13：中间图绝不 recycle（曾延迟 3s 批量
             // 回收，最后一张 partial 可能仍在显示/绘制中即被回收，
@@ -1298,7 +1388,7 @@ class ReaderViewModel(
                         blocks,
                         BubbleRenderStyle.WhiteBox,
                     )
-                    partial.prepareToDraw()
+                    prepareToDrawAsync(partial, "partial", generation)
                     mutableTranslationState.value = PageTranslationState.Showing(
                         partial,
                         "翻译中…已译${blocks.size}气泡",
@@ -1327,31 +1417,73 @@ class ReaderViewModel(
                             "绘制译文中"
                         },
                     )
-                    val (translated, renderStats) =
-                        TranslatedPageRenderer.renderWithStats(
-                            bitmap,
-                            result.blocks,
-                            renderStyle,
-                            inpaintDeadlineMs =
-                                System.currentTimeMillis() + 2_500L,
+                    // p27 渲染看门狗：p26 的 2.5s 截止只罩逐像素
+                    // 循环，排版/copy/getPixels/setPixels/prepare
+                    // 都在界外，真机翻译成功后停在去字修复中
+                    // 24s 至 UI 超时。现整段渲染分离等待封顶 4s，
+                    // 超时放弃该线程结果改白框渲染（再封顶 2s），
+                    // 成功后必切 Showing，绝不停在修复中。
+                    mangaPageTranslator.logOperation(
+                        "渲染开始",
+                        "样式=$renderStyle 气泡=${result.blocks.size} " +
+                            "尺寸=${bitmap.width}x${bitmap.height} 代次=$generation",
+                    )
+                    val renderOutcome = coroutineScope {
+                        val renderWork = async(Dispatchers.Default) {
+                            TranslatedPageRenderer.renderWithStats(
+                                bitmap,
+                                result.blocks,
+                                renderStyle,
+                                inpaintDeadlineMs =
+                                    System.currentTimeMillis() + 2_500L,
+                            )
+                        }
+                        withTimeoutOrNull(4_000L) { renderWork.await() }
+                    }
+                    val (translated, renderStats) = renderOutcome ?: run {
+                        mangaPageTranslator.logOperation(
+                            "渲染超时退白框",
+                            "样式=$renderStyle 代次=$generation",
                         )
+                        coroutineScope {
+                            val whiteWork = async(Dispatchers.Default) {
+                                TranslatedPageRenderer.renderWithStats(
+                                    bitmap,
+                                    result.blocks,
+                                    BubbleRenderStyle.WhiteBox,
+                                )
+                            }
+                            withTimeoutOrNull(2_000L) { whiteWork.await() }
+                        } ?: return PageTranslationState.Error(
+                            TranslationError.Failed,
+                            "段:渲染\n渲染超时(去字4s+白框2s)",
+                        )
+                    }
                     mangaPageTranslator.logOperation(
                         "渲染",
                         "样式=$renderStyle 耗时=${renderStats.elapsedMs}ms " +
+                            "排版=${renderStats.layoutMs}ms " +
+                            "拷贝=${renderStats.copyMs}ms " +
                             "修复=${renderStats.inpainted} " +
                             "退白框=${renderStats.whiteBoxFallback} " +
-                            "像素=${renderStats.inpaintPixels}",
+                            "像素=${renderStats.inpaintPixels} 代次=$generation",
                     )
-                    translated.prepareToDraw()
+                    prepareToDrawAsync(translated, "终版", generation)
                     // 后台写缓存不阻塞阅读，appScope 保证退出
                     // 阅读器也写完。p26 去冗余整图 copy：译图
                     // 渲染后不可变、显示层绝不 recycle（p13），
                     // compress 只读同一 bitmap 安全，省16MB级拷贝。
                     appScope.launch(Dispatchers.IO) {
+                        val cacheWriteStartMs = System.currentTimeMillis()
                         mangaPageTranslator.cacheTranslatedPage(
                             cacheKey,
                             translated,
                             result.lowQuality,
+                        )
+                        mangaPageTranslator.logOperation(
+                            "写缓存",
+                            "耗时=${System.currentTimeMillis() - cacheWriteStartMs}ms " +
+                                "代次=$generation",
                         )
                     }
                     PageTranslationState.Showing(

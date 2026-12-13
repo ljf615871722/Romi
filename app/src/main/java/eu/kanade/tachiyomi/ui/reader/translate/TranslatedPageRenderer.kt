@@ -48,6 +48,10 @@ object TranslatedPageRenderer {
         val whiteBoxFallback: Int = 0,
         val inpaintPixels: Long = 0L,
         val elapsedMs: Long = 0L,
+        // p27 分段耗时入日志：排版/copy 在 p26 截止界外，
+        // 卡住时靠这两项定案。
+        val layoutMs: Long = 0L,
+        val copyMs: Long = 0L,
     )
 
     fun render(
@@ -73,6 +77,7 @@ object TranslatedPageRenderer {
     ): Pair<Bitmap, RenderStats> {
         val renderStartMs = System.currentTimeMillis()
         val result = source.copy(Bitmap.Config.ARGB_8888, true)
+        val copyMs = System.currentTimeMillis() - renderStartMs
         val canvas = Canvas(result)
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -84,10 +89,21 @@ object TranslatedPageRenderer {
             strokeWidth = max(1.5f, source.width / 900f)
         }
         // 先算全部框再避让重叠，最后大框先画、小框后画。
+        // p27 排版也在截止界内：逐框查截止，超了走快速排版
+        // （跳加宽试排、单次最小字号），排版不再无界拖住整页。
+        val layoutStartMs = System.currentTimeMillis()
         val boxes = blocks
             .filter { it.translatedText.isNotBlank() }
-            .map { layoutBox(source.width, source.height, it) }
+            .map {
+                layoutBox(
+                    source.width,
+                    source.height,
+                    it,
+                    fastLayout = System.currentTimeMillis() >= inpaintDeadlineMs,
+                )
+            }
             .toMutableList()
+        val layoutMs = System.currentTimeMillis() - layoutStartMs
         resolveOverlaps(boxes, source.width, source.height)
         boxes.sortByDescending { it.box.width() * it.box.height() }
         var inpainted = 0
@@ -117,6 +133,8 @@ object TranslatedPageRenderer {
             whiteBoxFallback = whiteBoxFallback,
             inpaintPixels = inpaintPixels,
             elapsedMs = System.currentTimeMillis() - renderStartMs,
+            layoutMs = layoutMs,
+            copyMs = copyMs,
         )
     }
 
@@ -359,6 +377,7 @@ object TranslatedPageRenderer {
         pageWidth: Int,
         pageHeight: Int,
         block: TranslatedBlock,
+        fastLayout: Boolean = false,
     ): PlacedBox {
         val rect = block.rect
         val pad = max(10f, pageWidth / 110f)
@@ -383,7 +402,7 @@ object TranslatedPageRenderer {
 
         // 高窄的竖排气泡：先按气泡本身宽度试排，字号被压到可读下限
         // 以下才逐步加宽（每步 8% 页宽），上限页宽 34% / 气泡宽 2.2 倍。
-        if (rect.height() > rect.width()) {
+        if (!fastLayout && rect.height() > rect.width()) {
             val maxBoxWidth = min(
                 pageWidth * MAX_BOX_WIDTH_RATIO,
                 rect.width() * MAX_WIDEN_RATIO + pad * 2,
@@ -412,7 +431,11 @@ object TranslatedPageRenderer {
         bottom = min(pageHeight.toFloat(), bottom)
 
         val textWidth = (right - left - pad * 2).toInt().coerceAtLeast(32)
-        val layout = fitLayout(block.translatedText, textWidth, bottom - top - pad * 2)
+        val layout = if (fastLayout) {
+            buildLayout(block.translatedText, textWidth, MIN_TEXT_SIZE)
+        } else {
+            fitLayout(block.translatedText, textWidth, bottom - top - pad * 2)
+        }
         // 字缩到下限还比框高：框上下对称长（夹在页面内），不截字
         val neededHeight = layout.height + pad * 2
         if (neededHeight > bottom - top) {
