@@ -64,7 +64,7 @@ class OnlineTranslationEngine(private val context: Context) {
         onlineMutexes.getOrPut(baseUrl) { Mutex() }
     // p22 连续失败短熔断：连败2次熔断30s（HTTP412/429
     // 限流信号立即熔断45s），熔断期直接返回走 ML Kit，
-    // 不再每页陪等8s转圈；成功清零。按接口地址分开计，
+    // 不再每页陪等到超时转圈；成功清零。按接口地址分开计，
     // B站熔断不连坐智谱。
     private val consecutiveFailures = ConcurrentHashMap<String, Int>()
     private val circuitOpenUntilMs = ConcurrentHashMap<String, Long>()
@@ -315,9 +315,10 @@ class OnlineTranslationEngine(private val context: Context) {
             }
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
-        // p21 硬顶 8s：无论调用方预算多大（14 气泡自适应
-        // 预算可达 17s+），联网段绝不超 8s，到点退 ML Kit。
-        val budgetMs = timeoutMs.coerceIn(1_000L, 8_000L)
+        // p31 硬顶随自适应放宽到20s：调用方按气泡数算
+        // 封顶（8s+0.5s/气泡），本层只守绝对上限20s，
+        // callTimeout/看门狗仍按预算到点必退 ML Kit。
+        val budgetMs = timeoutMs.coerceIn(1_000L, 20_000L)
         val client = sharedClient.newBuilder()
             // p20 整呼叫墙钟：DNS/连接/TLS/写/读全含在内，
             // 到点 OkHttp 自己断，不靠协程取消阻塞调用。

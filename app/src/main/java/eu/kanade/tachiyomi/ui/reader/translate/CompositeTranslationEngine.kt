@@ -238,12 +238,18 @@ class CompositeTranslationEngine(
         val onlineConfig = online.configFor(choice)
         if (onlineConfig != null) {
             notifyStarted()
-            // p21 硬顶：联网预算 coerceIn(1s,8s)，14 气泡
-            // 自适应总预算再大也不放大联网段。
+            // p31 自适应超时：旧硬顶8s 对14气泡密页不够
+            // （真机 B站8s超时退ML Kit，下一页后台6.1s又成，
+            // 是生成时长随输出量涨、不是接口挂）。网上对照：
+            // manga-image-translator GPT 译者超时40~999s、
+            // LLM 超时按预期输出量估。整页一次调用输出随
+            // 气泡数涨，封顶=基础8s+每气泡0.5s、上限20s；
+            // 14气泡=15s。回退预留仍先扣，UI30s不破。
+            val onlineCapMs = onlineBudgetCapMs(texts.size)
             val onlineBudget = minOf(
                 budgetMs - FALLBACK_RESERVE_MS,
-                ONLINE_BUDGET_CAP_MS,
-            ).coerceIn(1_000L, ONLINE_BUDGET_CAP_MS)
+                onlineCapMs,
+            ).coerceIn(1_000L, onlineCapMs)
             // p20：联网失败原因（HTTP/超时/解析）随结果带出，
             // 进诊断与失败文案，不许只剩「联网失败」四个字。
             var onlineError = ""
@@ -583,8 +589,15 @@ class CompositeTranslationEngine(
         private const val STYLE_WHITE_BOX = "white_box"
         private const val STYLE_INPAINT = "inpaint"
 
-        /** p17 联网单次预算封顶（实测整页约 3.7s）。 */
-        const val ONLINE_BUDGET_CAP_MS = 8_000L
+        /** p31 联网自适应封顶：基础8s+每气泡0.5s，上限20s。 */
+        const val ONLINE_BUDGET_BASE_MS = 8_000L
+        const val ONLINE_BUDGET_PER_BUBBLE_MS = 500L
+        const val ONLINE_BUDGET_MAX_MS = 20_000L
+
+        fun onlineBudgetCapMs(bubbleCount: Int): Long =
+            (ONLINE_BUDGET_BASE_MS +
+                ONLINE_BUDGET_PER_BUBBLE_MS * bubbleCount.coerceAtLeast(0))
+                .coerceAtMost(ONLINE_BUDGET_MAX_MS)
 
         /** 连续拉丁字母 ≥2 视为罗马音泄漏（UE Ku 也抓）。 */
         val ROMAN_LEAK_REGEX = Regex("[A-Za-z]{2,}")

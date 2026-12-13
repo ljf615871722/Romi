@@ -367,9 +367,24 @@ class MangaPageTranslator(
             // 上屏，长等不再是黑转圈。VM UI 封顶同步放宽。
             val totalChars = clusters.sumOf { it.text.length }
             val estimatedGenMs = 1_800L + totalChars * 80L + clusters.size * 250L
+            // p31 联网自适应：截止至少容下联网封顶（8s+
+            // 0.5s/气泡封顶20s）+ML Kit回退预留+渲染预留。
+            // 短句密页字数估算偏小，旧截止会把联网预算砍回
+            // 约8s，封顶放宽也轮不到（预算须三层同步）。
+            val isOnlineChoice =
+                engineChoice() == CompositeTranslationEngine.EngineChoice.IndexTranslate ||
+                    engineChoice() == CompositeTranslationEngine.EngineChoice.CustomOnline
+            val onlineNeedMs = if (isOnlineChoice) {
+                CompositeTranslationEngine.onlineBudgetCapMs(clusters.size) +
+                    CompositeTranslationEngine.FALLBACK_RESERVE_MS +
+                    RENDER_RESERVE_MS
+            } else {
+                0L
+            }
             val adaptiveDeadlineMs = maxOf(
                 deadlineMs,
                 System.currentTimeMillis() + estimatedGenMs + RENDER_RESERVE_MS,
+                System.currentTimeMillis() + onlineNeedMs,
             ).coerceAtMost(pipelineStartMs + MAX_PIPELINE_DEADLINE_MS)
             stage = "翻译"
             // p15：不再一进翻译段就报「翻译中 0/N · 0%」——
@@ -383,14 +398,16 @@ class MangaPageTranslator(
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
             var translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
-            // p21：联网模式总预算封顶（联网8s+ML Kit回退1.8s
-            // +渲染余量），14 气泡自适应预算 17s+ 不再放大
-            // 联网段陪等；自适应公式是给 Sakura 生成估的，
-            // 联网整页一次调用与气泡数基本无关。
-            if (engineChoice() == CompositeTranslationEngine.EngineChoice.IndexTranslate ||
-                engineChoice() == CompositeTranslationEngine.EngineChoice.CustomOnline
-            ) {
-                translateBudget = translateBudget.coerceAtMost(10_600L)
+            // p31：联网总预算封顶随气泡数自适应（联网封顶
+            // 8s+0.5s/气泡≤20s + ML Kit回退1.8s）；14气泡
+            // =16.8s，普通页仍约10.6s不陪等。真机实锤
+            // 14气泡 B站8s超时、后台同接口6.1s成功，输出
+            // 量涨生成就慢，固定8s必误杀密页。
+            if (isOnlineChoice) {
+                translateBudget = translateBudget.coerceAtMost(
+                    CompositeTranslationEngine.onlineBudgetCapMs(clusters.size) +
+                        CompositeTranslationEngine.FALLBACK_RESERVE_MS,
+                )
             }
             val compositeResult = (engine as? CompositeTranslationEngine)
                 ?.translateWithBudget(
