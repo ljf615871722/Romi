@@ -67,7 +67,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -84,7 +83,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.core.common.preference.toggle
@@ -1242,6 +1243,45 @@ class ReaderViewModel(
         }
     }
 
+
+    // p28 渲染分离等待真分离：p27 用 coroutineScope{ async(Default) }
+    // + withTimeoutOrNull(4s)，结构化并发下 coroutineScope 必须等
+    // 子 async 真结束才返回，withTimeout 取消的只是 await 挂起，
+    // 渲染阻塞不响应取消，看门狗形同虚设（真机渲染开始后
+    // 22s 无完成日志、UI 超时）。改独立 scope + 缓存线程池：
+    // 每渲染一线程，超时放弃等待改白框（新线程），被放弃线程
+    // 后台自生自灭结果丢弃；Default 池被僵尸占满也不排队。
+    private val renderScope = CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() +
+            Executors.newCachedThreadPool { r ->
+                Thread(r, "fengman-render").apply { isDaemon = true }
+            }.asCoroutineDispatcher(),
+    )
+
+    private suspend fun renderBounded(
+        bitmap: Bitmap,
+        blocks: List<eu.kanade.tachiyomi.ui.reader.translate.TranslatedBlock>,
+        style: BubbleRenderStyle,
+        timeoutMs: Long,
+        generation: Long,
+    ): Pair<Bitmap, TranslatedPageRenderer.RenderStats>? {
+        val queuedMs = System.currentTimeMillis()
+        val work = renderScope.async {
+            mangaPageTranslator.logOperation(
+                "渲染线程开始",
+                "样式=$style 线程=${Thread.currentThread().name} " +
+                    "排队=${System.currentTimeMillis() - queuedMs}ms 代次=$generation",
+            )
+            TranslatedPageRenderer.renderWithStats(
+                bitmap,
+                blocks,
+                style,
+                inpaintDeadlineMs = System.currentTimeMillis() + 2_500L,
+            )
+        }
+        return withTimeoutOrNull(timeoutMs) { work.await() }
+    }
+
     /**
      * p27 prepareToDraw 异步预上传：同步调用无界等 GPU，
      * 曾卡管线至 UI 超时且段文案定格。异步执行+耗时入日志，
@@ -1428,33 +1468,21 @@ class ReaderViewModel(
                         "样式=$renderStyle 气泡=${result.blocks.size} " +
                             "尺寸=${bitmap.width}x${bitmap.height} 代次=$generation",
                     )
-                    val renderOutcome = coroutineScope {
-                        val renderWork = async(Dispatchers.Default) {
-                            TranslatedPageRenderer.renderWithStats(
-                                bitmap,
-                                result.blocks,
-                                renderStyle,
-                                inpaintDeadlineMs =
-                                    System.currentTimeMillis() + 2_500L,
-                            )
-                        }
-                        withTimeoutOrNull(4_000L) { renderWork.await() }
-                    }
+                    val renderOutcome = renderBounded(
+                        bitmap, result.blocks, renderStyle, 4_000L, generation,
+                    )
                     val (translated, renderStats) = renderOutcome ?: run {
                         mangaPageTranslator.logOperation(
                             "渲染超时退白框",
                             "样式=$renderStyle 代次=$generation",
                         )
-                        coroutineScope {
-                            val whiteWork = async(Dispatchers.Default) {
-                                TranslatedPageRenderer.renderWithStats(
-                                    bitmap,
-                                    result.blocks,
-                                    BubbleRenderStyle.WhiteBox,
-                                )
-                            }
-                            withTimeoutOrNull(2_000L) { whiteWork.await() }
-                        } ?: return PageTranslationState.Error(
+                        renderBounded(
+                            bitmap,
+                            result.blocks,
+                            BubbleRenderStyle.WhiteBox,
+                            2_000L,
+                            generation,
+                        ) ?: return PageTranslationState.Error(
                             TranslationError.Failed,
                             "段:渲染\n渲染超时(去字4s+白框2s)",
                         )
