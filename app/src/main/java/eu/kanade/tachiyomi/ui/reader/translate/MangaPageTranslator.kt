@@ -76,6 +76,8 @@ fun translationEngineLabel(raw: String): String {
         head == "Sakura" -> "Sakura 翻译"
         head.startsWith("Sakura(") ->
             "Sakura 翻译" + head.removePrefix("Sakura").replace(":", "：")
+        head.startsWith("Index-Translate") -> "联网 Index-Translate 翻译"
+        head.startsWith("自定义联网") -> "联网自定义翻译"
         head.startsWith("MLKit") ->
             "ML Kit 翻译" + head.removePrefix("MLKit").replace(":", "：")
         else -> head
@@ -769,6 +771,17 @@ class MangaPageTranslator(
     fun setEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         (engine as? CompositeTranslationEngine)?.choice = choice
     }
+
+    // p17 自定义联网接口（全局设置填写）。
+    var onlineBaseUrl: String
+        get() = (engine as? CompositeTranslationEngine)?.onlineBaseUrl.orEmpty()
+        set(value) { (engine as? CompositeTranslationEngine)?.onlineBaseUrl = value }
+    var onlineApiKey: String
+        get() = (engine as? CompositeTranslationEngine)?.onlineApiKey.orEmpty()
+        set(value) { (engine as? CompositeTranslationEngine)?.onlineApiKey = value }
+    var onlineModel: String
+        get() = (engine as? CompositeTranslationEngine)?.onlineModel.orEmpty()
+        set(value) { (engine as? CompositeTranslationEngine)?.onlineModel = value }
 
     /** Sakura 下载进度 0..1，-1 = 未在下载。 */
     fun sakuraDownloadProgress() =

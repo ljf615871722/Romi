@@ -43,9 +43,10 @@ class CompositeTranslationEngine(
     private val context: Context,
     private val sakura: SakuraTranslationEngine,
     private val mlKit: MlKitTranslationEngine,
+    private val online: OnlineTranslationEngine,
 ) : TranslationEngine {
 
-    enum class EngineChoice { Sakura, MlKit }
+    enum class EngineChoice { Sakura, IndexTranslate, CustomOnline, MlKit }
 
     /** 最近一页实际用的翻译引擎，进诊断小字（p7）。 */
     @Volatile
@@ -62,28 +63,50 @@ class CompositeTranslationEngine(
         private set
 
     var choice: EngineChoice
-        get() = if (prefs().getString(KEY_ENGINE, CHOICE_SAKURA) == CHOICE_MLKIT) {
-            EngineChoice.MlKit
-        } else {
-            EngineChoice.Sakura
+        get() = when (prefs().getString(KEY_ENGINE, CHOICE_SAKURA)) {
+            CHOICE_MLKIT -> EngineChoice.MlKit
+            CHOICE_INDEX -> EngineChoice.IndexTranslate
+            CHOICE_CUSTOM -> EngineChoice.CustomOnline
+            else -> EngineChoice.Sakura
         }
         set(value) {
             prefs().edit()
                 .putString(
                     KEY_ENGINE,
-                    if (value == EngineChoice.MlKit) CHOICE_MLKIT else CHOICE_SAKURA,
+                    when (value) {
+                        EngineChoice.MlKit -> CHOICE_MLKIT
+                        EngineChoice.IndexTranslate -> CHOICE_INDEX
+                        EngineChoice.CustomOnline -> CHOICE_CUSTOM
+                        EngineChoice.Sakura -> CHOICE_SAKURA
+                    },
                 )
                 .apply()
             if (value == EngineChoice.MlKit) sakura.releaseModel()
         }
 
+    // p17 自定义联网接口配置透传（全局设置填写，Key 不进日志）。
+    var onlineBaseUrl: String
+        get() = online.customBaseUrl
+        set(value) { online.customBaseUrl = value }
+    var onlineApiKey: String
+        get() = online.customApiKey
+        set(value) { online.customApiKey = value }
+    var onlineModel: String
+        get() = online.customModel
+        set(value) { online.customModel = value }
+
     private fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override suspend fun modelState(): TranslationEngine.ModelState =
-        if (choice == EngineChoice.Sakura) sakura.modelState() else mlKit.modelState()
+    override suspend fun modelState(): TranslationEngine.ModelState = when (choice) {
+        EngineChoice.Sakura -> sakura.modelState()
+        EngineChoice.MlKit -> mlKit.modelState()
+        // 联网无本地模型，失败退本地 Sakura/ML Kit。
+        else -> TranslationEngine.ModelState.Downloaded
+    }
 
     override suspend fun ensureModel(): Boolean {
         if (choice == EngineChoice.MlKit) return mlKit.ensureModel()
+        if (choice != EngineChoice.Sakura) return true
         // p6：翻译途中绝不触发 1.26GB 模型下载（无超时，
         // 转圈根源之一）；下载只走设置页。模型已就绪则后台
         // 预载，下一页不现付加载时间；没下好直接 ML Kit 兜底。
@@ -165,7 +188,42 @@ class CompositeTranslationEngine(
                 result(texts.map { "" })
             }
         }
-        val sakuraBudget = budgetMs - FALLBACK_RESERVE_MS
+        // p17 联网优先（Boss 批准可选，默认本地）：整页编号
+        // 一次调用，只发 OCR 文本。超时/失败/部分缺失退本地
+        // Sakura 再退 ML Kit，绝不整页失败。联网预算封顶，
+        // 给本地回退留足时间。
+        val onlineConfig = online.configFor(choice)
+        if (onlineConfig != null) {
+            notifyStarted()
+            val onlineBudget = minOf(budgetMs / 2, ONLINE_BUDGET_CAP_MS)
+                .coerceAtLeast(1_000L)
+            val onlineResults = try {
+                withTimeoutOrNull(onlineBudget) {
+                    online.translate(texts, onlineConfig, onlineBudget)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN) {
+                    "Online translate failed: ${e.javaClass.simpleName}"
+                }
+                null
+            }
+            val cleanedOnline = onlineResults.orEmpty().map {
+                if (hasRomanLeak(it)) "" else it
+            }
+            if (cleanedOnline.size == texts.size &&
+                cleanedOnline.all { it.isNotBlank() }
+            ) {
+                recordDiagnostics(onlineConfig.label, false)
+                return result(cleanedOnline)
+            }
+            logcat(LogPriority.WARN) {
+                "Online translate incomplete, fallback local Sakura"
+            }
+        }
+        val remainingBudget = budgetMs - (System.currentTimeMillis() - startMs)
+        val sakuraBudget = remainingBudget - FALLBACK_RESERVE_MS
         // p14 流式已出气泡保留：旧逻辑 Sakura 超时返回全空串，
         // 已逐气泡上屏的译文被整页丢弃退 ML Kit（密页实锤）。
         // 快照每份 partial，超时/异常时用最新快照打底。
@@ -345,6 +403,11 @@ class CompositeTranslationEngine(
         private const val KEY_ENGINE = "translation_engine"
         private const val CHOICE_SAKURA = "sakura"
         private const val CHOICE_MLKIT = "mlkit"
+        private const val CHOICE_INDEX = "index_translate"
+        private const val CHOICE_CUSTOM = "custom_online"
+
+        /** p17 联网单次预算封顶（实测整页约 3.7s）。 */
+        const val ONLINE_BUDGET_CAP_MS = 8_000L
 
         /** 连续拉丁字母 ≥2 视为罗马音泄漏（UE Ku 也抓）。 */
         val ROMAN_LEAK_REGEX = Regex("[A-Za-z]{2,}")

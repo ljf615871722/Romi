@@ -1114,10 +1114,24 @@ class ReaderViewModel(
             if (outcome == null) {
                 work.cancel()
                 logcat(LogPriority.WARN) { "Manga page translation UI timeout 30s" }
-                mutableTranslationState.value = PageTranslationState.Error(
-                    TranslationError.Failed,
-                    "UI超时:30s",
-                )
+                // p17：已流式上屏部分气泡时绝不整页失败——保留
+                // partial 译图交付（低质量，后台重译/下次补全），
+                // 只有零产出才报 UI 超时。
+                val partial = mutableTranslationState.value
+                    as? PageTranslationState.Showing
+                if (partial != null) {
+                    mutableTranslationState.value = partial.copy(
+                        diagnostics = "部分交付（UI超时保留已译气泡）",
+                        engineLabel = "Sakura 翻译(部分)",
+                        progress = null,
+                    )
+                    backgroundRetranslateLowQuality(page, cacheKey)
+                } else {
+                    mutableTranslationState.value = PageTranslationState.Error(
+                        TranslationError.Failed,
+                        "UI超时:30s",
+                    )
+                }
             } else {
                 mutableTranslationState.value = outcome
                 if (outcome is PageTranslationState.Showing) {

@@ -205,6 +205,37 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             label = { Text("ML Kit（兜底）") },
         )
     }
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        FilterChip(
+            selected = engineChoice ==
+                CompositeTranslationEngine.EngineChoice.IndexTranslate,
+            onClick = {
+                viewModel.setTranslationEngineChoice(
+                    CompositeTranslationEngine.EngineChoice.IndexTranslate,
+                )
+            },
+            label = { Text("联网 Index-Translate") },
+        )
+        FilterChip(
+            selected = engineChoice ==
+                CompositeTranslationEngine.EngineChoice.CustomOnline,
+            onClick = {
+                viewModel.setTranslationEngineChoice(
+                    CompositeTranslationEngine.EngineChoice.CustomOnline,
+                )
+            },
+            label = { Text("联网自定义") },
+        )
+    }
+    Text(
+        text = "联网翻译只发送识别出的日文文本、不发送图片；" +
+            "失败自动退回本地 Sakura。自定义接口在全局设置" +
+            "「数据与存储 → 日漫翻译」填写",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
     Text(
         text = "模型下载与译文缓存管理在全局设置「数据与存储 → 日漫翻译」",
         style = MaterialTheme.typography.bodyMedium,

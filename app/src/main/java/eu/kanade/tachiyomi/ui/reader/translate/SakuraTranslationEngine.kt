@@ -654,6 +654,11 @@ class SakuraTranslationEngine(
         // 后台不停滞自救（被抢占机制管），只等自身截止。
         var stallReason = ""
         val awaitStartMs = System.currentTimeMillis()
+        // p17 气泡进度停滞：3/9 后块细流（复读/慢 token）时
+        // 块间停滞永不触发、气泡数不再涨，看门狗假装正常直至
+        // UI 超时。气泡数停涨超阈值即自救部分交付。
+        var lastBubbleCount = 0
+        var lastBubbleMs = awaitStartMs
         var lastHeartbeatMs = 0L
         val deferredResult = try {
             var result: SakuraTranslateResult? = null
@@ -677,7 +682,14 @@ class SakuraTranslationEngine(
                 val chunks = activeChunkCount.get()
                 val lastChunk = activeLastChunkMs.get()
                 val parsedBubbles = sharedResult.get().count { it.isNotBlank() }
+                if (parsedBubbles > lastBubbleCount) {
+                    lastBubbleCount = parsedBubbles
+                    lastBubbleMs = nowMs
+                }
                 stallReason = when {
+                    parsedBubbles in 1 until texts.size &&
+                        nowMs - lastBubbleMs > BUBBLE_STALL_MS ->
+                        "生成停滞(气泡$parsedBubbles/${texts.size}停涨${(nowMs - lastBubbleMs) / 1000}s)" 
                     chunks == 0 &&
                         nowMs - awaitStartMs > FIRST_CHUNK_STALL_MS ->
                         "生成停滞(首块${(nowMs - awaitStartMs) / 1000}s未到)"
@@ -1162,6 +1174,9 @@ class SakuraTranslationEngine(
 
         /** p16 块间停滞阈值：正常块间隔远小于 1s。 */
         const val CHUNK_STALL_MS = 5_000L
+
+        /** p17 气泡停涨阈值：正常逐气泡间隔远小于此。 */
+        const val BUBBLE_STALL_MS = 6_000L
 
         /** p16 块数达此仍零气泡判 KV 续写垃圾。 */
         const val GARBAGE_CHUNK_LIMIT = 60

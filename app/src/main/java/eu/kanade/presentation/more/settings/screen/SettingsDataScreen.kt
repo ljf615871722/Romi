@@ -20,6 +20,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
@@ -391,6 +393,38 @@ data object SettingsDataScreen : SearchableSettings {
             }
         }
 
+        // p17 自定义联网接口填写（Key 只存本地，不进日志）。
+        var editField by remember { mutableStateOf<String?>(null) }
+        var editValue by remember { mutableStateOf("") }
+        if (editField != null) {
+            AlertDialog(
+                onDismissRequest = { editField = null },
+                title = { Text(editField.orEmpty()) },
+                text = {
+                    OutlinedTextField(
+                        value = editValue,
+                        onValueChange = { editValue = it },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            when (editField) {
+                                "联网接口地址" -> translator.onlineBaseUrl = editValue
+                                "联网 API Key" -> translator.onlineApiKey = editValue
+                                "联网模型名" -> translator.onlineModel = editValue
+                            }
+                            editField = null
+                            refreshKey++
+                        },
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editField = null }) { Text("取消") }
+                },
+            )
+        }
         val items = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
         items += Preference.PreferenceItem.TextPreference(
             title = "Sakura 翻译模型",
@@ -417,6 +451,35 @@ data object SettingsDataScreen : SearchableSettings {
                         refreshKey++
                     }
                 }
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "联网接口地址",
+            subtitle = translator.onlineBaseUrl.ifBlank { "未填写" } +
+                "（OpenAI 兼容，如智谱 GLM）",
+            onClick = {
+                editValue = translator.onlineBaseUrl
+                editField = "联网接口地址"
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "联网 API Key",
+            subtitle = if (translator.onlineApiKey.isBlank()) {
+                "未填写（只存本机）"
+            } else {
+                "已填写（只存本机，不显示）"
+            },
+            onClick = {
+                editValue = translator.onlineApiKey
+                editField = "联网 API Key"
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "联网模型名",
+            subtitle = translator.onlineModel.ifBlank { "未填写" },
+            onClick = {
+                editValue = translator.onlineModel
+                editField = "联网模型名"
             },
         )
         items += Preference.PreferenceItem.TextPreference(
