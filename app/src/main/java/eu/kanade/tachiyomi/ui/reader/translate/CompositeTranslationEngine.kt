@@ -280,11 +280,13 @@ class CompositeTranslationEngine(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            logcat(LogPriority.WARN) {
-                                "Online translate failed: " +
-                                    e.javaClass.simpleName
+                            // p24：完整异常信息（类名+message）进
+                            // 诊断与操作日志，不许只剩类名查无可查。
+                            logcat(LogPriority.WARN, e) {
+                                "Online translate failed"
                             }
-                            onlineError = e.javaClass.simpleName
+                            onlineError = e.javaClass.simpleName +
+                                (e.message?.let { ":${it.take(160)}" } ?: "")
                             null
                         }
                         if (outcome == null && onlineError.isEmpty()) {

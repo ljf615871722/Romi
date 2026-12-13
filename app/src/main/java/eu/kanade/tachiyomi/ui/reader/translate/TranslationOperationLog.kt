@@ -27,7 +27,7 @@ class TranslationOperationLog(
     fun log(event: String, detail: String = "") {
         try {
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
-            val safe = detail.replace('\n', ' ').take(300)
+            val safe = detail.replace('\n', ' ').take(600)
             file.appendText("$time $event${if (safe.isEmpty()) "" else " $safe"}\n")
             if (file.length() > MAX_BYTES) {
                 val lines = file.readLines()
