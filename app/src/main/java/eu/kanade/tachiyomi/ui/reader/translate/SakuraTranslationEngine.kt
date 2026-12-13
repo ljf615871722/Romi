@@ -265,7 +265,7 @@ class SakuraTranslationEngine(
                     // p12 截断判定：未自然 stop（deadline break /
                     // tMax 停 / 流中断）且解析缺气泡，或生成块数
                     // 逼近 n_predict 上限（≥95%）且缺气泡。
-                    val missingInChunk = parsed.count { it.isBlank() }
+                    val missingInChunk = parsed.count { it.isNullOrBlank() }
                     val nearLimit = streamResult.chunks >= nPredict * 95 / 100
                     if (missingInChunk > 0 &&
                         (!streamResult.stoppedNaturally || nearLimit)

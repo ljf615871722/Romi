@@ -304,7 +304,7 @@ class PpOcrMangaEngine(
         logcat(LogPriority.INFO) {
             "Manga OCR: $lastRunInfo, ${lines.size} rec lines"
         }
-        lines
+        return lines
     }
 
     // detectTile 回填的诊断统计（单线程顺序跑，无并发写）
