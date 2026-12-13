@@ -47,11 +47,11 @@ object TranslatedPageRenderer {
         val canvas = Canvas(result)
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            style = Paint.Style.FILL
+            this.style = Paint.Style.FILL
         }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(70, 0, 0, 0)
-            style = Paint.Style.STROKE
+            this.style = Paint.Style.STROKE
             strokeWidth = max(1.5f, source.width / 900f)
         }
         // 先算全部框再避让重叠，最后大框先画、小框后画。
