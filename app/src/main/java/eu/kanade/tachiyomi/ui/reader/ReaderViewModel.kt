@@ -159,6 +159,16 @@ class ReaderViewModel(
     // 日漫本地翻译 P0：译图状态独立成流，不进 State，避免 Bitmap 参与 State 拷贝比较。
     private val mutableTranslationState = MutableStateFlow<PageTranslationState>(PageTranslationState.Idle)
     val translationState = mutableTranslationState.asStateFlow()
+
+    // p37 智能背景：当前页边缘采样色（ARGB），仅背景档
+    // 选「智能」时采样；null=未采样/采样失败，UI 退回
+    // readerBackgroundColor 占位色。原图与译图共用此色，
+    // 上下空档与页面同色（对照 TachiyomiSY/Komikku）。
+    private val mutableSmartBackground = MutableStateFlow<Int?>(null)
+    val smartBackground = mutableSmartBackground.asStateFlow()
+    private var smartBackgroundJob: Job? = null
+    private var lastSelectedPage: ReaderPage? = null
+    private val smartBackgroundCache = mutableMapOf<String, Int>()
     private var translationJob: Job? = null
 
     /** p9 预翻译下一页 job（译图模式下当前页出结果后后台跑）。 */
@@ -418,6 +428,16 @@ class ReaderViewModel(
         // p9：打开阅读器即后台预载翻译模型+OCR session，
         // 点翻译时不再现付加载/与 OCR 抢 CPU 占锁。
         mangaPageTranslator.preloadEngine()
+        // p37 切到智能背景档时对当前页补采样，不等翻页。
+        readerPreferences.readerTheme.changes()
+            .onEach { value ->
+                if (ReaderPreferences.ReaderTheme.fromValue(value) ==
+                    ReaderPreferences.ReaderTheme.SMART
+                ) {
+                    lastSelectedPage?.let { sampleSmartBackground(it) }
+                }
+            }
+            .launchIn(viewModelScope)
     }
 
     override fun onCleared() {
@@ -697,6 +717,14 @@ class ReaderViewModel(
             } else {
                 dismissTranslation()
             }
+        }
+
+        // p37 智能背景跟随当前页（与翻译模式无关）。
+        lastSelectedPage = page
+        if (ReaderPreferences.ReaderTheme.fromValue(readerPreferences.readerTheme.get()) ==
+            ReaderPreferences.ReaderTheme.SMART
+        ) {
+            sampleSmartBackground(page)
         }
 
         val selectedChapter = page.chapter
@@ -1686,10 +1714,19 @@ class ReaderViewModel(
     }
 
     fun dismissTranslation() {
-        mangaPageTranslator.logOperation("看原图")
+        // p32 精准定位：记点击到达时的状态/后台 job 与切换
+        // 耗时。Boss 点几次才切换——若日志只有一行且耗时小，
+        // 说明点击在到达 onClick 前被手势层吞/主线程堵；
+        // 若多行，说明状态被后台结果反复覆盖。
+        val startMs = System.currentTimeMillis()
+        val stateBefore = mutableTranslationState.value.javaClass.simpleName
+        val jobsBefore = "翻译=${translationJob?.isActive == true} " +
+            "预翻=${prefetchTranslationJob?.isActive == true} " +
+            "重译=${backgroundRetranslateJob?.isActive == true}"
         // p23 看原图卡顿：先切 UI 状态让覆盖层立即退场露出
         // 原图，再取消后台 job；旧顺序先 cancel 三个 job
         // （取消回调/锁释放排队）才切状态，点看原图要等一拍。
+        // p32：日志改异步且移到切换后，主线程零文件 IO。
         translationModeActive = false
         translatedPageKey = null
         translationGeneration++
@@ -1698,8 +1735,38 @@ class ReaderViewModel(
         backgroundRetranslateJob?.cancel()
         translationJob?.cancel()
         translationJob = null
+        mangaPageTranslator.logOperation(
+            "看原图",
+            "状态=$stateBefore $jobsBefore " +
+                "切换耗时=${System.currentTimeMillis() - startMs}ms",
+        )
         // p13：关翻译只断引用，旧译图绝不 recycle 交 GC
         // （延迟回收与 Compose 绘制竞态，真机崩溃实锤）。
+    }
+
+    /** p36 原图/译图切换与长按预览入操作日志（不退出翻译模式）。 */
+    fun logOriginalToggle(original: Boolean, peek: Boolean) {
+        mangaPageTranslator.logOperation(
+            if (peek) "长按预览" else "原图译图切换",
+            "切到=${if (original) "原图" else "译图"}",
+        )
+    }
+
+    private var lastStallLogMs = 0L
+
+    /** p32 主线程阻塞入日志（覆盖层漂移监测回调，5s 节流）。 */
+    fun logMainThreadStall(driftMs: Long) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastStallLogMs < 5_000L) return
+        lastStallLogMs = nowMs
+        mangaPageTranslator.logOperation(
+            "主线程卡顿",
+            "漂移=${driftMs}ms 状态=" +
+                mutableTranslationState.value.javaClass.simpleName +
+                " 翻译=${translationJob?.isActive == true}" +
+                " 预翻=${prefetchTranslationJob?.isActive == true}" +
+                " 重译=${backgroundRetranslateJob?.isActive == true}",
+        )
     }
 
     /** UI 提示完错误后清掉，避免重组时重复弹。 */
@@ -1711,6 +1778,52 @@ class ReaderViewModel(
 
     private fun pageKey(page: ReaderPage): String =
         "${page.chapter.chapter.id}-${page.index}"
+
+    /**
+     * p37 智能背景采样：小图（最长边约 128px）边缘像素
+     * 各通道中位数定底色——中位数抗气泡/文字贴边干扰。
+     * 近白吸附纯白、近黑吸附纯黑（与纸面/黑页严丝合缝），
+     * 中间色用采样色本身。结果按页缓存，翻回不重解；
+     * 快速翻页只留最后一页的采样（取消上一 job）。
+     */
+    private fun sampleSmartBackground(page: ReaderPage) {
+        val key = pageKey(page)
+        smartBackgroundCache[key]?.let {
+            mutableSmartBackground.value = it
+            return
+        }
+        smartBackgroundJob?.cancel()
+        smartBackgroundJob = viewModelScope.launch(Dispatchers.IO) {
+            val bitmap = decodePageBitmapSmall(page) ?: return@launch
+            // 小图不 recycle（p13 显示层零 recycle 不变量，
+            // 128px 图交给 GC 即可，不冒回收竞态）。
+            val color = smartBackgroundColorOf(bitmap)
+            if (color != null) {
+                smartBackgroundCache[key] = color
+                // 采样期间已翻走就不上屏，避免底色串页。
+                if (lastSelectedPage?.let { pageKey(it) } == key) {
+                    mutableSmartBackground.value = color
+                }
+            }
+        }
+    }
+
+    private fun decodePageBitmapSmall(page: ReaderPage): Bitmap? {
+        val streamProvider = page.stream ?: return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            streamProvider().use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 128) {
+                sample *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            streamProvider().use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Decode page bitmap for smart background failed" }
+            null
+        }
+    }
 
     private fun decodePageBitmap(page: ReaderPage): Bitmap? {
         val streamProvider = page.stream ?: return null
@@ -1978,3 +2091,45 @@ data class SavedContinuousScroll(
     val currentPageIndex: Int,
     val selectedPageIndex: Int,
 )
+
+
+/**
+ * p37 智能背景定色（纯逻辑，verify 镜像覆盖）：取图四边
+ * 像素各通道中位数；亮度 >=0.8 吸附纯白、<=0.2 吸附纯黑，
+ * 其余用中位数色。无像素（空图）返回 null。
+ */
+internal fun smartBackgroundColorOf(bitmap: Bitmap): Int? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return null
+    val reds = ArrayList<Int>()
+    val greens = ArrayList<Int>()
+    val blues = ArrayList<Int>()
+    fun add(pixel: Int) {
+        reds.add(android.graphics.Color.red(pixel))
+        greens.add(android.graphics.Color.green(pixel))
+        blues.add(android.graphics.Color.blue(pixel))
+    }
+    for (x in 0 until w) {
+        add(bitmap.getPixel(x, 0))
+        if (h > 1) add(bitmap.getPixel(x, h - 1))
+    }
+    for (y in 1 until h - 1) {
+        add(bitmap.getPixel(0, y))
+        if (w > 1) add(bitmap.getPixel(w - 1, y))
+    }
+    if (reds.isEmpty()) return null
+    fun median(values: ArrayList<Int>): Int {
+        val sorted = values.sorted()
+        return sorted[sorted.size / 2]
+    }
+    val r = median(reds)
+    val g = median(greens)
+    val b = median(blues)
+    val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    return when {
+        luminance >= 0.8 -> android.graphics.Color.WHITE
+        luminance <= 0.2 -> android.graphics.Color.BLACK
+        else -> android.graphics.Color.rgb(r, g, b)
+    }
+}

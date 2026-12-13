@@ -296,6 +296,11 @@ class ReaderPreferences(
         BLACK(1),
         GRAY(2),
         AUTOMATIC(3),
+
+        // p37 智能背景（对照 TachiyomiSY/Komikku）：底色按
+        // 当前页边缘色自动定，白页白底、黑页黑底，上下
+        // 空档与页面同色。采样在 ReaderViewModel。
+        SMART(4),
         ;
 
         companion object {

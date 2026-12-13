@@ -209,7 +209,20 @@ class ReaderActivity : BaseActivity() {
             val brightness by settingsViewModel.brightness.collectAsState()
             val navigation = settingsViewModel.navigation.collectAsState().value
 
-            val backgroundColor = remember(general.theme) { Color(baseContext.readerBackgroundColor(general.theme)) }
+            // p37 背景色：智能档用当前页采样色（未采样到先
+            // 占位色），其余档跟设置。原图层与译图层共用
+            // 同一个 backgroundColor，译图不再写死黑色。
+            val smartBackground by viewModel.smartBackground.collectAsState()
+            val settingBackground = remember(general.theme) {
+                Color(baseContext.readerBackgroundColor(general.theme))
+            }
+            val backgroundColor = if (
+                general.theme == ReaderPreferences.ReaderTheme.SMART && smartBackground != null
+            ) {
+                Color(smartBackground!!)
+            } else {
+                settingBackground
+            }
             val colorOverlayBlendMode = remember(colorOverlayMode) {
                 ReaderPreferences.ColorFilterMode.getOrNull(colorOverlayMode)?.second
             }
@@ -299,14 +312,27 @@ class ReaderActivity : BaseActivity() {
                     }
                 }
                 translationErrorDetail?.let { detail ->
+                    // p36 信息层级：先只给结论+重试，完整原因
+                    // 点「查看原因」才展开，不一上来堆满屏。
+                    var showErrorDetail by remember(detail) { mutableStateOf(false) }
                     AlertDialog(
                         onDismissRequest = { translationErrorDetail = null },
-                        title = { Text("翻译失败原因") },
+                        title = { Text("翻译失败") },
                         text = {
-                            SelectionContainer(
-                                Modifier.verticalScroll(rememberScrollState()),
-                            ) {
-                                Text(detail)
+                            androidx.compose.foundation.layout.Column {
+                                Text("这一页没翻出来，可以重试；原图不受影响。")
+                                TextButton(
+                                    onClick = { showErrorDetail = !showErrorDetail },
+                                ) {
+                                    Text(if (showErrorDetail) "收起原因" else "查看原因")
+                                }
+                                if (showErrorDetail) {
+                                    SelectionContainer(
+                                        Modifier.verticalScroll(rememberScrollState()),
+                                    ) {
+                                        Text(detail)
+                                    }
+                                }
                             }
                         },
                         confirmButton = {
@@ -323,15 +349,9 @@ class ReaderActivity : BaseActivity() {
                         },
                         dismissButton = {
                             TextButton(
-                                onClick = {
-                                    val clipboard = getSystemService<ClipboardManager>()
-                                    clipboard?.setPrimaryClip(
-                                        ClipData.newPlainText("翻译失败原因", detail),
-                                    )
-                                    toast("已复制")
-                                },
+                                onClick = { translationErrorDetail = null },
                             ) {
-                                Text("复制")
+                                Text("关闭")
                             }
                         },
                     )
@@ -357,6 +377,9 @@ class ReaderActivity : BaseActivity() {
                     onSwipeForward = { viewer?.moveForward() },
                     onSwipeBackward = { viewer?.moveBackward() },
                     onDismiss = viewModel::dismissTranslation,
+                    onMainThreadStall = viewModel::logMainThreadStall,
+                    onOriginalToggle = viewModel::logOriginalToggle,
+                    backgroundColor = backgroundColor,
                 )
             }
 

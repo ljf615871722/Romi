@@ -11,7 +11,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,14 +92,22 @@ fun ReaderBottomBar(
                 )
             }
 
-            TextButton(onClick = onClickTranslate) {
-                Text(
-                    text = stringResource(MR.strings.action_translate_page),
-                    color = if (translateActive) {
+            // p36：与其它底栏图标同尺寸同色阶，图标包无
+            // translate 图形，用「译」字作图标，一眼可认；
+            // 译图显示中主色高亮（同顶栏书签 active 色）。
+            IconButton(
+                onClick = onClickTranslate,
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = if (translateActive) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         iconColor
                     },
+                ),
+            ) {
+                Text(
+                    text = "译",
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
 

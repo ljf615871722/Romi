@@ -1,7 +1,9 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
@@ -62,6 +64,15 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
                 label = { Text(stringResource(labelRes)) },
             )
         }
+        // p37 智能背景：底色按当前页边缘色自动定（白页
+        // 白底、黑页黑底），上下空档与页面同色。
+        FilterChip(
+            selected = readerTheme == ReaderPreferences.ReaderTheme.SMART.value,
+            onClick = {
+                viewModel.preferences.readerTheme.set(ReaderPreferences.ReaderTheme.SMART.value)
+            },
+            label = { Text("智能") },
+        )
     }
 
     CheckboxItem(
@@ -178,14 +189,16 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
     // Sakura 本地大模型译文自然（约 1.26GB 首次下载），ML Kit 兜底。
     // 新标签按 Boss 规矩用中文硬编码，不进 i18n。
     HeadingItem(MR.strings.pref_page_translation)
+    // p36 与其它设置项同排版：小标题走 HeadingItem、选项
+    // 走 FlowRow 芯片（间距 8dp、左右 24dp，同
+    // SettingsChipRow），说明降为 bodySmall 次要色，
+    // 不再手写 Row 让芯片贴在一起、说明与标题同级。
     val engineChoice by viewModel.translationEngineChoice.collectFlowAsState()
-    Text(
-        text = "翻译引擎",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    HeadingItem("翻译引擎")
+    FlowRow(
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilterChip(
             selected = engineChoice == CompositeTranslationEngine.EngineChoice.Sakura,
@@ -205,10 +218,6 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             },
             label = { Text("ML Kit（兜底）") },
         )
-    }
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
         FilterChip(
             selected = engineChoice ==
                 CompositeTranslationEngine.EngineChoice.IndexTranslate,
@@ -230,22 +239,13 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             label = { Text("联网自定义") },
         )
     }
-    Text(
-        text = "联网翻译只发送识别出的日文文本、不发送图片；" +
-            "失败自动退回本地 Sakura。自定义接口在全局设置" +
-            "「数据与存储 → 日漫翻译」填写",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
     // p19 气泡渲染方式（Boss 自己选，默认白框盖字）。
     val bubbleRenderStyle by viewModel.bubbleRenderStyle.collectFlowAsState()
-    Text(
-        text = "气泡样式",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    HeadingItem("气泡样式")
+    FlowRow(
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilterChip(
             selected = bubbleRenderStyle == BubbleRenderStyle.WhiteBox,
@@ -259,16 +259,12 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         )
     }
     Text(
-        text = "去字修复擦掉原文、按气泡背景补色再写中文，更贴原气泡；" +
-            "背景太复杂的气泡自动退回白框。切换后新翻的页生效，" +
-            "已缓存的页按样式分别保存",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
-    Text(
-        text = "模型下载与译文缓存管理在全局设置「数据与存储 → 日漫翻译」",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        text = "联网翻译只发送识别出的日文文本、不发送图片，失败自动退回本地；" +
+            "去字修复背景太复杂时自动退回白框。看译图时长按画面看原图、" +
+            "松手恢复，右上角按钮切换原图/译图。模型下载、自定义接口与" +
+            "译文缓存管理在全局设置「数据与存储 → 日漫翻译」",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
     )
 }
-

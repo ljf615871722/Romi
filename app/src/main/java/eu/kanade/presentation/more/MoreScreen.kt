@@ -1,7 +1,23 @@
 package eu.kanade.presentation.more
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
@@ -42,6 +58,40 @@ fun MoreScreen(
     onClickAbout: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var showQrCode by remember { mutableStateOf(false) }
+
+    if (showQrCode) {
+        val qrBitmap = remember {
+            runCatching {
+                context.assets.open("alipay-qr.jpg").use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { showQrCode = false },
+            title = { Text("我的二维码") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("感谢大家的支持，枫漫因你们而更好。喜欢的话，扫码请我喝杯咖啡吧。")
+                    if (qrBitmap != null) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "我的二维码",
+                            modifier = Modifier.fillMaxWidth(),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    } else {
+                        Text("二维码图片加载失败")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQrCode = false }) {
+                    Text("关闭")
+                }
+            },
+        )
+    }
 
     Scaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
@@ -137,9 +187,9 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_support_us),
+                    title = "我的二维码",
                     icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
-                    onPreferenceClick = onClickSupport,
+                    onPreferenceClick = { showQrCode = true },
                 )
             }
             item {

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -12,17 +13,26 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -38,8 +48,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -47,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -96,7 +105,17 @@ fun overlayAxisLockedOffset(dx: Float, dy: Float, slopPx: Float): Offset {
  * 日漫本地翻译的译图覆盖层：全屏盖在阅读器上。
  * 未缩放时单指滑动翻页（翻页后自动翻译下一页，见
  * ReaderViewModel.onPageSelected）；双指缩放、缩放后拖动看图，
- * 双击复位；点右上角按钮或再点底栏"翻译"切回原图。
+ * 双击复位。
+ *
+ * p36 交互（对照 Sumi 三模式 / VeneraX 顶栏切换）：
+ * 右上角按钮在原图/译图间切换且不退出翻译模式（翻页
+ * 仍自动翻译）；长按画面预览对侧、松手恢复，长按
+ * 350ms 且位移不超 slop 才触发，滑动/缩放不误触。
+ * 退出翻译仍走底栏「译」。信息层级：平时左上只留
+ * 感叹号详情按钮，点开才看引擎/耗时/诊断/手势说明；
+ * 翻译中只留一张进度卡（去掉重复的中央转圈）。
+ * 样式对齐阅读器顶/底栏与页码牌：surface 0.88 底、
+ * shapes.large、outlineVariant 淡描边、onSurface 字。
  *
  * p6 手势重写（4.6.54 真机滑不动）：
  * - 只用一个 pointerInput：旧版滑动检测与 detectTapGestures
@@ -125,6 +144,16 @@ fun TranslatedPageOverlay(
     onSwipeForward: () -> Unit = {},
     onSwipeBackward: () -> Unit = {},
     onDismiss: () -> Unit,
+    // p32 主线程阻塞定位：覆盖层显示期间每秒在主线程
+    // delay(1000) 测漂移，实际间隔超 1250ms 说明主线程
+    // 被堵（后台推理抢 CPU/同步 IO），回调入操作日志。
+    onMainThreadStall: (Long) -> Unit = {},
+    // p36 原图/译图切换入操作日志（original=切到原图，
+    // peek=true 为长按预览、false 为按钮切换）。
+    onOriginalToggle: (Boolean, Boolean) -> Unit = { _, _ -> },
+    // p37 译图底色跟随阅读器背景色设置（含智能背景采样
+    // 色），不再写死黑色——白页上下不再是刺眼黑边。
+    backgroundColor: Color = Color.Black,
     modifier: Modifier = Modifier,
 ) {
     if (bitmap == null && !isTranslating) return
@@ -142,30 +171,81 @@ fun TranslatedPageOverlay(
         Animatable<Offset, AnimationVector2D>(Offset.Zero, Offset.VectorConverter)
     }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    // p36：showingOriginal 不随 bitmap 重置——切到原图后
+    // 翻页仍看原图、后台照常翻译，点「看译图」回来；
+    // 退出翻译（覆盖层离场）后自动复位。peeking 为长按
+    // 预览对侧，松手恢复。detailExpanded 点状态牌展开。
+    var showingOriginal by remember { mutableStateOf(false) }
+    var peeking by remember { mutableStateOf(false) }
+    var detailExpanded by remember(bitmap) { mutableStateOf(false) }
+    val effectiveOriginal = showingOriginal xor peeking
     val scope = rememberCoroutineScope()
     var lastTapTime by remember(bitmap) { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        var lastMs = System.currentTimeMillis()
+        while (true) {
+            delay(1_000L)
+            val nowMs = System.currentTimeMillis()
+            val driftMs = nowMs - lastMs - 1_000L
+            if (driftMs in 251L..10_000L) onMainThreadStall(driftMs)
+            lastMs = nowMs
+        }
+    }
     val thresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 24.dp.toPx() }
 
+    // p32 看原图点几次才切换：旧版 Button 是全屏手势 Box
+    // 的子组件，父级 awaitEachGesture 对每个事件全量
+    // consume()（含按钮区域的 down/up），与 Button 的
+    // clickable 抢同一手势，忙时点击被吞要多点几次。
+    // 对照 Compose 官方手势模型：子组件先消费、父级不应
+    // 全量 consume。现按钮移到手势层外做兄弟节点盖在
+    // 上层，事件先到按钮，手势层只管图面滑动/缩放。
+    Box(modifier = modifier.fillMaxSize()) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            // p26 黑屏转圈根治：翻译中（无译图）透明透出原图，
-            // 只留进度卡+转圈；有译图才黑底。旧逻辑全黑盖原图，
-            // 任一阶段慢都是黑屏干等，失败也看不了原图。
-            .background(if (bitmap != null) Color.Black else Color.Transparent)
+            // p26/p36：手势层本身透明；底色只在显示译图时
+            // 由内层图面 Box 承担（p37 跟随背景色设置/智能
+            // 背景），翻译中/看原图/长按预览时透出原图。
             .onSizeChanged { containerSize = it }
-            .pointerInput(bitmap, verticalSwipe, reversedSwipe, thresholdPx, tapSlopPx) {
+            .pointerInput(bitmap, showingOriginal, verticalSwipe, reversedSwipe, thresholdPx, tapSlopPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    var snapJob: kotlinx.coroutines.Job? = null
                     val downTime = down.uptimeMillis
                     var dragTotal = Offset.Zero
                     var multiTouch = false
                     var pressed = true
+                    var peeked = false
+                    // p36 长按预览：350ms 未动才切对侧，滑动/
+                    // 双指/缩放任一发生即取消，不与翻页抢手势。
+                    val peekJob = if (bitmap != null && scale <= 1.01f) {
+                        scope.launch {
+                            delay(350L)
+                            if (pressed && !multiTouch &&
+                                abs(dragTotal.x) < tapSlopPx &&
+                                abs(dragTotal.y) < tapSlopPx
+                            ) {
+                                peeking = true
+                                peeked = true
+                                onOriginalToggle(!showingOriginal, true)
+                            }
+                        }
+                    } else {
+                        null
+                    }
                     scope.launch { swipeOffset.stop() }
                     while (pressed) {
                         val event = awaitPointerEvent()
                         if (event.changes.size > 1) multiTouch = true
+                        if (multiTouch ||
+                            abs(dragTotal.x) >= tapSlopPx ||
+                            abs(dragTotal.y) >= tapSlopPx
+                        ) {
+                            peekJob?.cancel()
+                            if (peeking) peeking = false
+                        }
                         if (multiTouch || scale > 1.01f) {
                             // 缩放后才自由平移；缩回接近 1 时吸附复位，
                             // 防轻微捏合后整页被拖着跑不回位（p7）。
@@ -196,11 +276,20 @@ fun TranslatedPageOverlay(
                                 dragTotal.y,
                                 tapSlopPx,
                             )
-                            scope.launch { swipeOffset.snapTo(locked * 0.85f) }
+                            // p32 跟手合并：旧版每个 move 事件
+                            // launch 一个 snapTo 协程塞主线程队列，
+                            // 拖动时与点击/绘制抢帧；现取消上一
+                            // 个未执行 snap，只留最新位移。
+                            snapJob?.cancel()
+                            snapJob = scope.launch {
+                                swipeOffset.snapTo(locked * 0.85f)
+                            }
                         }
                         event.changes.forEach { it.consume() }
                         pressed = event.changes.any { it.pressed }
                     }
+                    peekJob?.cancel()
+                    if (peeking) peeking = false
                     if (multiTouch) {
                         scope.launch {
                             swipeOffset.animateTo(Offset.Zero, tween(180))
@@ -209,6 +298,8 @@ fun TranslatedPageOverlay(
                     }
                     val isTap = abs(dragTotal.x) < tapSlopPx &&
                         abs(dragTotal.y) < tapSlopPx
+                    // 长按预览松手只恢复，不算点按/双击。
+                    if (peeked && isTap) return@awaitEachGesture
                     if (isTap) {
                         if (downTime - lastTapTime in 1..300) {
                             scale = 1f
@@ -252,96 +343,187 @@ fun TranslatedPageOverlay(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (imageBitmap != null) {
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = stringResource(MR.strings.action_translate_page),
-                contentScale = ContentScale.Fit,
+        if (imageBitmap != null && !effectiveOriginal) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x + swipeOffset.value.x
-                        translationY = offset.y + swipeOffset.value.y
-                    },
-            )
+                    .background(if (bitmap != null) backgroundColor else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = stringResource(MR.strings.action_translate_page),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x + swipeOffset.value.x
+                            translationY = offset.y + swipeOffset.value.y
+                        },
+                )
+            }
         }
 
-        if (isTranslating && bitmap == null) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-        }
-
-        // p13 左上角常驻：引擎徽标 + 实时进度条（中文标签，
-        // 样式同诊断小字黑底白字，不挡右上角「看原图」）。
-        if (engineLabel != null || progressLabel != null) {
-            Column(
+    }
+        // p36 信息层级：左上同一位置只出现一个元素——
+        // 状态牌/进度卡在手势层外（同 p32 按钮），点击不被吞。
+        // 翻译中是进度卡，译图/原图时是状态小牌；
+        // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
+        val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        val cardBorder = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        )
+        if (isTranslating || progressLabel != null) {
+            Surface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(16.dp),
+                shape = MaterialTheme.shapes.large,
+                color = cardColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = cardBorder,
             ) {
-                if (engineLabel != null) {
-                    Text(
-                        text = "译：$engineLabel",
-                        color = Color.White,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-                if (progressLabel != null) {
-                    Column(
-                        modifier = Modifier
-                            .padding(top = if (engineLabel != null) 8.dp else 0.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    ) {
-                        Text(text = progressLabel, color = Color.White)
+                Column(
+                    modifier = Modifier
+                        .width(220.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = progressLabel ?: "翻译中…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
                         if (progressFraction != null) {
-                            LinearProgressIndicator(
-                                progress = { progressFraction },
+                            Text(
+                                text = "${(progressFraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .width(160.dp),
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .width(160.dp),
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (progressFraction != null) {
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp),
+                        )
+                    }
+                }
+            }
+        } else if (bitmap != null) {
+            Surface(
+                onClick = { detailExpanded = !detailExpanded },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(16.dp),
+                shape = MaterialTheme.shapes.large,
+                color = cardColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = cardBorder,
+            ) {
+                if (detailExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 280.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (engineLabel != null) {
+                                "译：$engineLabel"
+                            } else {
+                                "译图"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (diagnostics != null) {
+                            Text(
+                                text = diagnostics,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "长按画面看对侧，松手恢复；右上角按钮切换原图/译图",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    // Boss 定：感叹号详情按钮，平时只有它，
+                    // 引擎/耗时/失败原因点开才看。
+                    Text(
+                        text = "！",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
         }
-
-        if (diagnostics != null && bitmap != null) {
-            Text(
-                text = diagnostics,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-
-
+        // p36：按钮与顶/底栏、页码牌同一套（半透明 surface
+        // 小牌），不再是实心 primary 大按钮；翻译中无译图
+        // 可切，按钮作「取消」逃生口，仍在手势层外（p32）。
         Button(
-            onClick = onDismiss,
+            onClick = {
+                if (bitmap == null) {
+                    onDismiss()
+                } else {
+                    showingOriginal = !showingOriginal
+                    onOriginalToggle(showingOriginal, false)
+                }
+            },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(16.dp),
+            shape = MaterialTheme.shapes.large,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+            ),
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+                focusedElevation = 0.dp,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Text(stringResource(MR.strings.action_show_original_page))
+            Text(
+                text = when {
+                    bitmap == null -> "取消"
+                    showingOriginal -> "看译图"
+                    else -> stringResource(MR.strings.action_show_original_page)
+                },
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }

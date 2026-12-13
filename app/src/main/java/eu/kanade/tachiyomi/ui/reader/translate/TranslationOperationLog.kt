@@ -8,6 +8,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
@@ -27,6 +29,28 @@ class TranslationOperationLog(
 
     private val lock = ReentrantLock()
 
+    // p32 日志异步写：旧 log() 在调用线程同步 appendText
+    // （开文件+写+关+查长度），dismiss/重试在主线程调用，
+    // 渲染心跳每页约30行与主线程抢同一把锁（tryLock 最多
+    // 堵50ms），是点「看原图」迟钝/App 偶尔卡顿的嫌疑源。
+    // 现单线程有界队列异步落盘，log() 只入队立即返回，
+    // 队列满丢行（诊断工具不许反噬 UI）；时间戳入队时取，
+    // 顺序与时刻不变。readAll/clear 先排空队列再读。
+    private val writer = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(512),
+        { r -> Thread(r, "fengman-oplog").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    )
+
+    private fun flushQueue() {
+        try {
+            writer.submit { }.get(2L, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            // 排空失败不挡读日志。
+        }
+    }
+
     /**
      * p26 日志永不堵管线：旧 @Synchronized 在超 512KB 时锁内
      * readLines+writeText 全量重写，VM/管线/后台同时记日志
@@ -34,6 +58,12 @@ class TranslationOperationLog(
      * 直接丢弃这一行——日志是诊断工具，不许反噬翻译。
      */
     fun log(event: String, detail: String = "") {
+        val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+        val safe = detail.replace('\n', ' ').take(600)
+        writer.execute { writeLine(time, event, safe) }
+    }
+
+    private fun writeLine(time: String, event: String, safe: String) {
         val acquired = try {
             lock.tryLock(50L, TimeUnit.MILLISECONDS)
         } catch (e: InterruptedException) {
@@ -41,8 +71,6 @@ class TranslationOperationLog(
         }
         if (!acquired) return
         try {
-            val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
-            val safe = detail.replace('\n', ' ').take(600)
             file.appendText("$time $event${if (safe.isEmpty()) "" else " $safe"}\n")
             if (file.length() > MAX_BYTES) {
                 val lines = file.readLines()
@@ -56,6 +84,7 @@ class TranslationOperationLog(
     }
 
     fun readAll(): String {
+        flushQueue()
         lock.lock()
         return try {
             if (file.isFile) {
@@ -71,6 +100,7 @@ class TranslationOperationLog(
     }
 
     fun clear() {
+        flushQueue()
         lock.lock()
         try {
             file.delete()

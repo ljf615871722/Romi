@@ -110,6 +110,9 @@ fun Context.readerBackgroundColor(readerTheme: ReaderPreferences.ReaderTheme): I
     ReaderPreferences.ReaderTheme.BLACK -> Color.BLACK
     ReaderPreferences.ReaderTheme.GRAY -> ReaderGrayBackgroundColor
     ReaderPreferences.ReaderTheme.AUTOMATIC -> if (isNightMode()) ReaderGrayBackgroundColor else Color.WHITE
+    // p37 智能背景采样未到时的占位底色（同自动档）；
+    // 采样色到后由 ReaderActivity 覆盖，原图/译图共用。
+    ReaderPreferences.ReaderTheme.SMART -> if (isNightMode()) ReaderGrayBackgroundColor else Color.WHITE
 }
 
 /**
@@ -126,7 +129,9 @@ fun Context.createReaderThemeContext(): Context {
     val isDarkBackground = when (ReaderPreferences.ReaderTheme.fromValue(readerPreferences.readerTheme.get())) {
         ReaderPreferences.ReaderTheme.BLACK, ReaderPreferences.ReaderTheme.GRAY -> true
         // Automatic bg uses activity background by default
-        ReaderPreferences.ReaderTheme.AUTOMATIC -> when (themeMode) {
+        // p37 智能背景底色随页变，界面明暗跟自动档走，
+        // 不随每页翻转（顶/底栏小牌自带半透明底，不受影响）。
+        ReaderPreferences.ReaderTheme.AUTOMATIC, ReaderPreferences.ReaderTheme.SMART -> when (themeMode) {
             ThemeMode.SYSTEM -> applicationContext.isNightMode()
             else -> themeMode == ThemeMode.DARK
         }

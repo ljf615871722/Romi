@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -439,13 +440,35 @@ data object SettingsDataScreen : SearchableSettings {
                 onDismissRequest = { showLog = false },
                 title = { Text("翻译操作日志") },
                 text = {
-                    SelectionContainer(
-                        Modifier.verticalScroll(rememberScrollState()),
-                    ) {
-                        Text(logText)
+                    Column {
+                        SelectionContainer(
+                            Modifier.verticalScroll(rememberScrollState()),
+                        ) {
+                            Text(
+                                text = logText,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            )
+                        }
+                        // p36：清空是次要破坏性操作，收进内容区，
+                        // 不与关闭/复制同级堆在按钮行。
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        translator.clearOperationLog()
+                                    }
+                                    logText = "暂无记录"
+                                    refreshKey++
+                                }
+                            },
+                        ) { Text("清空日志") }
                     }
                 },
                 confirmButton = {
+                    TextButton(onClick = { showLog = false }) { Text("关闭") }
+                },
+                dismissButton = {
                     TextButton(
                         onClick = {
                             context.getSystemService<ClipboardManager>()
@@ -455,19 +478,6 @@ data object SettingsDataScreen : SearchableSettings {
                             context.toast("日志已复制")
                         },
                     ) { Text("复制") }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    translator.clearOperationLog()
-                                }
-                                logText = "暂无记录"
-                                refreshKey++
-                            }
-                        },
-                    ) { Text("清空") }
                 },
             )
         }
