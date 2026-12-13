@@ -231,6 +231,10 @@ class MangaPageTranslator(
         } catch (e: Throwable) {
             return PageTranslationResult.Failed(e, stage)
         }
+        // p14：ensure 耗时当场定格。旧 trace 在管线末尾用
+        // now-ensureStart 算，ensure10719ms 其实是全程耗时冒充
+        // （真机密页误报，ensure 本身毫秒级）。
+        val ensureMs = System.currentTimeMillis() - ensureStartMs
         if (!modelReady) return PageTranslationResult.ModelNotReady
         return try {
             stage = "OCR"
@@ -254,12 +258,24 @@ class MangaPageTranslator(
             val droppedContained = clean.size - clusters.size
             val droppedClusters = allClusters.size - clusters.size
             if (clusters.isEmpty()) return PageTranslationResult.NoTextFound
+            // p14 密页自适应截止：固定 12.8s 对 8 气泡/112 字
+            // 不够（生8.0s 超时退 ML Kit 实锤），普通页 2.5s 又
+            // 用不完。OCR 后按字数/气泡数估生成时长延长截止：
+            // 预填约1.8s + 80ms/字（真机密页约16字/s留余量）
+            // + 250ms/气泡，上限 24s；流式进度可见、逐气泡
+            // 上屏，长等不再是黑转圈。VM UI 封顶同步放宽。
+            val totalChars = clusters.sumOf { it.text.length }
+            val estimatedGenMs = 1_800L + totalChars * 80L + clusters.size * 250L
+            val adaptiveDeadlineMs = maxOf(
+                deadlineMs,
+                System.currentTimeMillis() + estimatedGenMs + RENDER_RESERVE_MS,
+            ).coerceAtMost(pipelineStartMs + MAX_PIPELINE_DEADLINE_MS)
             stage = "翻译"
             emitProgress(TranslationProgress("翻译中", 0, clusters.size))
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
-            val translateBudget = (deadlineMs - translateStart - RENDER_RESERVE_MS)
+            val translateBudget = (adaptiveDeadlineMs - translateStart - RENDER_RESERVE_MS)
                 .coerceAtLeast(1_200L)
             val translations = (engine as? CompositeTranslationEngine)
                 ?.translateWithBudget(clusters.map { it.text }, translateBudget) { partial ->
@@ -299,12 +315,12 @@ class MangaPageTranslator(
             val lowQuality = composite?.lastLowQuality == true ||
                 blocks.size < clusters.size
             val trace = buildString {
-                append("ensure${System.currentTimeMillis() - ensureStartMs}ms")
+                append("ensure${ensureMs}ms")
                 append(" ocrWait${recognition.lockWaitMs}ms")
                 append(" ocr${recognition.ocrMs}ms")
                 append(" tr${translateMs}ms")
-                append(" budget${PIPELINE_DEADLINE_MS}ms")
-                append(" left${deadlineMs - System.currentTimeMillis()}ms")
+                append(" budget${adaptiveDeadlineMs - pipelineStartMs}ms")
+                append(" left${adaptiveDeadlineMs - System.currentTimeMillis()}ms")
                 append(" blocks${blocks.size}/${clusters.size}")
                 append(if (lowQuality) " quality=low" else " quality=high")
                 if (recognition.terminated) append(" ocrTerminated=1")
@@ -542,6 +558,9 @@ class MangaPageTranslator(
 
     /** 命中返回缓存译图，未命中 null。IO 线程调用。 */
     fun cachedTranslatedPage(key: String): Bitmap? = pageCache.get(key)
+
+    /** 只查缓存存在不解码（p14优化，预翻译用）。 */
+    fun hasCachedTranslatedPage(key: String): Boolean = pageCache.has(key)
 
     /** 命中返回译图+质量标记（低质量命中后台重译）。 */
     fun cachedTranslatedPageWithQuality(key: String): TranslatedPageCache.CachedPage? =
@@ -892,6 +911,10 @@ class MangaPageTranslator(
         // 旧判据漏网被当台词译「哈…/哦」。白名单已在前面放行
         // こら/あっ/はい/うん，这里只认纯喘息音节组合。
         if (isBreathSoundEffect(cleaned)) return true
+        // p14 心跳/亲吻拟声词干漏网（どくん→「噗啾」上屏）：
+        // 无小字叠字特征的短纯假名拟声，靠词干认。台词标记/
+        // 白名单已先行放行，长度 ≤6 纯假名才判。
+        if (SOUND_EFFECT_STEMS.any { it in cleaned }) return true
         val allKatakana = cleaned.all { it in '\u30A0'..'\u30FF' }
         val hasSmallKana = cleaned.any { it in SMALL_KANA }
         val hasRepeat = (0 until cleaned.length - 1).any { i ->
@@ -926,6 +949,8 @@ class MangaPageTranslator(
     private companion object {
         /** 管线总截止（入口起算），VM 15s 封顶留解码/渲染余量。 */
         const val PIPELINE_DEADLINE_MS = 12_800L
+        /** p14 密页自适应截止上限（VM UI 封顶 30s 留余量）。 */
+        const val MAX_PIPELINE_DEADLINE_MS = 24_000L
         const val RENDER_RESERVE_MS = 800L
         const val GARBAGE_MAX_CONFIDENCE = 0.78f
 
@@ -956,6 +981,13 @@ class MangaPageTranslator(
 
         /** 常见拉丁短标识，判泄漏前先剔除。 */
         val LATIN_WHITELIST_REGEX = Regex("(?i)(?<![A-Za-z])(OK|NG|AI|H)(?![A-Za-z])")
+
+        /** p14 心跳/亲吻/摩擦拟声词干（短纯假名簇内含即判）。 */
+        val SOUND_EFFECT_STEMS = listOf(
+            "どき", "どく", "ばく", "ぱく", "ちゅ", "ぷち", "むに",
+            "ぎゅ", "きゅん", "ぴく", "びく", "ぞく", "ぶる", "がく",
+            "ドキ", "ドク", "バク", "チュ", "キュン", "ピク", "ゾク",
+        )
 
         /** 喘息拟声音节集。 */
         const val BREATH_KANA = "はあおんうぁぃぅぇぉっ"

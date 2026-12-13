@@ -436,19 +436,32 @@ class PpOcrMangaEngine(
 
         val pred = detHolder.run(input, longArrayOf(1, 3, rh.toLong(), rw.toLong()))
         // 诊断统计：两 tile 取 pmax 最大、pmean/imean 平均（p8 并发写加锁）
+        // p14优化：诊断统计抽样（每16取1）。旧逻辑全扫 pred
+        // 1.8M + input 5.4M 浮点，只为小字 pmean/imean。
         var pMax = 0f
         var pSum = 0.0
-        for (v in pred) {
+        var pCount = 0
+        var pi = 0
+        while (pi < pred.size) {
+            val v = pred[pi]
             if (v > pMax) pMax = v
             pSum += v
+            pCount++
+            pi += 16
         }
         var iSum = 0.0
-        for (v in input) iSum += v
+        var iCount = 0
+        var ii = 0
+        while (ii < input.size) {
+            iSum += input[ii]
+            iCount++
+            ii += 16
+        }
         synchronized(this) {
             if (pMax > detProbMax) detProbMax = pMax
             detTileCount++
-            detProbMean += ((pSum / pred.size).toFloat() - detProbMean) / detTileCount
-            detInputMean += ((iSum / input.size).toFloat() - detInputMean) / detTileCount
+            detProbMean += ((pSum / max(pCount, 1)).toFloat() - detProbMean) / detTileCount
+            detInputMean += ((iSum / max(iCount, 1)).toFloat() - detInputMean) / detTileCount
         }
         // pred: [1, 1, rh, rw] 概率图
         return dbPostProcess(pred, rw, rh, pageW, pageH)
@@ -649,8 +662,13 @@ class PpOcrMangaEngine(
     private suspend fun recognizeBatch(bitmap: Bitmap, boxes: List<DetBox>): List<OcrLine>? {
         if (!recBatchSupported || boxes.size < 2) return null
         return try {
-            val prepared = boxes.mapNotNull { prepareRecInput(bitmap, it.rect) }
-                .sortedBy { it.targetW }
+            // p14优化：裁剪/旋转/缩放/归一化逐行预处理旧逻辑
+            // 串行（25 行在 rec 计时内顺序跑），改并行；
+            // createBitmap 并发读同一源图安全。
+            val prepared = coroutineScope {
+                boxes.map { box -> async { prepareRecInput(bitmap, box.rect) } }
+                    .awaitAll().filterNotNull()
+            }.sortedBy { it.targetW }
             // 组间两路并发（单 session intra 2 线程，2x2=4 核）。
             val semaphore = Semaphore(2)
             val groupLines = coroutineScope {
@@ -714,9 +732,17 @@ class PpOcrMangaEngine(
         shape: LongArray,
         options: OrtSession.RunOptions,
     ): FloatArray {
-        val buffer = ByteBuffer.allocateDirect(input.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
+        // p14优化：direct buffer 线程内复用（det 单次 21MB，
+        // 每页 allocateDirect+清零是纯浪费）；并发 run 各线程
+        // 一份，grow-only。put 后 position 须归零供 tensor 读。
+        val needed = input.size * 4
+        var raw = directBufferCache.get()
+        if (raw == null || raw.capacity() < needed) {
+            raw = ByteBuffer.allocateDirect(needed).order(ByteOrder.nativeOrder())
+            directBufferCache.set(raw)
+        }
+        raw.clear()
+        val buffer = raw.asFloatBuffer()
         buffer.put(input)
         buffer.rewind()
         OnnxTensor.createTensor(env, buffer, shape).use { tensor ->
@@ -731,6 +757,9 @@ class PpOcrMangaEngine(
     }
 
     private companion object {
+        /** runModel direct buffer 线程内缓存（p14优化）。 */
+        val directBufferCache = ThreadLocal<ByteBuffer>()
+
         const val DET_MODEL = "manga-ocr/manga_det_fp32.onnx"
         const val REC_MODEL = "manga-ocr/manga_rec_fp32.onnx"
         const val DICT_FILE = "manga-ocr/ppocrv6_dict.txt"

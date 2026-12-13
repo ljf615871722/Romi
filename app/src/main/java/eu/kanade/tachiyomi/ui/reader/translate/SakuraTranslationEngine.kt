@@ -196,6 +196,11 @@ class SakuraTranslationEngine(
             return texts.map { "" }
         }
         val deadlineMs = startMs + budgetMs
+        // p14 超时保留已解析气泡：result 提到 deferred 外，
+        // 超时快照返回，不再全空串整页退 ML Kit。
+        val sharedResult = java.util.concurrent.atomic.AtomicReference(
+            MutableList(texts.size) { "" },
+        )
         val deferred = inferenceScope.async {
             try {
                 val loadStart = System.currentTimeMillis()
@@ -205,7 +210,14 @@ class SakuraTranslationEngine(
                 // 超时+推理超时的直接推手；真推理本身即预热。
                 // warmup 只保留在空闲预载（preload）里。
                 val loadMs = System.currentTimeMillis() - loadStart
-                val result = MutableList(texts.size) { "" }
+                val result = sharedResult.get()
+                // p14优化：流式每 token 回调旧逻辑每块都全量解析+
+                // 整页重绘（source.copy 全页），与 decode 抢带宽/CPU。
+                // 节流：气泡数增加立即上屏，同气泡内文字增长
+                // 最多 200ms 刷一次；共享结果仍每块同步（超时带走）。
+                var lastEmitMs = 0L
+                var lastEmitBubbles = -1
+                var lastEmitSnapshot: List<String>? = null
                 val chunks = chunkIndices(texts)
                 var genMs = 0L
                 var outChars = 0
@@ -246,9 +258,23 @@ class SakuraTranslationEngine(
                                 SakuraPrompt.parseOutput(partial, chunkTexts.size)
                             val snapshot = result.toMutableList()
                             chunk.forEachIndexed { i, index ->
-                                parsedPartial.getOrNull(i)?.let { snapshot[index] = it }
+                                parsedPartial.getOrNull(i)?.let {
+                                    snapshot[index] = it
+                                    // p14 同步写共享结果：单块流式
+                                    // 中途超时也能带走已出气泡。
+                                    result[index] = it
+                                }
                             }
-                            if (snapshot.any { it.isNotBlank() }) onPartial(snapshot)
+                            val bubbles = snapshot.count { it.isNotBlank() }
+                            val nowMs = System.currentTimeMillis()
+                            if (bubbles > 0 && snapshot != lastEmitSnapshot &&
+                                (bubbles != lastEmitBubbles || nowMs - lastEmitMs >= 200L)
+                            ) {
+                                lastEmitMs = nowMs
+                                lastEmitBubbles = bubbles
+                                lastEmitSnapshot = snapshot
+                                onPartial(snapshot)
+                            }
                         }
                         } catch (e: Throwable) {
                             logcat(LogPriority.WARN, e) { "Sakura partial callback failed" }
@@ -311,13 +337,17 @@ class SakuraTranslationEngine(
                 ?: run {
                     // 超时：模型可能复读生成到上限或 native 卡住。
                     // 熔断 Sakura，本页逐条回退 ML Kit，绝不无限转圈。
-                    inferencePoisoned = true
-                    poisonedUntilMs = System.currentTimeMillis() + POISON_MS
+                    // 已流式出气泡说明 native 在正常生成、tMax
+                    // 会真停，不熔断连累下一页；零产出才熔断。
+                    if (sharedResult.get().all { it.isBlank() }) {
+                        inferencePoisoned = true
+                        poisonedUntilMs = System.currentTimeMillis() + POISON_MS
+                    }
                     lastFailureReason = "推理超时"
                     logcat(LogPriority.WARN) {
                         "Sakura inference timeout budget=${budgetMs}ms, circuit open"
                     }
-                    texts.map { "" }
+                    sharedResult.get().toList()
                 }
         } catch (e: CancellationException) {
             // 用户翻页/退出取消等待；native 后台继续，锁由 finally 释放，
@@ -394,7 +424,9 @@ class SakuraTranslationEngine(
     private fun chunkIndices(texts: List<String>): List<List<Int>> {
         // 三方讨论采纳：≤15 气泡整页一次（上下文连贯、decode 总量不变），
         // 超长页才分块保部分交付。流式上屏/预翻译下一页留 p9。
-        if (texts.size <= WHOLE_PAGE_MAX_BLOCKS) return listOf(texts.indices.toList())
+        if (texts.size <= WHOLE_PAGE_MAX_BLOCKS &&
+            texts.sumOf { it.length } <= MAX_WHOLE_PAGE_CHARS
+        ) return listOf(texts.indices.toList())
         val chunks = mutableListOf<List<Int>>()
         var current = mutableListOf<Int>()
         var chars = 0
@@ -420,12 +452,13 @@ class SakuraTranslationEngine(
             // （按硬件并发数开满，含调度开销且与 OCR 线程抢核）。
             // decode 是内存带宽瓶颈（Q5_K_S 每 token 读约 1.26GB
             // 权重），4 线程足够喂满带宽；prefill 是计算瓶颈给 6。
-            // ctx 2048→1536：整页 prompt+输出约 600-900 token，
-            // KV cache 减 1/4，加载与注意力开销都降。
+            // ctx 1536（p14优化落地旧注释意图）：整页 prompt+输出
+            // 约 600-900 token，KV 减 1/4；超长页 chunkIndices
+            // 按字数分块保不溢出。
             loadedThreads = preferredThreads()
             val params = ModelParameters()
                 .setModel(modelFile.absolutePath)
-                .setCtxSize(2048)
+                .setCtxSize(1536)
                 .setThreads(loadedThreads)
                 .setThreadsBatch(8)
                 .setBatchSize(512)
@@ -460,7 +493,12 @@ class SakuraTranslationEngine(
                     .withTemperature(0.1f)
                     .withTopP(0.3f)
                     .withNPredict(16)
-                    .withStopStrings("<|im_end|>", "<|endoftext|>"),
+                    .withStopStrings("<|im_end|>", "<|endoftext|>")
+                    // p14优化：warmup 带 cachePrompt/slot0，
+                    // system 前缀 KV 留在 slot，首翻 prefill 只付
+                    // 气泡部分（旧 warmup 素参数不留前缀）。
+                    .withCachePrompt(true)
+                    .withSlotId(0),
             )
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "Sakura warmup failed" }
@@ -560,14 +598,23 @@ class SakuraTranslationEngine(
         model = null
     }
 
+    @Volatile
+    private var modelReadyCached = false
+
     private fun isModelReady(): Boolean {
         val file = modelFile
-        if (!file.isFile || file.length() < MIN_MODEL_BYTES) return false
+        if (!file.isFile || file.length() < MIN_MODEL_BYTES) {
+            modelReadyCached = false
+            return false
+        }
+        // p14：魔数校验只做一次缓存，每页 ensure 只 stat 文件
+        // （旧逻辑每页开 1.26GB 文件读魔数，虽毫秒级也免了）。
+        if (modelReadyCached) return true
         return try {
             file.inputStream().use { input ->
                 val magic = ByteArray(4)
                 input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF"
-            }
+            }.also { modelReadyCached = it }
         } catch (e: Throwable) {
             false
         }
@@ -685,6 +732,9 @@ class SakuraTranslationEngine(
         const val WHOLE_PAGE_MAX_BLOCKS = 15
         const val MAX_CHUNK_BLOCKS = 10
         const val MAX_CHUNK_CHARS = 220
+
+        /** 整页一次的原文字数上限（p14优化，配 ctx1536 不溢出）。 */
+        const val MAX_WHOLE_PAGE_CHARS = 280
 
         /** 跑一块至少要留的预算，不够就部分降级。 */
         const val MIN_CHUNK_MS = 1_500L

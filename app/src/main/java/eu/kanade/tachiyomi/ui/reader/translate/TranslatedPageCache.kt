@@ -77,6 +77,12 @@ class TranslatedPageCache(
         return CachedPage(bitmap, lowQualityFile(key).isFile)
     }
 
+    /** 是否有译图缓存（不解码，p14优化：预翻译查缓存旧逻辑
+     *  get() 全解码 JPEG 只为判空，纯浪费）。 */
+    @Synchronized
+    fun has(key: String): Boolean =
+        imageFile(key).let { it.isFile && it.length() > 0L }
+
     /** 该页缓存是否为低质量（不解码，只查标记）。 */
     @Synchronized
     fun isLowQuality(key: String): Boolean =

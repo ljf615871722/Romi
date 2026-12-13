@@ -114,13 +114,22 @@ class CompositeTranslationEngine(
             }
         }
         val sakuraBudget = budgetMs - FALLBACK_RESERVE_MS
-        val sakuraResults = if (sakuraBudget < MIN_SAKURA_BUDGET_MS) {
+        // p14 流式已出气泡保留：旧逻辑 Sakura 超时返回全空串，
+        // 已逐气泡上屏的译文被整页丢弃退 ML Kit（密页实锤）。
+        // 快照每份 partial，超时/异常时用最新快照打底。
+        val partialSnapshot = java.util.concurrent.atomic.AtomicReference<List<String>>()
+        val sakuraResultsRaw = if (sakuraBudget < MIN_SAKURA_BUDGET_MS) {
             sakura.markBudgetSkipped()
             texts.map { "" }
         } else {
             try {
                 withTimeoutOrNull(sakuraBudget) {
-                    sakura.translate(texts, sakuraBudget, onPartial)
+                    sakura.translate(texts, sakuraBudget, { partial ->
+                        partialSnapshot.set(partial)
+                        try { onPartial?.invoke(partial) } catch (e: Throwable) {
+                            logcat(LogPriority.WARN, e) { "Partial callback failed" }
+                        }
+                    })
                 } ?: texts.map { "" }
             } catch (e: CancellationException) {
                 throw e
@@ -128,6 +137,11 @@ class CompositeTranslationEngine(
                 logcat(LogPriority.WARN, e) { "Sakura translate failed, ML Kit fallback" }
                 texts.map { "" }
             }
+        }
+        // 超时全空但流式已出部分：用快照打底，只补缺失气泡。
+        val snapshot = partialSnapshot.get().orEmpty()
+        val sakuraResults = sakuraResultsRaw.mapIndexed { index, text ->
+            text.ifBlank { snapshot.getOrNull(index).orEmpty() }
         }
         // 罗马音泄漏（soko 类）按失败条目逐条回退，不上屏（p7）。
         val cleaned = sakuraResults.map {
@@ -142,7 +156,7 @@ class CompositeTranslationEngine(
         // p12 截断补译：n_predict 截断缺的气泡用 ML Kit 补上
         // （空白框比风格割裂更伤阅读）；非截断的部分交付仍
         // 留空不混排（采纳清单）。补译页标低质量入缓存重译。
-        if (missing.size < texts.size && sakura.lastTruncated) {
+        if (missing.size < texts.size) {
             val remainingMs = budgetMs - (System.currentTimeMillis() - startMs)
             val filled = cleaned.toMutableList()
             try {
@@ -160,18 +174,17 @@ class CompositeTranslationEngine(
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "ML Kit truncation fill failed" }
             }
-            lastEngineUsed =
+            lastEngineUsed = if (sakura.lastTruncationInfo.isNotEmpty()) {
                 "Sakura(${sakura.lastTruncationInfo}补${missing.size})"
+            } else {
+                "Sakura(部分${texts.size - missing.size}/${texts.size}补${missing.size})"
+            }
             lastLowQuality = true
             return filled
         }
-        // 部分交付（采纳清单）：Sakura 有成功条目就保留、空缺留空
-        // 不逐条混 ML Kit（风格割裂伤自然）；ML Kit 只整页兜底。
-        if (missing.size < texts.size) {
-            lastEngineUsed = "Sakura(部分${texts.size - missing.size}/${texts.size})"
-            lastLowQuality = true
-            return cleaned
-        }
+        // p14：部分交付不再留空（漏气泡日文上屏实锤 blocks8/10），
+        // 缺失气泡一律 ML Kit 补并标低质量后台重译；整页无
+        // Sakura 结果才整页 ML Kit 兜底（下方）。
         val remaining = budgetMs - (System.currentTimeMillis() - startMs)
         var mlKitError = ""
         val fallback = try {
