@@ -169,6 +169,14 @@ class ReaderViewModel(
     private var backgroundRetranslateJob: Job? = null
     private var translatedPageKey: String? = null
 
+    // p25 代次守卫：同页重试 pageKey 相同，旧 job 的 UI
+    // 超时/进度/partial 回调若晚到，会覆盖新一轮已成功的
+    // Showing 并弹「UI超时」对话框（真机 18:07:31 联网
+    // 成功 4s 后仍弹超时实锤）。每轮 start/dismiss 递增
+    // 代次，旧代次一切结果与回调一律丢弃。
+    @Volatile
+    private var translationGeneration: Long = 0L
+
     // p20：最近一次翻译进度文案，UI 超时失败原因带段
     // （卡在识别/翻译哪一步），不许只有「UI超时:30s」。
     @Volatile
@@ -1113,6 +1121,7 @@ class ReaderViewModel(
         prefetchTranslationJob?.cancel()
         backgroundRetranslateJob?.cancel()
         translatedPageKey = pageKey(page)
+        val generation = ++translationGeneration
         lastTranslationProgressLabel = "准备中"
         mutableTranslationState.value = PageTranslationState.Translating()
         // p13 bitmap 所有权定案：显示层 bitmap 绝不 recycle，交 GC。
@@ -1131,7 +1140,7 @@ class ReaderViewModel(
         translationJob = viewModelScope.launch {
             val key = translatedPageKey
             val work = async(Dispatchers.IO) {
-                runTranslationPipeline(page, cacheKey)
+                runTranslationPipeline(page, cacheKey, generation)
             }
             val outcome = try {
                 withTimeoutOrNull(30_000L) { work.await() }
@@ -1139,16 +1148,32 @@ class ReaderViewModel(
                 work.cancel()
                 throw e
             }
-            if (translatedPageKey != key) return@launch
+            // p25：旧代次（已被重试/翻页/关翻译取代）的超时
+            // 与结果绝不覆盖当前状态，成功后不弹旧超时框。
+            if (translatedPageKey != key ||
+                translationGeneration != generation
+            ) {
+                return@launch
+            }
             if (outcome == null) {
                 work.cancel()
                 logcat(LogPriority.WARN) { "Manga page translation UI timeout 30s" }
+                mangaPageTranslator.logOperation(
+                    "UI超时",
+                    "段=${lastTranslationProgressLabel} 代次=$generation",
+                )
                 // p17：已流式上屏部分气泡时绝不整页失败——保留
                 // partial 译图交付（低质量，后台重译/下次补全），
                 // 只有零产出才报 UI 超时。
                 val partial = mutableTranslationState.value
                     as? PageTranslationState.Showing
-                if (partial != null) {
+                if (partial != null && partial.progress == null) {
+                    // p25：终版译图已上屏（管线成功日志已记），
+                    // 超时计时器晚到只记日志，绝不覆盖成功态。
+                    logcat(LogPriority.WARN) {
+                        "Manga page translation UI timeout after success, ignored"
+                    }
+                } else if (partial != null) {
                     mutableTranslationState.value = partial.copy(
                         diagnostics = "部分交付（UI超时保留已译气泡）",
                         engineLabel = "Sakura 翻译(部分)",
@@ -1175,11 +1200,26 @@ class ReaderViewModel(
     private suspend fun runTranslationPipeline(
         page: ReaderPage,
         cacheKey: String,
+        generation: Long,
     ): PageTranslationState {
         // 翻译的任何失败（包括 ORT/ML Kit 抛的 Error，如
         // UnsatisfiedLinkError、NoClassDefFoundError）都只能变成错误提示，
         // 绝不能带崩阅读器。native 层 SIGABRT 抓不住，靠 proguard keep 规则防。
+        // p26 阶段进度：查缓存/解码/渲染各阶段都报进度，
+        // 任一阶段慢都不再是无文案黑屏转圈；代次守卫同 p25。
+        fun emitStage(stage: String) {
+            if (translatedPageKey == pageKey(page) &&
+                translationGeneration == generation &&
+                mutableTranslationState.value !is PageTranslationState.Showing
+            ) {
+                lastTranslationProgressLabel = stage
+                mutableTranslationState.value = PageTranslationState.Translating(
+                    TranslationProgress(stage),
+                )
+            }
+        }
         return try {
+            emitStage("查缓存中")
             // 持久缓存优先：下次再看同一本直接秒出译图，
             // 不跑 OCR/Sakura；原图还没加载好也能出缓存。
             val cachedPage = mangaPageTranslator.cachedTranslatedPageWithQuality(cacheKey)
@@ -1216,6 +1256,7 @@ class ReaderViewModel(
             if (page.status != Page.State.Ready || page.stream == null) {
                 return PageTranslationState.Error(TranslationError.PageNotReady)
             }
+            emitStage("解码中")
             val bitmap = decodePageBitmap(page)
                 ?: return PageTranslationState.Error(
                     TranslationError.Failed,
@@ -1231,7 +1272,9 @@ class ReaderViewModel(
             val result = mangaPageTranslator.translatePage(
                 bitmap,
                 onProgress = { progress ->
-                    if (translatedPageKey == pageKey(page)) {
+                    if (translatedPageKey == pageKey(page) &&
+                        translationGeneration == generation
+                    ) {
                         lastProgress = progress
                         lastTranslationProgressLabel = progress.label
                         // partial 译图已上屏时不退回纯转圈状态，
@@ -1243,11 +1286,17 @@ class ReaderViewModel(
                     }
                 },
             ) { blocks ->
-                if (translatedPageKey == pageKey(page) && !bitmap.isRecycled) {
+                if (translatedPageKey == pageKey(page) &&
+                    translationGeneration == generation &&
+                    !bitmap.isRecycled
+                ) {
+                    // p26 流式 partial 强制白框：回调在 Sakura
+                    // 生成线程上下文同步执行，去字修复逐像素
+                    // 循环会卡生成/看门狗误判停滞；终版才去字。
                     val partial = TranslatedPageRenderer.render(
                         bitmap,
                         blocks,
-                        mangaPageTranslator.bubbleRenderStyle(),
+                        BubbleRenderStyle.WhiteBox,
                     )
                     partial.prepareToDraw()
                     mutableTranslationState.value = PageTranslationState.Showing(
@@ -1266,27 +1315,44 @@ class ReaderViewModel(
             // 渲染完无引用即被 GC，native 内存由系统回收。
             when (result) {
                 is PageTranslationResult.Success -> {
-                    val translated = TranslatedPageRenderer.render(
-                        bitmap,
-                        result.blocks,
-                        mangaPageTranslator.bubbleRenderStyle(),
+                    // p26 渲染阶段进度+硬界：去字修复截止2.5s，
+                    // 超限/超时退白框（渲染器配额），统计入日志
+                    // 定案；旧逻辑渲染无界无进度，联网心跳停在
+                    // 4s/8s 后黑屏转圈至 UI 超时30s。
+                    val renderStyle = mangaPageTranslator.bubbleRenderStyle()
+                    emitStage(
+                        if (renderStyle == BubbleRenderStyle.Inpaint) {
+                            "去字修复中"
+                        } else {
+                            "绘制译文中"
+                        },
+                    )
+                    val (translated, renderStats) =
+                        TranslatedPageRenderer.renderWithStats(
+                            bitmap,
+                            result.blocks,
+                            renderStyle,
+                            inpaintDeadlineMs =
+                                System.currentTimeMillis() + 2_500L,
+                        )
+                    mangaPageTranslator.logOperation(
+                        "渲染",
+                        "样式=$renderStyle 耗时=${renderStats.elapsedMs}ms " +
+                            "修复=${renderStats.inpainted} " +
+                            "退白框=${renderStats.whiteBoxFallback} " +
+                            "像素=${renderStats.inpaintPixels}",
                     )
                     translated.prepareToDraw()
-                    // 后台写缓存不阻塞阅读：传副本与显示图隔离，
-                    // appScope 保证退出阅读器也写完，下次打开命中。
-                    // p13：副本写完只断引用交 GC，不 recycle。
-                    val copy = translated.copy(
-                        translated.config ?: Bitmap.Config.ARGB_8888,
-                        false,
-                    )
-                    if (copy != null) {
-                        appScope.launch(Dispatchers.IO) {
-                            mangaPageTranslator.cacheTranslatedPage(
-                                cacheKey,
-                                copy,
-                                result.lowQuality,
-                            )
-                        }
+                    // 后台写缓存不阻塞阅读，appScope 保证退出
+                    // 阅读器也写完。p26 去冗余整图 copy：译图
+                    // 渲染后不可变、显示层绝不 recycle（p13），
+                    // compress 只读同一 bitmap 安全，省16MB级拷贝。
+                    appScope.launch(Dispatchers.IO) {
+                        mangaPageTranslator.cacheTranslatedPage(
+                            cacheKey,
+                            translated,
+                            result.lowQuality,
+                        )
                     }
                     PageTranslationState.Showing(
                         translated,
@@ -1342,6 +1408,9 @@ class ReaderViewModel(
                         bitmap,
                         result.blocks,
                         mangaPageTranslator.bubbleRenderStyle(),
+                        // p26 后台渲染同样有界，不抢本页 CPU 无界跑。
+                        inpaintDeadlineMs =
+                            System.currentTimeMillis() + 2_500L,
                     )
                     mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
                     // p13：译图只断引用交 GC，绝不 recycle。
@@ -1412,6 +1481,8 @@ class ReaderViewModel(
                                 bitmap,
                                 result.blocks,
                                 mangaPageTranslator.bubbleRenderStyle(),
+                                inpaintDeadlineMs =
+                                    System.currentTimeMillis() + 2_500L,
                             )
                             mangaPageTranslator.cacheTranslatedPage(
                                 cacheKey,
@@ -1454,6 +1525,7 @@ class ReaderViewModel(
         // （取消回调/锁释放排队）才切状态，点看原图要等一拍。
         translationModeActive = false
         translatedPageKey = null
+        translationGeneration++
         mutableTranslationState.value = PageTranslationState.Idle
         prefetchTranslationJob?.cancel()
         backgroundRetranslateJob?.cancel()

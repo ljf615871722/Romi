@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -251,7 +252,10 @@ class CompositeTranslationEngine(
             // 进度文案不再假卡 0%。
             val onlineSegment = withContext(onlineDispatcher) {
                 coroutineScope {
-                    val heartbeat = launch {
+                    // p26 心跳移出 onlineDispatcher：2 线程池只跑
+                    // 联网等待/超时恢复，心跳 delay 恢复不再排队
+                    // 被池饿死（心跳停走假象来源之一）。
+                    val heartbeat = launch(Dispatchers.Default) {
                         var waitedSec = 0
                         while (isActive) {
                             delay(1_000L)
@@ -314,16 +318,21 @@ class CompositeTranslationEngine(
                         val filled = cleaned.toMutableList()
                         var mlKitErr = ""
                         try {
-                            val fillResults = withTimeoutOrNull(
-                                remainingMs.coerceIn(
-                                    600L,
-                                    FALLBACK_RESERVE_MS,
-                                ),
-                            ) {
-                                mlKit.translate(
-                                    missing.map { texts[it] },
-                                    priority,
-                                )
+                            // p26 MLKit 补缺切 Default：其逐条 async
+                            // 不再继承 onlineDispatcher 2 线程池，
+                            // Task 回调恢复不与联网超时恢复抢池。
+                            val fillResults = withContext(Dispatchers.Default) {
+                                withTimeoutOrNull(
+                                    remainingMs.coerceIn(
+                                        600L,
+                                        FALLBACK_RESERVE_MS,
+                                    ),
+                                ) {
+                                    mlKit.translate(
+                                        missing.map { texts[it] },
+                                        priority,
+                                    )
+                                }
                             }
                             if (fillResults != null) {
                                 missing.forEachIndexed { i, index ->

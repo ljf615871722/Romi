@@ -54,20 +54,32 @@ class OnlineTranslationEngine(private val context: Context) {
 
     // p22 B站连翻3页后转圈：本页+预翻译下两页+后台重译
     // 三路打免费接口（连翻3页约9个请求），触发限流/服务端
-    // 排队，后续请求陪等到预算。联网全局串行：同一时刻只
-    // 一个请求在途；后台拿不到锁直接放弃不排队，本页取消
-    // 后台后等锁封顶3s，拿不到快速退 ML Kit 不转圈。
-    private val onlineMutex = Mutex()
+    // 排队，后续请求陪等到预算。联网串行：同一时刻只一个
+    // 请求在途；后台拿不到锁直接放弃不排队，本页取消后台
+    // 后等锁封顶1.5s，拿不到快速退 ML Kit 不转圈。
+    // p26 串行锁按接口地址分开：B站后台请求不堵智谱本页，
+    // 反之亦然（旧全局单锁跨 provider 互堵）。
+    private val onlineMutexes = ConcurrentHashMap<String, Mutex>()
+    private fun onlineMutexFor(baseUrl: String): Mutex =
+        onlineMutexes.getOrPut(baseUrl) { Mutex() }
     // p22 连续失败短熔断：连败2次熔断30s（HTTP412/429
     // 限流信号立即熔断45s），熔断期直接返回走 ML Kit，
     // 不再每页陪等8s转圈；成功清零。按接口地址分开计，
     // B站熔断不连坐智谱。
     private val consecutiveFailures = ConcurrentHashMap<String, Int>()
     private val circuitOpenUntilMs = ConcurrentHashMap<String, Long>()
-    // p22 请求间隔：上一请求结束至少间隔1s再发下一请求，
-    // 给免费接口喘息；后台间隔未到直接放弃，本页最多等
-    // 间隔剩余（<=1s）不额外转圈。
-    @Volatile private var lastOnlineFinishedMs = 0L
+    // p22 请求间隔：上一请求结束至少间隔再发下一请求，给
+    // 免费接口喘息；后台间隔未到直接放弃，本页最多等间隔
+    // 剩余不额外转圈。p26 按接口分开记时刻且分档：智谱
+    // 免费档并发约1易 429 保持1s，B站连翻5页成功实证
+    // 较宽松降至500ms（熔断仍兜底限流）。
+    private val lastOnlineFinishedMs = ConcurrentHashMap<String, Long>()
+    private fun minRequestGapMs(baseUrl: String): Long =
+        if (baseUrl.contains("bigmodel.cn")) {
+            MIN_REQUEST_GAP_MS
+        } else {
+            MIN_REQUEST_GAP_FAST_MS
+        }
 
     // p21 看门狗：预算+0.5s 仍无回调（OkHttp 回调线程被占/
     // socket 假死）强制 resume 超时结果并断 call，不靠
@@ -151,14 +163,19 @@ class OnlineTranslationEngine(private val context: Context) {
                 .forEach { it.key.cancel() }
         }
         var locked = false
+        val onlineMutex = onlineMutexFor(circuitKey)
+        // p26 预算分层：等锁+间隔耗时从总预算扣，请求段
+        // callTimeout/看门狗按剩余算，不再三方各算8s竞争。
+        val translateStartMs = System.currentTimeMillis()
+        var requestSent = false
         try {
-            // p22 全局串行：后台 tryLock 拿不到直接放弃；
-            // 本页等锁封顶3s（后台已被取消，正常毫秒级释放），
+            // p22 串行：后台 tryLock 拿不到直接放弃；本页等锁
+            // 封顶1.5s（后台已被取消，正常毫秒级释放），
             // 超时快速退 ML Kit，绝不排队转圈。
             locked = if (priority == TranslationPriority.Background) {
                 onlineMutex.tryLock()
             } else {
-                withTimeoutOrNull(3_000L) { onlineMutex.lock(); true } ?: false
+                withTimeoutOrNull(1_500L) { onlineMutex.lock(); true } ?: false
             }
             if (!locked) {
                 return Result(
@@ -170,21 +187,35 @@ class OnlineTranslationEngine(private val context: Context) {
                     },
                 )
             }
-            // p22 请求间隔1s：后台未到直接放弃，本页等剩余。
-            val gapMs = MIN_REQUEST_GAP_MS -
-                (System.currentTimeMillis() - lastOnlineFinishedMs)
-            if (gapMs > 0L && lastOnlineFinishedMs > 0L) {
+            // p22 请求间隔：后台未到直接放弃，本页等剩余。
+            val lastFinishedMs = lastOnlineFinishedMs[circuitKey] ?: 0L
+            val gapMs = minRequestGapMs(circuitKey) -
+                (System.currentTimeMillis() - lastFinishedMs)
+            if (gapMs > 0L && lastFinishedMs > 0L) {
                 if (priority == TranslationPriority.Background) {
                     return Result(texts.map { "" }, "后台让路本页")
                 }
                 delay(gapMs)
             }
-            val result = translateInternal(texts, config, timeoutMs, priority)
+            // p26 剩余预算不足1.2s不发请求：发了也必超时，
+            // 还会被误记失败触发熔断。直接快速退 ML Kit。
+            val remainingMs = timeoutMs -
+                (System.currentTimeMillis() - translateStartMs)
+            if (remainingMs < 1_200L) {
+                return Result(texts.map { "" }, "联网排队超时")
+            }
+            requestSent = true
+            val result = translateInternal(texts, config, remainingMs, priority)
             recordOnlineOutcome(circuitKey, result)
             return result
         } finally {
             if (locked) {
-                lastOnlineFinishedMs = System.currentTimeMillis()
+                // 只有真发过请求才更新间隔时刻，让路/排队
+                // 放弃不惩罚下一请求。
+                if (requestSent) {
+                    lastOnlineFinishedMs[circuitKey] =
+                        System.currentTimeMillis()
+                }
                 onlineMutex.unlock()
             }
             if (priority == TranslationPriority.Foreground) {
@@ -201,9 +232,14 @@ class OnlineTranslationEngine(private val context: Context) {
             circuitOpenUntilMs.remove(circuitKey)
             return
         }
-        // 被本页取消的后台请求不记失败，不连坐熔断。
+        // p26 假失败不记熔断：被本页取消、后台让路、排队
+        // 超时（请求根本没发/被本地调度吃掉预算）都不是
+        // 接口故障，旧逻辑计入连败会把正常连翻误熔断30s
+        // 整段跌 ML Kit（三方讨论 Gemini 指出）。
         if (result.error.contains("Canceled") ||
-            result.error.contains("后台让路")
+            result.error.contains("后台让路") ||
+            result.error.contains("联网排队超时") ||
+            result.error.contains("联网熔断中")
         ) {
             return
         }
@@ -427,6 +463,7 @@ class OnlineTranslationEngine(private val context: Context) {
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
         private const val MIN_REQUEST_GAP_MS = 1_000L
+        private const val MIN_REQUEST_GAP_FAST_MS = 500L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }

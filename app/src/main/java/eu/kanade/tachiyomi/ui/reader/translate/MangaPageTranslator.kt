@@ -448,6 +448,28 @@ class MangaPageTranslator(
                         onPartialBlocks(blocks)
                     }
                 }
+            // p26 阶段进度不断线：联网心跳在联网段结束时取消，
+            // 旧逻辑此后到渲染完成无任何进度，文案定格「联网
+            // 已等4s/8s」像卡死（真机黑屏转圈定案）。翻译段
+            // 一结束立即报下一阶段并记日志，下次超时看日志
+            // 最后阶段即定案卡在翻译还是渲染。
+            if (compositeResult != null) {
+                emitProgress(
+                    TranslationProgress(
+                        "翻译完成，绘制中",
+                        clusters.size,
+                        clusters.size,
+                    ),
+                )
+                if (priority == TranslationPriority.Foreground) {
+                    operationLog.log(
+                        "翻译段结束",
+                        "引擎=${compositeResult.engineUsed} " +
+                            "耗时=${System.currentTimeMillis() - translateStart}ms " +
+                            "气泡=${clusters.size}",
+                    )
+                }
+            }
             val translations = compositeResult?.texts ?: run {
                 emitProgress(TranslationProgress("翻译中", 0, clusters.size))
                 withTimeoutOrNull(translateBudget) {

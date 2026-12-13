@@ -8,6 +8,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * p23 翻译操作日志（Boss 要求：干什么了都有记录，方便查）。
@@ -23,8 +25,21 @@ class TranslationOperationLog(
     private val file: File
         get() = File(context.filesDir, FILE_NAME)
 
-    @Synchronized
+    private val lock = ReentrantLock()
+
+    /**
+     * p26 日志永不堵管线：旧 @Synchronized 在超 512KB 时锁内
+     * readLines+writeText 全量重写，VM/管线/后台同时记日志
+     * 会跨线程互卡且协程取消无效。现 tryLock 50ms 拿不到
+     * 直接丢弃这一行——日志是诊断工具，不许反噬翻译。
+     */
     fun log(event: String, detail: String = "") {
+        val acquired = try {
+            lock.tryLock(50L, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            false
+        }
+        if (!acquired) return
         try {
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
             val safe = detail.replace('\n', ' ').take(600)
@@ -35,27 +50,45 @@ class TranslationOperationLog(
             }
         } catch (e: Exception) {
             // 日志失败绝不影响翻译。
+        } finally {
+            lock.unlock()
         }
     }
 
-    @Synchronized
-    fun readAll(): String = try {
-        if (file.isFile) file.readText().ifBlank { "暂无记录" } else "暂无记录"
-    } catch (e: Exception) {
-        "读取失败"
+    fun readAll(): String {
+        lock.lock()
+        return try {
+            if (file.isFile) {
+                file.readText().ifBlank { "暂无记录" }
+            } else {
+                "暂无记录"
+            }
+        } catch (e: Exception) {
+            "读取失败"
+        } finally {
+            lock.unlock()
+        }
     }
 
-    @Synchronized
     fun clear() {
+        lock.lock()
         try {
             file.delete()
         } catch (e: Exception) {
             // 忽略
+        } finally {
+            lock.unlock()
         }
     }
 
-    @Synchronized
-    fun sizeBytes(): Long = if (file.isFile) file.length() else 0L
+    fun sizeBytes(): Long {
+        lock.lock()
+        return try {
+            if (file.isFile) file.length() else 0L
+        } finally {
+            lock.unlock()
+        }
+    }
 
     companion object {
         private const val FILE_NAME = "translation-operation-log.txt"

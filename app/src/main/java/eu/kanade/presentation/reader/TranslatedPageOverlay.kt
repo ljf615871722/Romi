@@ -150,7 +150,10 @@ fun TranslatedPageOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            // p26 黑屏转圈根治：翻译中（无译图）透明透出原图，
+            // 只留进度卡+转圈；有译图才黑底。旧逻辑全黑盖原图，
+            // 任一阶段慢都是黑屏干等，失败也看不了原图。
+            .background(if (bitmap != null) Color.Black else Color.Transparent)
             .onSizeChanged { containerSize = it }
             .pointerInput(bitmap, verticalSwipe, reversedSwipe, thresholdPx, tapSlopPx) {
                 awaitEachGesture {

@@ -52,15 +52,21 @@ class TranslatedPageCache(
     data class CachedPage(val bitmap: Bitmap, val lowQuality: Boolean)
 
     /** 命中返回译图 Bitmap（显示层绝不 recycle，断引用交 GC，p13 定案），未命中/损坏返回 null。 */
-    @Synchronized
     fun get(key: String): Bitmap? = getWithQuality(key)?.bitmap
 
-    /** 命中返回译图+质量标记，未命中/损坏返回 null。 */
-    @Synchronized
+    /**
+     * 命中返回译图+质量标记，未命中/损坏返回 null。
+     * p26 拆锁：旧逻辑锁内 decodeFile 整图，后台 put 锁内
+     * compress 时本页查缓存被 synchronized 死堵且协程取消
+     * 无效（假预算）。现锁内只查文件/标记，解码在锁外。
+     */
     fun getWithQuality(key: String): CachedPage? {
-        purgeOldVersions()
         val file = imageFile(key)
-        if (!file.isFile || file.length() == 0L) return null
+        val lowQuality = synchronized(this) {
+            purgeOldVersions()
+            if (!file.isFile || file.length() == 0L) return null
+            lowQualityFile(key).isFile
+        }
         val bitmap = try {
             BitmapFactory.decodeFile(file.absolutePath)
         } catch (e: Exception) {
@@ -69,12 +75,12 @@ class TranslatedPageCache(
         }
         if (bitmap == null) {
             // 损坏文件删掉，下次重新翻译写入，不反复命中坏文件。
-            file.delete()
+            synchronized(this) { file.delete() }
             return null
         }
         // LRU touch：最近看过的页最后淘汰。
         file.setLastModified(System.currentTimeMillis())
-        return CachedPage(bitmap, lowQualityFile(key).isFile)
+        return CachedPage(bitmap, lowQuality)
     }
 
     /** 是否有译图缓存（不解码，p14优化：预翻译查缓存旧逻辑
@@ -102,36 +108,52 @@ class TranslatedPageCache(
      * 不留半截文件冒充命中。bitmap 由调用方保证写入期间不 recycle
      * （VM 传的是副本）。
      */
-    @Synchronized
     fun put(key: String, bitmap: Bitmap, lowQuality: Boolean = false) {
-        purgeOldVersions()
         try {
             dir.mkdirs()
-            val tmp = File(dir, "v${CACHE_VERSION}_$key.tmp")
+            // purge 必须在写 tmp 前（它会清 .tmp 残留）。
+            synchronized(this) { purgeOldVersions() }
+            // p26 拆锁：JPEG compress（数百 ms 级）在锁外做，
+            // tmp 文件名带 nanoTime 防并发写同键互踩；锁内只
+            // 做改名/标记/淘汰，本页查缓存不再被压缩堵住。
+            val tmp = File(
+                dir,
+                "v${CACHE_VERSION}_$key.${System.nanoTime()}.tmp",
+            )
             FileOutputStream(tmp).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             }
-            val target = imageFile(key)
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-            noTextFile(key).delete()
-            // 质量标记与译图同生共死：高质量覆盖删标记，
-            // 低质量写入建标记等后台重译。
-            if (lowQuality) {
-                lowQualityFile(key).apply {
-                    if (!exists()) createNewFile()
-                    setLastModified(System.currentTimeMillis())
+            synchronized(this) {
+                val target = imageFile(key)
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
                 }
-            } else {
-                lowQualityFile(key).delete()
+                noTextFile(key).delete()
+                // 质量标记与译图同生共死：高质量覆盖删标记，
+                // 低质量写入建标记等后台重译。
+                if (lowQuality) {
+                    lowQualityFile(key).apply {
+                        if (!exists()) createNewFile()
+                        setLastModified(System.currentTimeMillis())
+                    }
+                } else {
+                    lowQualityFile(key).delete()
+                }
+                // p26 trim 全扫降频：listFiles 扫数千文件不必
+                // 每写一页都做，每 20 次写入扫一次，超限最多
+                // 多留 19 页，2GB 上限语义不变。
+                if (++putsSinceTrim >= TRIM_EVERY_PUTS) {
+                    putsSinceTrim = 0
+                    trimToLimit()
+                }
             }
-            trimToLimit()
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Cache translated page failed" }
         }
     }
+
+    private var putsSinceTrim = 0
 
     @Synchronized
     fun putNoText(key: String) {
@@ -242,6 +264,9 @@ class TranslatedPageCache(
 
         /** 2GB 上限，设置页可见占用、可清空。 */
         const val MAX_BYTES = 2L * 1024 * 1024 * 1024
+
+        /** p26 每写入多少页做一次 LRU 全扫淘汰。 */
+        private const val TRIM_EVERY_PUTS = 20
 
         private val FILE_NAME_REGEX = Regex("""v\d+_(-?\d+)-.+\.(jpg|notext|lowq)""")
 

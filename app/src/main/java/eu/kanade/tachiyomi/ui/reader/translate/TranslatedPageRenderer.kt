@@ -38,11 +38,40 @@ enum class BubbleRenderStyle { WhiteBox, Inpaint }
 
 object TranslatedPageRenderer {
 
+    /**
+     * p26 渲染统计（入操作日志定案）：去字修复成功/退白框框数、
+     * 实际处理像素、总耗时。下次 UI 超时看日志有无渲染行、
+     * 退白框数即可定案卡在哪段、配额是否生效。
+     */
+    data class RenderStats(
+        val inpainted: Int = 0,
+        val whiteBoxFallback: Int = 0,
+        val inpaintPixels: Long = 0L,
+        val elapsedMs: Long = 0L,
+    )
+
     fun render(
         source: Bitmap,
         blocks: List<TranslatedBlock>,
         style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
-    ): Bitmap {
+        inpaintDeadlineMs: Long = Long.MAX_VALUE,
+    ): Bitmap = renderWithStats(source, blocks, style, inpaintDeadlineMs).first
+
+    /**
+     * p26 去字修复黑屏转圈根治（三方讨论定案）：旧渲染无预算、
+     * 无进度、不可取消，联网 4s 结束后心跳取消、文案定格，
+     * 逐像素修复吞掉剩余 26s+ 直至 UI 超时。现给硬界：
+     * 整页像素配额 + 单框配额 + 截止时刻（每框检查），
+     * 超限/超时该框退白框，绝不整页失败、绝不无界转圈。
+     * [inpaintDeadlineMs] 为 System.currentTimeMillis 墙钟截止。
+     */
+    fun renderWithStats(
+        source: Bitmap,
+        blocks: List<TranslatedBlock>,
+        style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
+        inpaintDeadlineMs: Long = Long.MAX_VALUE,
+    ): Pair<Bitmap, RenderStats> {
+        val renderStartMs = System.currentTimeMillis()
         val result = source.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(result)
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -61,15 +90,34 @@ object TranslatedPageRenderer {
             .toMutableList()
         resolveOverlaps(boxes, source.width, source.height)
         boxes.sortByDescending { it.box.width() * it.box.height() }
+        var inpainted = 0
+        var whiteBoxFallback = 0
+        var inpaintPixels = 0L
         for (placed in boxes) {
-            if (style == BubbleRenderStyle.Inpaint &&
-                drawInpainted(canvas, source, result, placed)
+            val area = placed.box.width().toLong() *
+                placed.box.height().toLong()
+            // p26 硬界：超整页/单框像素配额或已过截止时刻，
+            // 该框直接退白框，不进逐像素循环。
+            val inpaintAllowed = style == BubbleRenderStyle.Inpaint &&
+                area <= MAX_INPAINT_BOX_PIXELS &&
+                inpaintPixels + area <= MAX_INPAINT_PAGE_PIXELS &&
+                System.currentTimeMillis() < inpaintDeadlineMs
+            if (inpaintAllowed &&
+                drawInpainted(canvas, source, result, placed, inpaintDeadlineMs)
             ) {
+                inpainted++
+                inpaintPixels += area
                 continue
             }
+            if (style == BubbleRenderStyle.Inpaint) whiteBoxFallback++
             drawPlaced(canvas, source.width, placed, boxPaint, borderPaint)
         }
-        return result
+        return result to RenderStats(
+            inpainted = inpainted,
+            whiteBoxFallback = whiteBoxFallback,
+            inpaintPixels = inpaintPixels,
+            elapsedMs = System.currentTimeMillis() - renderStartMs,
+        )
     }
 
     private class PlacedBox(
@@ -154,6 +202,7 @@ object TranslatedPageRenderer {
         source: Bitmap,
         result: Bitmap,
         placed: PlacedBox,
+        deadlineMs: Long = Long.MAX_VALUE,
     ): Boolean {
         return try {
             val box = placed.box
@@ -175,18 +224,42 @@ object TranslatedPageRenderer {
                 ?: return false
             val rightColor = edgeMedian(pixels, w, h, w - 1 - inset, horizontal = false)
                 ?: return false
-            val feather = 8f
-            for (y in 0 until h) {
+            // p26 提速：旧循环每像素 4 次 blendColor（每次 6 次
+            // Color 通道拆解），数百万像素即十秒级。现行/列渐变色
+            // 预计算 O(w+h)，内区 alpha=1 直填（1 次位运算混合），
+            // 只在 8px 羽化带做与原像素混合；每 64 行查截止时刻，
+            // 超时返回 false 退白框（尚未 setPixels，原图无损）。
+            val feather = 8
+            val rowColors = IntArray(h) { y ->
                 val v = if (h <= 1) 0f else y.toFloat() / (h - 1)
+                blendColor(topColor, bottomColor, v)
+            }
+            val colColors = IntArray(w) { x ->
+                val u = if (w <= 1) 0f else x.toFloat() / (w - 1)
+                blendColor(leftColor, rightColor, u)
+            }
+            for (y in 0 until h) {
+                if (y % 64 == 0 &&
+                    System.currentTimeMillis() >= deadlineMs
+                ) {
+                    return false
+                }
+                val rowColor = rowColors[y]
+                val edgeY = min(y, h - 1 - y)
+                val base = y * w
                 for (x in 0 until w) {
-                    val u = if (w <= 1) 0f else x.toFloat() / (w - 1)
                     // 双线性：上下边色纵向混合与左右边色横向混合取均值
-                    val vertical = blendColor(topColor, bottomColor, v)
-                    val horizontal = blendColor(leftColor, rightColor, u)
-                    val fill = blendColor(vertical, horizontal, 0.5f)
-                    val edgeDist = min(min(x, w - 1 - x), min(y, h - 1 - y)).toFloat()
-                    val alpha = (edgeDist / feather).coerceIn(0f, 1f)
-                    pixels[y * w + x] = blendColor(pixels[y * w + x], fill, alpha)
+                    val fill = blendHalf(rowColor, colColors[x])
+                    val edgeDist = min(edgeY, min(x, w - 1 - x))
+                    pixels[base + x] = if (edgeDist >= feather) {
+                        fill
+                    } else {
+                        blendColor(
+                            pixels[base + x],
+                            fill,
+                            edgeDist.toFloat() / feather,
+                        )
+                    }
                 }
             }
             result.setPixels(pixels, 0, w, left, top, w, h)
@@ -265,6 +338,11 @@ object TranslatedPageRenderer {
         if (far.toFloat() / samples.size > 0.40f) return null
         return Color.rgb(r, g, b)
     }
+
+    /** p26 两色均值位运算（两色 alpha 均为 FF）：逐像素热路径用。 */
+    private fun blendHalf(a: Int, b: Int): Int =
+        (((a and 0xFEFEFE) + (b and 0xFEFEFE)) ushr 1) or
+            (0xFF shl 24)
 
     private fun blendColor(a: Int, b: Int, t: Float): Int {
         val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt()
@@ -392,4 +470,12 @@ object TranslatedPageRenderer {
 
     /** 试排字号低于此值才加宽（原图像素单位）。 */
     private const val READABLE_TEXT_SIZE = 30f
+
+    /**
+     * p26 去字修复像素配额：整页最多处理 250 万像素、单框
+     * 最多 60 万像素，超限退白框。正常气泡框远小于此，
+     * 只有异常大框/密页才触发，保证渲染段有界。
+     */
+    const val MAX_INPAINT_PAGE_PIXELS = 2_500_000L
+    const val MAX_INPAINT_BOX_PIXELS = 600_000L
 }
