@@ -51,7 +51,7 @@ class TranslatedPageCache(
     /** 缓存命中结果：译图 + 是否低质量（待后台重译）。 */
     data class CachedPage(val bitmap: Bitmap, val lowQuality: Boolean)
 
-    /** 命中返回译图 Bitmap（调用方负责 recycle），未命中/损坏返回 null。 */
+    /** 命中返回译图 Bitmap（显示层绝不 recycle，断引用交 GC，p13 定案），未命中/损坏返回 null。 */
     @Synchronized
     fun get(key: String): Bitmap? = getWithQuality(key)?.bitmap
 

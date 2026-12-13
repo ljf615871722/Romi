@@ -29,6 +29,48 @@ data class TranslatedBlock(
 )
 
 /**
+ * p13 翻译实时进度（Boss 反馈：没进度、不知道哪个源翻的）：
+ * 阶段（准备中/识别中/翻译中）+ 气泡 done/total 逐个上屏计数。
+ * total=0 表示该阶段气泡数未知（识别中），进度条不定式。
+ */
+data class TranslationProgress(
+    val stage: String,
+    val done: Int = 0,
+    val total: Int = 0,
+) {
+    /** 0..1；total 未知时 null，UI 走不定式进度条。 */
+    val fraction: Float?
+        get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+
+    /** 上屏文案：翻译中 3/8 气泡 · 38% / 识别中… */
+    val label: String
+        get() = if (total > 0) {
+            "$stage $done/$total 气泡 · ${(fraction!! * 100).toInt()}%"
+        } else {
+            "$stage…"
+        }
+}
+
+/**
+ * p13 引擎来源小标签：把诊断里的原始引擎串（Sakura /
+ * Sakura(部分3/5) / MLKit(回退:推理超时) / MLKit(设置)，后接
+ * Sakura 分段耗时）收成常驻徽标文案，不带耗时。缓存页由
+ * ViewModel 直接给「缓存译文」，不走这里。
+ */
+fun translationEngineLabel(raw: String): String {
+    val head = raw.trim().substringBefore(' ')
+    return when {
+        head.isEmpty() -> ""
+        head == "Sakura" -> "Sakura 翻译"
+        head.startsWith("Sakura(") ->
+            "Sakura 翻译" + head.removePrefix("Sakura").replace(":", "：")
+        head.startsWith("MLKit") ->
+            "ML Kit 翻译" + head.removePrefix("MLKit").replace(":", "：")
+        else -> head
+    }
+}
+
+/**
  * 临时可见诊断（2026-12-12）：译图页角落小字显示，Boss 截图即可判断
  * 走的哪个 OCR 引擎、检出/保留多少行。质量稳定后删。
  */
@@ -65,6 +107,9 @@ data class TranslationDiagnostics(
      */
     val trace: String = "",
 ) {
+    /** p13 常驻引擎徽标文案（Sakura 翻译 / ML Kit 翻译（回退：…））。 */
+    val engineLabel: String get() = translationEngineLabel(translationEngine)
+
     fun format(): String =
         "$engineName 检出$detectedLines 保留$keptLines 过滤$filteredLines " +
             "丢簇$droppedClusters(拟声$droppedSoundEffects" +
@@ -147,8 +192,18 @@ class MangaPageTranslator(
 
     suspend fun translatePage(
         bitmap: Bitmap,
+        onProgress: ((TranslationProgress) -> Unit)? = null,
         onPartialBlocks: ((List<TranslatedBlock>) -> Unit)? = null,
     ): PageTranslationResult {
+        // p13 进度回调异常隔离：UI 侧抛错绝不杀管线（同 p10
+        // onPartial 隔离教训）。
+        fun emitProgress(progress: TranslationProgress) {
+            try {
+                onProgress?.invoke(progress)
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Translation progress callback failed" }
+            }
+        }
         // p8 总截止：管线入口起 12.8s（VM 15s 封顶留解码/渲染余量）。
         // 各段预算从截止倒推，不再各段上限相加超过总封顶——
         // 旧账 OCR4+等锁3.5+推理9+回退2.5=19s，经常失败主因。
@@ -166,6 +221,7 @@ class MangaPageTranslator(
         }
         // ensureModel 只给 1.5s：模型已就绪时瞬时返回；没就绪
         // 等下载不如直接报未就绪/走回退，不吃翻译预算。
+        emitProgress(TranslationProgress("准备中"))
         var stage = "模型检查"
         val ensureStartMs = System.currentTimeMillis()
         val modelReady = try {
@@ -178,6 +234,7 @@ class MangaPageTranslator(
         if (!modelReady) return PageTranslationResult.ModelNotReady
         return try {
             stage = "OCR"
+            emitProgress(TranslationProgress("识别中"))
             val recognition = recognizeWithFallback(bitmap, deadlineMs)
             stage = "聚类过滤"
             val allClusters = clusterLines(recognition.lines)
@@ -198,6 +255,7 @@ class MangaPageTranslator(
             val droppedClusters = allClusters.size - clusters.size
             if (clusters.isEmpty()) return PageTranslationResult.NoTextFound
             stage = "翻译"
+            emitProgress(TranslationProgress("翻译中", 0, clusters.size))
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
@@ -207,16 +265,21 @@ class MangaPageTranslator(
                 ?.translateWithBudget(clusters.map { it.text }, translateBudget) { partial ->
                     // p9 流式逐气泡上屏：已译出的气泡先贴框显示，
                     // 剩余气泡保持原文，整页完成后再出终版。
-                    if (onPartialBlocks != null) {
-                        val blocks = clusters.mapIndexedNotNull { index, cluster ->
-                            val text = partial.getOrNull(index).orEmpty()
-                            if (text.isBlank() || !isUsableTranslation(text)) {
-                                null
-                            } else {
-                                TranslatedBlock(cluster.rect, cluster.text, text, cluster.confidence)
-                            }
+                    val blocks = clusters.mapIndexedNotNull { index, cluster ->
+                        val text = partial.getOrNull(index).orEmpty()
+                        if (text.isBlank() || !isUsableTranslation(text)) {
+                            null
+                        } else {
+                            TranslatedBlock(cluster.rect, cluster.text, text, cluster.confidence)
                         }
-                        if (blocks.isNotEmpty()) onPartialBlocks(blocks)
+                    }
+                    // p13 实时进度：已上屏气泡数/总气泡数，先报
+                    // 进度再贴图，ViewModel partial 状态带同一计数。
+                    emitProgress(
+                        TranslationProgress("翻译中", blocks.size, clusters.size),
+                    )
+                    if (onPartialBlocks != null && blocks.isNotEmpty()) {
+                        onPartialBlocks(blocks)
                     }
                 }
                 ?: withTimeoutOrNull(translateBudget) {

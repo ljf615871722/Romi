@@ -12,11 +12,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +38,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -108,6 +113,13 @@ fun TranslatedPageOverlay(
     bitmap: Bitmap?,
     isTranslating: Boolean,
     diagnostics: String? = null,
+    // p13 实时进度（Boss 反馈：没进度、不知道哪个源翻的）：
+    // progressLabel 如「翻译中 3/8 气泡 · 38%」/「识别中…」，
+    // fraction 为 null 时进度条不定式；engineLabel 为常驻引擎
+    // 徽标（Sakura 翻译/ML Kit 翻译（回退：…）/缓存译文）。
+    progressLabel: String? = null,
+    progressFraction: Float? = null,
+    engineLabel: String? = null,
     verticalSwipe: Boolean = true,
     reversedSwipe: Boolean = false,
     onSwipeForward: () -> Unit = {},
@@ -252,8 +264,57 @@ fun TranslatedPageOverlay(
             )
         }
 
-        if (isTranslating) {
+        if (isTranslating && bitmap == null) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+
+        // p13 左上角常驻：引擎徽标 + 实时进度条（中文标签，
+        // 样式同诊断小字黑底白字，不挡右上角「看原图」）。
+        if (engineLabel != null || progressLabel != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(16.dp),
+            ) {
+                if (engineLabel != null) {
+                    Text(
+                        text = "译：$engineLabel",
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                if (progressLabel != null) {
+                    Column(
+                        modifier = Modifier
+                            .padding(top = if (engineLabel != null) 8.dp else 0.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(text = progressLabel, color = Color.White)
+                        if (progressFraction != null) {
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .width(160.dp),
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .width(160.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (diagnostics != null && bitmap != null) {

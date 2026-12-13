@@ -330,10 +330,21 @@ class ReaderActivity : BaseActivity() {
                     )
                 }
                 val overlayReadingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
+                // p13 实时进度+引擎徽标：翻译中取 Translating 的
+                // 进度，流式上屏取 Showing 带的进度，终版只留徽标。
+                val translationProgress = when (val ts = translationState) {
+                    is ReaderViewModel.PageTranslationState.Translating -> ts.progress
+                    is ReaderViewModel.PageTranslationState.Showing -> ts.progress
+                    else -> null
+                }
                 TranslatedPageOverlay(
                     bitmap = (translationState as? ReaderViewModel.PageTranslationState.Showing)?.bitmap,
                     isTranslating = translationState is ReaderViewModel.PageTranslationState.Translating,
                     diagnostics = (translationState as? ReaderViewModel.PageTranslationState.Showing)?.diagnostics,
+                    progressLabel = translationProgress?.label,
+                    progressFraction = translationProgress?.fraction,
+                    engineLabel = (translationState as? ReaderViewModel.PageTranslationState.Showing)
+                        ?.engineLabel,
                     verticalSwipe = overlayReadingMode.direction == ReadingMode.Direction.Vertical,
                     reversedSwipe = overlayReadingMode == ReadingMode.RIGHT_TO_LEFT,
                     onSwipeForward = { viewer?.moveForward() },

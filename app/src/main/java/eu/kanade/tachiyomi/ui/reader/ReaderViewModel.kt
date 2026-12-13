@@ -48,6 +48,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationResult
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationProgress
 import eu.kanade.tachiyomi.ui.reader.translate.TranslatedPageRenderer
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -1073,18 +1074,13 @@ class ReaderViewModel(
         translationJob?.cancel()
         // 预翻译与本页抢锁/CPU，翻页时先停预翻译保本页。
         prefetchTranslationJob?.cancel()
-        val previous = mutableTranslationState.value as? PageTranslationState.Showing
         translatedPageKey = pageKey(page)
-        mutableTranslationState.value = PageTranslationState.Translating
-        // p12：旧译图延迟回收，UI 可能还在画这一帧。
-        previous?.bitmap?.let { old ->
-            appScope.launch(Dispatchers.IO) {
-                delay(3_000)
-                if (old !== (mutableTranslationState.value as? PageTranslationState.Showing)?.bitmap) {
-                    old.recycle()
-                }
-            }
-        }
+        mutableTranslationState.value = PageTranslationState.Translating()
+        // p13 bitmap 所有权定案：显示层 bitmap 绝不 recycle，交 GC。
+        // p12 旧译图延迟 3s 回收仍崩：Compose 绘制/重组时序不可控，
+        // 旧图可能仍被 Painter 持有绘制（真机 4.6.61 Canvas:
+        // trying to use a recycled bitmap，BitmapPainter.onDraw）。
+        // 翻页/流式替换/关翻译一律只断引用，native 内存由 GC 回收。
         val cacheKey = translationCacheKey(page)
         // p9：不在此预载（与本页 OCR/推理抢 CPU 且占锁，
         // 真机等锁超时实锤）；预载已提前到阅读器 init。
@@ -1141,9 +1137,14 @@ class ReaderViewModel(
                     return PageTranslationState.Showing(
                         cachedPage.bitmap,
                         "缓存命中(低质量,后台重译中) · 秒出 · 译:缓存",
+                        engineLabel = "缓存译文（低质量，后台重译中）",
                     )
                 }
-                return PageTranslationState.Showing(cachedPage.bitmap, "缓存命中 · 秒出 · 译:缓存")
+                return PageTranslationState.Showing(
+                    cachedPage.bitmap,
+                    "缓存命中 · 秒出 · 译:缓存",
+                    engineLabel = "缓存译文",
+                )
             }
             if (mangaPageTranslator.isNoTextCached(cacheKey)) {
                 return PageTranslationState.Error(TranslationError.NoTextFound)
@@ -1160,15 +1161,34 @@ class ReaderViewModel(
                     "解码:BitmapNull",
                 )
             // p9 流式逐气泡上屏：Sakura 译出一个气泡先贴一个，
-            // 不整页等完。中间图延迟回收，防 UI 还在画就被 recycle。
-            val partialBitmaps = mutableListOf<Bitmap>()
-            val result = mangaPageTranslator.translatePage(bitmap) { blocks ->
+            // 不整页等完。p13：中间图绝不 recycle（曾延迟 3s 批量
+            // 回收，最后一张 partial 可能仍在显示/绘制中即被回收，
+            // 真机 Canvas recycled bitmap 崩溃），替换时只断引用交 GC。
+            // p13 实时进度：管线报阶段/气泡计数，翻页后旧页回调
+            // 靠 pageKey 守卫丢弃；partial 上屏带同一计数。
+            var lastProgress = TranslationProgress("识别中")
+            val result = mangaPageTranslator.translatePage(
+                bitmap,
+                onProgress = { progress ->
+                    if (translatedPageKey == pageKey(page)) {
+                        lastProgress = progress
+                        // partial 译图已上屏时不退回纯转圈状态，
+                        // 进度由随后的 partial Showing 带出。
+                        if (mutableTranslationState.value !is PageTranslationState.Showing) {
+                            mutableTranslationState.value =
+                                PageTranslationState.Translating(progress)
+                        }
+                    }
+                },
+            ) { blocks ->
                 if (translatedPageKey == pageKey(page) && !bitmap.isRecycled) {
                     val partial = TranslatedPageRenderer.render(bitmap, blocks)
-                    partialBitmaps += partial
                     mutableTranslationState.value = PageTranslationState.Showing(
                         partial,
                         "翻译中…已译${blocks.size}气泡",
+                        // 流式 partial 只来自 Sakura 逐气泡生成。
+                        engineLabel = "Sakura 翻译中",
+                        progress = lastProgress,
                     )
                 }
             }
@@ -1177,17 +1197,12 @@ class ReaderViewModel(
             // （native 跑超 20s 或等锁后才读图，真机 recycled
             // 实锤）；OCR 引擎已各自防御副本，源图只供渲染，
             // 渲染完无引用即被 GC，native 内存由系统回收。
-            if (partialBitmaps.isNotEmpty()) {
-                appScope.launch(Dispatchers.IO) {
-                    delay(3_000)
-                    partialBitmaps.forEach { it.recycle() }
-                }
-            }
             when (result) {
                 is PageTranslationResult.Success -> {
                     val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
-                    // 后台写缓存不阻塞阅读：传副本防显示图被 recycle，
+                    // 后台写缓存不阻塞阅读：传副本与显示图隔离，
                     // appScope 保证退出阅读器也写完，下次打开命中。
+                    // p13：副本写完只断引用交 GC，不 recycle。
                     val copy = translated.copy(
                         translated.config ?: Bitmap.Config.ARGB_8888,
                         false,
@@ -1199,10 +1214,14 @@ class ReaderViewModel(
                                 copy,
                                 result.lowQuality,
                             )
-                            if (copy !== translated) copy.recycle()
                         }
                     }
-                    PageTranslationState.Showing(translated, result.diagnostics.format())
+                    PageTranslationState.Showing(
+                        translated,
+                        result.diagnostics.format(),
+                        engineLabel = result.diagnostics.engineLabel
+                            .ifEmpty { null },
+                    )
                 }
                 PageTranslationResult.ModelNotReady ->
                     PageTranslationState.Error(TranslationError.ModelNotReady)
@@ -1243,7 +1262,7 @@ class ReaderViewModel(
                 if (result is PageTranslationResult.Success && !result.lowQuality) {
                     val translated = TranslatedPageRenderer.render(bitmap, result.blocks)
                     mangaPageTranslator.cacheTranslatedPage(cacheKey, translated, false)
-                    if (translated !== bitmap) translated.recycle()
+                    // p13：译图只断引用交 GC，绝不 recycle。
                     logcat(LogPriority.INFO) { "Low-quality cache retranslated: $cacheKey" }
                 }
             } catch (e: Throwable) {
@@ -1288,7 +1307,7 @@ class ReaderViewModel(
                             translated,
                             result.lowQuality,
                         )
-                        if (translated !== bitmap) translated.recycle()
+                        // p13：译图只断引用交 GC，绝不 recycle。
                     }
                     // p10：预翻译失败/无字不写缓存，防一次忙碌或
                     // 异常把该页永久钉成无字；翻到时实时重翻。
@@ -1314,14 +1333,9 @@ class ReaderViewModel(
         translationJob?.cancel()
         translationJob = null
         translatedPageKey = null
-        val showing = mutableTranslationState.value as? PageTranslationState.Showing
         mutableTranslationState.value = PageTranslationState.Idle
-        showing?.bitmap?.let { old ->
-            appScope.launch(Dispatchers.IO) {
-                delay(3_000)
-                old.recycle()
-            }
-        }
+        // p13：关翻译只断引用，旧译图绝不 recycle 交 GC
+        // （延迟回收与 Compose 绘制竞态，真机崩溃实锤）。
     }
 
     /** UI 提示完错误后清掉，避免重组时重复弹。 */
@@ -1470,8 +1484,20 @@ class ReaderViewModel(
 
     sealed interface PageTranslationState {
         data object Idle : PageTranslationState
-        data object Translating : PageTranslationState
-        data class Showing(val bitmap: Bitmap, val diagnostics: String? = null) : PageTranslationState
+
+        /** p13：翻译中带实时进度（阶段+气泡计数），不再只有一个转圈。 */
+        data class Translating(
+            val progress: TranslationProgress = TranslationProgress("准备中"),
+        ) : PageTranslationState
+
+        data class Showing(
+            val bitmap: Bitmap,
+            val diagnostics: String? = null,
+            /** p13 常驻引擎徽标：Sakura 翻译/ML Kit 翻译（回退：…）/缓存译文。 */
+            val engineLabel: String? = null,
+            /** p13 流式上屏中的实时进度；终版为 null。 */
+            val progress: TranslationProgress? = null,
+        ) : PageTranslationState
         data class Error(
             val kind: TranslationError,
             /** 失败段+异常类名，上屏诊断（p10），截图定位。 */

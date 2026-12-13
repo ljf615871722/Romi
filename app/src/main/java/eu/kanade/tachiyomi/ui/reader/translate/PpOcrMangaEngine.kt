@@ -581,7 +581,8 @@ class PpOcrMangaEngine(
         val resized = Bitmap.createScaledBitmap(crop, targetW, REC_HEIGHT, true)
         val pixels = IntArray(targetW * REC_HEIGHT)
         resized.getPixels(pixels, 0, targetW, 0, 0, targetW, REC_HEIGHT)
-        if (resized !== crop) resized.recycle()
+        // p13：别名守卫补全，resized 与源图同一对象时绝不回收。
+        if (resized !== crop && resized !== bitmap) resized.recycle()
         if (crop !== bitmap) crop.recycle()
 
         // BGR + (x/255 - 0.5) / 0.5（照官方示例，p9 查表）
