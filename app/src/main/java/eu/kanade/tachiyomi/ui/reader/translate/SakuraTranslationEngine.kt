@@ -685,7 +685,7 @@ class SakuraTranslationEngine(
                         nowMs - lastChunk > CHUNK_STALL_MS ->
                         "生成停滞(块间${(nowMs - lastChunk) / 1000}s)"
                     chunks >= GARBAGE_CHUNK_LIMIT && parsedBubbles == 0 ->
-                        "生成停滞(块$chunks零气泡)"
+                        "生成停滞(块${chunks}零气泡)"
                     else -> ""
                 }
                 if (stallReason.isNotEmpty()) break
