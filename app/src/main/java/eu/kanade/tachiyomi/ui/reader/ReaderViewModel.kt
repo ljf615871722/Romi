@@ -1878,8 +1878,10 @@ class ReaderViewModel(
         // p46 气泡门控就绪后换后缀：旧缓存里的误翻页（大白框
         // 那类）自动失效重翻吃到门控，不用手动清缓存；两种
         // 样式都受门控影响，都加。旧文件靠 LRU 上限回收。
+        // p47 未覆盖加严再换 -g2：-g 缓存里漏拦的巨型框页
+        // 自动失效重翻。
         val gateSuffix = if (mangaPageTranslator.bubbleGateReady()) {
-            "-g"
+            "-g2"
         } else {
             ""
         }

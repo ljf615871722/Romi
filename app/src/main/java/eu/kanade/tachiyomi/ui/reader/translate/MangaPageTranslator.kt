@@ -391,31 +391,82 @@ class MangaPageTranslator(
                 !isGarbageCluster(it.first.text, it.first.confidence)
             }
             val droppedGarbage = dialogue.size - cleanTagged.size
-            // p46 气泡外加严：只命中 text_free 的簇（拟声/旁白/
-            // 招牌混在一起）面积异常大或置信太低直接丢——大白框
-            // 正是整片拟声被聚成巨簇这类；面积/置信正常的旁白
-            // 照常放行，不一刀切。未覆盖簇（检测漏检）不加严，
-            // 最差回到现状。
-            var droppedGateArea = 0
-            var droppedGateConfidence = 0
+            // p46 气泡外加严 + p47 未覆盖同加严：只命中
+            // text_free 的簇（拟声/旁白/招牌混在一起）面积异常
+            // 大或置信太低直接丢——大白框正是整片拟声被聚成
+            // 巨簇这类；面积/置信正常的旁白照常放行，不一刀切。
+            // p47 真机实锤（2026-12-14 03:31）：巨簇 1190x916
+            // 占页约 21% 被判「未覆盖」绕过加严，照样出巨型
+            // 白框。未覆盖=检测在那片什么都没认出，比气泡外
+            // 更可疑，面积上限只严不松；再加字数密度判定：
+            // 巨簇是整片拟声笔画聚的，框大字少，每字占页面积
+            // 远超真台词（真旁白字密），稀疏巨簇丢弃。未覆盖
+            // 低置信门槛比气泡外保守（0.55），中间带只记
+            // 可疑计数供下轮调阈，不硬丢免误杀花体旁白。
+            var droppedFreeArea = 0
+            var droppedFreeConfidence = 0
+            var droppedUnknownArea = 0
+            var droppedUnknownSparse = 0
+            var droppedUnknownConfidence = 0
+            var suspectUnknown = 0
             val gated = cleanTagged.filter { (cluster, gateClass) ->
-                if (gateClass != GateClass.FREE) return@filter true
+                // 没下模型/检测失败 gate=null：全簇 UNKNOWN，
+                // 不加严，行为与门控前完全一致（硬要求）。
+                if (gate == null ||
+                    gateClass == GateClass.IN_BUBBLE
+                ) {
+                    return@filter true
+                }
                 val areaRatio = cluster.rect.width().toFloat() *
                     cluster.rect.height() /
                     (bitmap.width.toFloat() * bitmap.height)
-                when {
-                    areaRatio > GATE_MAX_FREE_AREA_RATIO -> {
-                        droppedGateArea++
-                        false
+                val chars = cluster.text.count { !it.isWhitespace() }
+                    .coerceAtLeast(1)
+                val sparse = areaRatio > GATE_SPARSE_MIN_AREA_RATIO &&
+                    areaRatio / chars > GATE_SPARSE_AREA_PER_CHAR
+                when (gateClass) {
+                    GateClass.FREE -> when {
+                        areaRatio > GATE_MAX_FREE_AREA_RATIO || sparse -> {
+                            droppedFreeArea++
+                            false
+                        }
+                        cluster.confidence in
+                            0.01f..GATE_MIN_FREE_CONFIDENCE -> {
+                            droppedFreeConfidence++
+                            false
+                        }
+                        else -> true
                     }
-                    cluster.confidence in 0.01f..GATE_MIN_FREE_CONFIDENCE -> {
-                        droppedGateConfidence++
-                        false
+                    GateClass.UNKNOWN -> when {
+                        areaRatio > GATE_MAX_UNKNOWN_AREA_RATIO -> {
+                            droppedUnknownArea++
+                            false
+                        }
+                        sparse -> {
+                            droppedUnknownSparse++
+                            false
+                        }
+                        cluster.confidence in
+                            0.01f..GATE_MIN_UNKNOWN_CONFIDENCE -> {
+                            droppedUnknownConfidence++
+                            false
+                        }
+                        else -> {
+                            if (cluster.confidence in
+                                0.01f..GATE_MIN_FREE_CONFIDENCE ||
+                                areaRatio > GATE_SPARSE_MIN_AREA_RATIO
+                            ) {
+                                suspectUnknown++
+                            }
+                            true
+                        }
                     }
-                    else -> true
+                    GateClass.IN_BUBBLE -> true
                 }
             }
-            val droppedGate = droppedGateArea + droppedGateConfidence
+            val droppedGate = droppedFreeArea + droppedFreeConfidence +
+                droppedUnknownArea + droppedUnknownSparse +
+                droppedUnknownConfidence
             val clean = gated.map { it.first }
             val clusters = dropContainedClusters(clean)
             val droppedContained = clean.size - clusters.size
@@ -445,8 +496,12 @@ class MangaPageTranslator(
                         "放行=${tagged.count { it.second == GateClass.IN_BUBBLE }} " +
                         "气泡外=${tagged.count { it.second == GateClass.FREE }} " +
                         "未覆盖=${tagged.count { it.second == GateClass.UNKNOWN }} " +
-                        "丢弃=$droppedGate(面积大$droppedGateArea " +
-                        "低置信$droppedGateConfidence) " +
+                        "丢弃=$droppedGate(气泡外面积$droppedFreeArea " +
+                        "气泡外低置信$droppedFreeConfidence " +
+                        "未覆盖面积$droppedUnknownArea " +
+                        "未覆盖稀疏$droppedUnknownSparse " +
+                        "未覆盖低置信$droppedUnknownConfidence) " +
+                        "未覆盖可疑=$suspectUnknown " +
                         "双瓣(跨瓣合并阻止=${clusterResult.preventedMerges} " +
                         "共享框拆分=${bubbleAssignment.second}) " +
                         "耗时=${gate.ms}ms 框=[$boxSizes]",
@@ -1750,6 +1805,17 @@ class MangaPageTranslator(
         const val GATE_OVERLAP_RATIO = 0.3f
         const val GATE_MAX_FREE_AREA_RATIO = 0.15f
         const val GATE_MIN_FREE_CONFIDENCE = 0.65f
+
+        // p47 未覆盖加严阈值：面积上限 12% 比气泡外 15%
+        // 更严（检测什么都没认出，真旁白占页超 12% 极罕，
+        // 实锤巨簇 21%）；稀疏判定=面积超页 3% 且每字占
+        // 页超 0.4%（真台词字密，每字约占页 0.1-0.2%）；
+        // 未覆盖低置信 0.55 比气泡外保守，0.55-0.65 只记
+        // 可疑不丢。
+        const val GATE_MAX_UNKNOWN_AREA_RATIO = 0.12f
+        const val GATE_SPARSE_MIN_AREA_RATIO = 0.03f
+        const val GATE_SPARSE_AREA_PER_CHAR = 0.004f
+        const val GATE_MIN_UNKNOWN_CONFIDENCE = 0.55f
 
         /** 简体字（日文新字体不用此字形），无假名簇含之判垃圾。 */
         const val SIMPLIFIED_ONLY_CHARS =
