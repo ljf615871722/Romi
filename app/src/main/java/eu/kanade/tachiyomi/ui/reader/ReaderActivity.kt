@@ -290,7 +290,6 @@ class ReaderActivity : BaseActivity() {
 
                 ReaderNavigationOverlay(state = navigationOverlayState)
 
-                AppBars(state = state)
 
                 // 日漫本地翻译 P0：译图覆盖层（翻页自动退出，见 ReaderViewModel）。
                 val translationState by viewModel.translationState.collectAsState()
@@ -432,7 +431,17 @@ class ReaderActivity : BaseActivity() {
                     onDisplayInfo = { info ->
                         viewModel.logReaderUi("译图显示", info)
                     },
+                    onTapLog = { info ->
+                        viewModel.logReaderUi("译图点按", info)
+                    },
                 )
+                // p41 顶/底栏必须在译图覆盖层之上：旧版
+                // AppBars 在覆盖层之前，译图不透明底色把
+                // 菜单整层盖住——中心点按其实切换了
+                // menuVisible，但 Boss 看不见；切原图时
+                // 覆盖层透明，菜单才露出来。现移到覆盖层
+                // 之后，译图/原图点中心都能唤出菜单。
+                AppBars(state = state)
             }
 
             if (state.isLoadingAdjacentChapter) {

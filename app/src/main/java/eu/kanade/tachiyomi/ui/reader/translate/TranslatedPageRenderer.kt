@@ -11,6 +11,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * 把译文嵌回原图：白框盖字或去字修复（p19 可选）+ 中文横排居中，生成"译图"
@@ -23,7 +24,7 @@ import kotlin.math.min
  *   上限页宽 34% 且不超过气泡宽 2.2 倍（2026-12-12 真机：旧版无条件
  *   加宽到 34–46% 页宽，框比气泡大一圈遮画面；收紧后本地估算
  *   框/气泡面积比约 4.6→1.3）；
- * - 字号从大到小试，选能塞进框的最大号，垂直居中；
+ * - p42 字号一页统一基准、只缩不放大，框按译文面积收紧；
  * - 框高不够时上下对称长（不超页面），不截字。
  */
 /**
@@ -52,6 +53,9 @@ object TranslatedPageRenderer {
         // 卡住时靠这两项定案。
         val layoutMs: Long = 0L,
         val copyMs: Long = 0L,
+        // p42 退白框原因汇总（如 背景复杂×3 超时×1），
+        // 入日志 + 感叹号详情，Boss 能看出去字修复为何退。
+        val fallbackReason: String = "",
     )
 
     fun render(
@@ -105,8 +109,7 @@ object TranslatedPageRenderer {
                 // p30 逐框心跳：排版卡死定案到具体框。
                 onStage?.invoke("排版框$boxIndex")
                 layoutBox(
-                    source.width,
-                    source.height,
+                    source,
                     block,
                     fastLayout = System.currentTimeMillis() >= inpaintDeadlineMs ||
                         System.currentTimeMillis() - layoutStartMs > MAX_LAYOUT_MS,
@@ -121,22 +124,32 @@ object TranslatedPageRenderer {
         var inpainted = 0
         var whiteBoxFallback = 0
         var inpaintPixels = 0L
+        val fallbackReasons = mutableMapOf<String, Int>()
         for ((boxIndex, placed) in boxes.withIndex()) {
             onStage?.invoke("绘制框$boxIndex")
-            val area = placed.box.width().toLong() *
-                placed.box.height().toLong()
+            val area = placed.originalRect.width().toLong() *
+                placed.originalRect.height().toLong()
             // p26 硬界：超整页/单框像素配额或已过截止时刻，
             // 该框直接退白框，不进逐像素循环。
             val inpaintAllowed = style == BubbleRenderStyle.Inpaint &&
                 area <= MAX_INPAINT_BOX_PIXELS &&
                 inpaintPixels + area <= MAX_INPAINT_PAGE_PIXELS &&
                 System.currentTimeMillis() < inpaintDeadlineMs
-            if (inpaintAllowed &&
-                drawInpainted(canvas, source, result, placed, inpaintDeadlineMs)
-            ) {
-                inpainted++
-                inpaintPixels += area
-                continue
+            if (inpaintAllowed) {
+                val failReason = drawInpainted(
+                    canvas, source, result, placed, inpaintDeadlineMs)
+                if (failReason == null) {
+                    inpainted++
+                    inpaintPixels += area
+                    continue
+                }
+                fallbackReasons[failReason] =
+                    (fallbackReasons[failReason] ?: 0) + 1
+            } else if (style == BubbleRenderStyle.Inpaint) {
+                val reason = if (System.currentTimeMillis() >=
+                    inpaintDeadlineMs) "超时" else "超配额"
+                fallbackReasons[reason] =
+                    (fallbackReasons[reason] ?: 0) + 1
             }
             if (style == BubbleRenderStyle.Inpaint) whiteBoxFallback++
             drawPlaced(canvas, source.width, placed, boxPaint, borderPaint)
@@ -148,14 +161,26 @@ object TranslatedPageRenderer {
             elapsedMs = System.currentTimeMillis() - renderStartMs,
             layoutMs = layoutMs,
             copyMs = copyMs,
+            fallbackReason = fallbackReasons.entries
+                .joinToString(" ") { "${it.key}×${it.value}" },
         )
     }
 
     private class PlacedBox(
         val box: RectF,
-        val layout: android.text.StaticLayout,
+        val layout: android.text.StaticLayout?,
         val pad: Float,
         val text: String,
+        val textSize: Float,
+        // p42 填充区：检测到气泡时为气泡整体（白框贴合
+        // 原气泡），否则与文字框相同。
+        val fillBox: RectF,
+        val bubbleDetected: Boolean,
+        // p42 竖排中文（高窄气泡）：列数/每列字数。
+        val vertical: Boolean = false,
+        val charsPerColumn: Int = 0,
+        // 原文包围盒：去字修复只擦这块里的笔画 mask。
+        val originalRect: android.graphics.Rect,
     )
 
     /**
@@ -173,9 +198,13 @@ object TranslatedPageRenderer {
                     val overlapW = min(a.right, b.right) - max(a.left, b.left)
                     val overlapH = min(a.bottom, b.bottom) - max(a.top, b.top)
                     if (overlapW <= 0 || overlapH <= 0) continue
-                    val small = if (a.width() * a.height() <= b.width() * b.height()) a else b
+                    val smallPlaced = if (a.width() * a.height() <=
+                        b.width() * b.height()) boxes[i] else boxes[j]
+                    val small = smallPlaced.box
                     val big = if (small === a) b else a
                     if (overlapW * overlapH <= small.width() * small.height() * 0.08f) continue
+                    val oldLeft = small.left
+                    val oldTop = small.top
                     if (overlapW <= overlapH) {
                         val dir = if (small.centerX() >= big.centerX()) 1f else -1f
                         small.offset(dir * (overlapW + 4f), 0f)
@@ -184,6 +213,11 @@ object TranslatedPageRenderer {
                         small.offset(0f, dir * (overlapH + 4f))
                     }
                     clampToPage(small, pageWidth, pageHeight)
+                    // p42 填充框跟文字框同步移动，不脱节。
+                    if (smallPlaced.fillBox !== small) {
+                        smallPlaced.fillBox.offset(
+                            small.left - oldLeft, small.top - oldTop)
+                    }
                     moved = true
                 }
             }
@@ -200,6 +234,12 @@ object TranslatedPageRenderer {
         box.top = max(0f, box.top)
     }
 
+    /**
+     * p42 白框盖字：白色圆角框 + 描边，视觉上明确是框；
+     * 检测到气泡时框贴合气泡整体（大圆角近椭圆），
+     * 没检测到时框贴合译文。与去字修复（无框、文字直
+     * 接嵌进原气泡背景）样式明显不同。
+     */
     private fun drawPlaced(
         canvas: Canvas,
         pageWidth: Int,
@@ -207,26 +247,85 @@ object TranslatedPageRenderer {
         boxPaint: Paint,
         borderPaint: Paint,
     ) {
-        val box = placed.box
-        val radius = max(14f, pageWidth / 70f)
-        canvas.drawRoundRect(box, radius, radius, boxPaint)
-        canvas.drawRoundRect(box, radius, radius, borderPaint)
-        canvas.save()
-        canvas.translate(
-            box.left + placed.pad,
-            box.top + (box.height() - placed.layout.height) / 2f,
-        )
-        placed.layout.draw(canvas)
-        canvas.restore()
+        val fill = placed.fillBox
+        val radius = if (placed.bubbleDetected) {
+            min(fill.width(), fill.height()) * 0.42f
+        } else {
+            max(14f, pageWidth / 70f)
+        }
+        canvas.drawRoundRect(fill, radius, radius, boxPaint)
+        canvas.drawRoundRect(fill, radius, radius, borderPaint)
+        drawText(canvas, placed, Color.BLACK)
     }
 
+    /** p42 译文绘制：横排 StaticLayout / 竖排逐字成列。 */
+    private fun drawText(canvas: Canvas, placed: PlacedBox, color: Int) {
+        val box = placed.box
+        if (!placed.vertical) {
+            val layout = placed.layout ?: return
+            // 横排在文字框内居中；字色非黑时同字号重建。
+            val drawLayout = if (color == Color.BLACK) {
+                layout
+            } else {
+                buildLayout(
+                    placed.text,
+                    (box.width() - placed.pad * 2).toInt()
+                        .coerceAtLeast(32),
+                    placed.textSize, color,
+                )
+            }
+            canvas.save()
+            canvas.translate(
+                box.left + placed.pad,
+                box.top + (box.height() - drawLayout.height) / 2f,
+            )
+            drawLayout.draw(canvas)
+            canvas.restore()
+            return
+        }
+        // 竖排中文：列从右往左、字从上往下（Sumi/Ballons
+        // 高窄气泡做法），不为横排把气泡撑宽。
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textSize = placed.textSize
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val chars = placed.text.toList()
+        val perColumn = max(1, placed.charsPerColumn)
+        val columns = (chars.size + perColumn - 1) / perColumn
+        val colWidth = placed.textSize * 1.18f
+        val cellHeight = placed.textSize * 1.08f
+        val textHeight = min(perColumn, chars.size) * cellHeight
+        val startY = box.top + (box.height() - textHeight) / 2f
+        val rightX = box.centerX() + (columns - 1) * colWidth / 2f
+        val fm = paint.fontMetrics
+        val baselineOffset = -(fm.ascent + fm.descent) / 2f
+        chars.forEachIndexed { index, ch ->
+            val col = index / perColumn
+            val row = index % perColumn
+            canvas.drawText(
+                ch.toString(),
+                rightX - col * colWidth,
+                startY + row * cellHeight + cellHeight / 2f +
+                    baselineOffset,
+                paint,
+            )
+        }
+    }
 
     /**
-     * p19 去字修复单气泡：四边内侧采样背景色（中位数抗原文笔画），
-     * 边缘离散度过高（背景是画面/网点太杂）返回 false 退白框；
-     * 填充为四边色双线性渐变（彩色/渐变气泡不糊成纯色块），
-     * 边缘 8px 羽化与原图融合，无框无描边。字色按背景亮度选
-     * 黑/白。任何异常返回 false，调用方退白框，绝不整页失败。
+     * p42 去字修复重做（Boss：与白框没区别）：旧版整框
+     * 渐变填充，气泡是白的填出来就是白框，只是少描边。
+     * 成熟管线（BallonsTranslator/manga-image-translator）
+     * 是擦除与排版分离：只擦原文笔画 mask、保留气泡轮
+     * 廓与背景，译文直接嵌进原气泡，无框。现：
+     * - 只在原文包围盒内找与背景反差大的笔画像素（mask），
+     *   膨胀 1px 包住笔画残影，填回背景色（上下边色渐变）；
+     * - 气泡轮廓、网点、画面其余像素原样保留，不画框；
+     * - 背景太复杂（边缘采样离散/笔画占比异常）才退白框，
+     *   返回原因字符串入日志与详情；成功返回 null。
+     * 像素循环只跑原文框裁剪区，受配额+截止时刻硬界。
      */
     private fun drawInpainted(
         canvas: Canvas,
@@ -234,67 +333,91 @@ object TranslatedPageRenderer {
         result: Bitmap,
         placed: PlacedBox,
         deadlineMs: Long = Long.MAX_VALUE,
-    ): Boolean {
-        // p29 去字修复改 Canvas 渐变填充：旧逐像素 getPixels/
-        // setPixels + 大 IntArray 是渲染卡死嫌疑段（白框也卡
-        // 说明共用段另有问题，心跳定位）。现只稀疏采样四边
-        // getPixel 判背景，LinearGradient 圆角填充擦原文，
-        // 无逐像素循环、无大数组、天然有界。
+    ): String? {
         return try {
-            val box = placed.box
-            val left = box.left.toInt().coerceIn(0, source.width - 1)
-            val top = box.top.toInt().coerceIn(0, source.height - 1)
-            val right = box.right.toInt().coerceIn(left + 1, source.width)
-            val bottom = box.bottom.toInt().coerceIn(top + 1, source.height)
-            if (right - left < 24 || bottom - top < 24) return false
-            if (System.currentTimeMillis() >= deadlineMs) return false
+            if (System.currentTimeMillis() >= deadlineMs) {
+                return "超时"
+            }
+            val rect = placed.originalRect
+            val margin = max(4, (placed.pad / 2f).toInt())
+            val left = (rect.left - margin).coerceIn(0, source.width - 1)
+            val top = (rect.top - margin).coerceIn(0, source.height - 1)
+            val right = (rect.right + margin)
+                .coerceIn(left + 1, source.width)
+            val bottom = (rect.bottom + margin)
+                .coerceIn(top + 1, source.height)
+            val w = right - left
+            val h = bottom - top
+            if (w < 24 || h < 24) return "区域太小"
+            // 背景色：四边内侧中位数（抗笔画），离散退白框。
             val inset = 3
             val topColor = edgeMedian(source, left, top + inset, right, top + inset)
-                ?: return false
-            val bottomColor = edgeMedian(source, left, bottom - 1 - inset, right, bottom - 1 - inset)
-                ?: return false
-            val leftColor = edgeMedian(source, left + inset, top, left + inset, bottom)
-                ?: return false
-            val rightColor = edgeMedian(source, right - 1 - inset, top, right - 1 - inset, bottom)
-                ?: return false
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = android.graphics.LinearGradient(
-                    box.left, box.top, box.right, box.bottom,
-                    intArrayOf(topColor, blendColor(leftColor, rightColor, 0.5f), bottomColor),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-                this.style = Paint.Style.FILL
-            }
-            val radius = max(14f, source.width / 70f)
-            canvas.drawRoundRect(box, radius, radius, fillPaint)
+                ?: return "背景复杂"
+            val bottomColor = edgeMedian(
+                source, left, bottom - 1 - inset, right, bottom - 1 - inset)
+                ?: return "背景复杂"
             val bg = blendColor(topColor, bottomColor, 0.5f)
-            val luminance = (0.299f * Color.red(bg) +
-                0.587f * Color.green(bg) +
-                0.114f * Color.blue(bg)) / 255f
-            val textColor = if (luminance > 0.55f) Color.BLACK else Color.WHITE
-            val layout = if (textColor == Color.BLACK) {
-                placed.layout
-            } else {
-                fitLayout(
-                    placed.text,
-                    (box.width() - placed.pad * 2).toInt().coerceAtLeast(32),
-                    box.height() - placed.pad * 2,
-                    textColor,
-                )
+            val bgLum = luminance(bg)
+            // 笔画 mask：与背景亮度反差 >80 的像素。
+            // 白气泡黑字、黑气泡白字都成立；网点灰与背景
+            // 反差小，不误擦。
+            val pixels = IntArray(w * h)
+            source.getPixels(pixels, 0, w, left, top, w, h)
+            val mask = BooleanArray(w * h)
+            var maskCount = 0
+            for (i in pixels.indices) {
+                val lum = luminance(pixels[i])
+                val isStroke = if (bgLum > 0.5f) {
+                    lum < bgLum - 0.31f
+                } else {
+                    lum > bgLum + 0.31f
+                }
+                if (isStroke) {
+                    mask[i] = true
+                    maskCount++
+                }
             }
-            canvas.save()
-            canvas.translate(
-                box.left + placed.pad,
-                box.top + (box.height() - layout.height) / 2f,
-            )
-            layout.draw(canvas)
-            canvas.restore()
-            true
+            // 笔画占比异常（>45% 多半压在画面上）退白框，
+            // 不把画面擦成色块。
+            if (maskCount == 0) return "无笔画"
+            if (maskCount > w * h * 0.45f) return "背景复杂"
+            if (System.currentTimeMillis() >= deadlineMs) {
+                return "超时"
+            }
+            // 膨胀 1px + 按行渐变填回背景色，其余像素不动。
+            val dilated = BooleanArray(w * h)
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val i = y * w + x
+                    dilated[i] = mask[i] ||
+                        (x > 0 && mask[i - 1]) ||
+                        (x < w - 1 && mask[i + 1]) ||
+                        (y > 0 && mask[i - w]) ||
+                        (y < h - 1 && mask[i + w])
+                }
+            }
+            for (y in 0 until h) {
+                val rowColor = blendColor(
+                    topColor, bottomColor,
+                    if (h <= 1) 0f else y.toFloat() / (h - 1),
+                )
+                val base = y * w
+                for (x in 0 until w) {
+                    if (dilated[base + x]) pixels[base + x] = rowColor
+                }
+            }
+            result.setPixels(pixels, 0, w, left, top, w, h)
+            val textColor = if (bgLum > 0.55f) Color.BLACK else Color.WHITE
+            drawText(canvas, placed, textColor)
+            null
         } catch (e: Exception) {
-            false
+            "异常"
         }
     }
+
+    private fun luminance(color: Int): Float =
+        (0.299f * Color.red(color) + 0.587f * Color.green(color) +
+            0.114f * Color.blue(color)) / 255f
 
     /**
      * 一条边内侧采样行的背景中位色；离中位色过远的采样占比
@@ -350,56 +473,138 @@ object TranslatedPageRenderer {
     }
 
     private fun layoutBox(
-        pageWidth: Int,
-        pageHeight: Int,
+        source: Bitmap,
         block: TranslatedBlock,
         fastLayout: Boolean = false,
     ): PlacedBox {
+        val pageWidth = source.width
+        val pageHeight = source.height
         val rect = block.rect
         val pad = max(10f, pageWidth / 110f)
-        // p7 外扩加大：OCR 框只包文字，气泡比文字宽一圈，旧 pad
-        // 盖不满露原文（真机粉气泡）。按气泡朝向比例外扩：
-        // 竖排横向多扩、横排纵向多扩，上限防遮画面。
-        val vertical = rect.height() > rect.width()
-        val expandX = if (vertical) {
-            min(max(pad, rect.width() * 0.45f), pageWidth * 0.07f)
-        } else {
-            min(max(pad, rect.width() * 0.10f), pageWidth * 0.05f)
-        }
-        val expandY = if (vertical) {
-            min(max(pad, rect.height() * 0.08f), pageHeight * 0.04f)
-        } else {
-            min(max(pad, rect.height() * 0.45f), pageHeight * 0.05f)
-        }
-        var left = rect.left - expandX
-        var right = rect.right + expandX
-        var top = rect.top - expandY
-        var bottom = rect.bottom + expandY
-
-        // p30 高窄竖排气泡加宽改面积估算一次到位（对照
-        // manga-image-translator 按气泡区域/面积估字号）：
-        // 旧 while 逐步加宽+每步试排，浮点宽度逼近上限时
-        // grow 小于 float 精度、left/right 不再变化而条件
-        // 恒真，试排死循环（真机排版心跳后卡死定案）。
-        // 现按可读字号估所需行数/宽度，一次加宽封顶，
-        // 无循环、无试排。
-        if (!fastLayout && rect.height() > rect.width()) {
-            val maxBoxWidth = min(
-                pageWidth * MAX_BOX_WIDTH_RATIO,
-                rect.width() * MAX_WIDEN_RATIO + pad * 2,
+        // p42 气泡过大根治（Boss 真机：长句白框占半屏、
+        // 短句框大片空白）。两个根源：
+        // 1) 旧 fitLayout 把字号撑满框高（上限 56px，约
+        //    20sp），框越高字越大、字越大框再长高；
+        // 2) 框尺寸只按 OCR 包围盒外扩，簇合并偏宽时框
+        //    跟着宽，译文短也留大片空白遮画面。
+        // 对照 manga-image-translator / 专业嵌字：一页一个
+        // 基准字号，不为填满气泡放大，只在放不下时缩小；
+        // 字号按气泡区域/文本面积估算。现：
+        // - 基准字号 = 页宽 3.2%（1128px 页约 36px），
+        //   下限页宽 2.1%（约 24px）保可读，只缩不放大；
+        // - 框按译文所需面积定尺寸（面积估算一次到位，
+        //   无循环无试排，p30 卡死教训不变），宽高比跟
+        //   原框走但夹在 0.5–1.6，贴合原气泡朝向；
+        // - 框宽硬上限页宽 50%、高上限页高 35%，且不
+        //   超原框宽 2.2 倍（原框本身更宽的旁白框除外，
+        //   仍受 50% 页宽硬上限）；长句优先多行+缩字号，
+        //   不无限放大框；
+        // - 框至少盖住原框宽 78%/高 72%（原文主体不露
+        //   边；簇合并偏宽时不被原框拖大），短句（≤4字）
+        //   下限再降到 62%/58%，框随译文收紧不留空白；
+        // - 译文面积超原框 2 倍时先缩字号（不低于下限）
+        //   再长框，框面积尽量不超原框 2 倍。
+        // p42 气泡区域检测（成熟方案核心：排版区=气泡区
+        // 域而非文本行框，manga2eng/BallonsTranslator）。
+        // 无气泡模型时用连通域估计：从原文框向外找与气泡
+        // 背景同色的连通区，轮廓线/画面自然截断。检测到
+        // 则文字排进安全区（内缩避椭圆角，Ballons 的
+        // mask-safe inner area），白框贴合气泡整体；
+        // 检测不到（文字压画面/SFX）走面积估算框兜底。
+        val bubble = if (fastLayout) null else detectBubble(source, rect)
+        val safe = bubble?.let {
+            RectF(
+                it.left + it.width() * 0.11f,
+                it.top + it.height() * 0.09f,
+                it.right - it.width() * 0.11f,
+                it.bottom - it.height() * 0.09f,
             )
-            val boxHeight = (bottom - top - pad * 2).coerceAtLeast(READABLE_TEXT_SIZE * 1.2f)
-            val maxLines = max(1f, boxHeight / (READABLE_TEXT_SIZE * 1.2f))
-            val charsPerLineNeeded = block.translatedText.length / maxLines
-            val neededTextWidth = charsPerLineNeeded * READABLE_TEXT_SIZE * 1.05f
-            val targetWidth = min(maxBoxWidth, neededTextWidth + pad * 2)
-            if (targetWidth > right - left) {
-                val grow = (targetWidth - (right - left)) / 2f
-                left -= grow
-                right += grow
+        }
+        val targetSize = (pageWidth * TARGET_TEXT_RATIO)
+            .coerceIn(26f, 64f)
+        val minSize = (pageWidth * MIN_TEXT_RATIO)
+            .coerceIn(18f, targetSize)
+        val textLen = max(1, block.translatedText.length)
+        // 译文在基准字号下所需面积（字宽 1.05、行高 1.2，
+        // 再留 1.6 倍给行尾空白/标点/内边距）。
+        var neededArea = textLen * (targetSize * 1.05f) *
+            (targetSize * 1.2f) * 1.6f
+        // p42 面积守卫：译文所需面积超原框 2 倍，先按
+        // 面积比缩字号（下限保可读，缩到下限仍超则长框，
+        // 不截字），避免小气泡长句框膨胀数倍遮画面。
+        val rectArea = max(1, rect.width()) *
+            max(1, rect.height()).toFloat()
+        var effectiveTarget = targetSize
+        if (neededArea > rectArea * MAX_BOX_AREA_RATIO) {
+            effectiveTarget = max(
+                minSize,
+                targetSize * sqrt(
+                    rectArea * MAX_BOX_AREA_RATIO / neededArea),
+            )
+            neededArea = textLen * (effectiveTarget * 1.05f) *
+                (effectiveTarget * 1.2f) * 1.6f
+        }
+        val aspect = if (safe != null) {
+            (safe.width() / max(1f, safe.height()))
+                .coerceIn(0.5f, 1.6f)
+        } else {
+            (rect.width().toFloat() / max(1, rect.height()))
+                .coerceIn(0.5f, 1.6f)
+        }
+        // p42 均衡断行（Ballons balanced line breaking）：
+        // 试行数候选，按面积+宽高比贴合+末行孤字罚分选，
+        // 不只从最宽行往下缩。纯算术，无试排。
+        var boxWidth = sqrt(neededArea * aspect)
+        var boxHeight = sqrt(neededArea / aspect)
+        var bestScore = Float.MAX_VALUE
+        val maxLines = min(60, max(1, (textLen + 1) / 2))
+        for (lines in 1..maxLines) {
+            val perLine = (textLen + lines - 1) / lines
+            if (perLine < 2 && lines > 1) break
+            val w = perLine * effectiveTarget * 1.05f + pad * 2
+            val h = lines * effectiveTarget * 1.2f + pad * 2
+            val orphan = textLen - perLine * (lines - 1)
+            val orphanPenalty = if (lines > 1 && orphan <= 1) 1.25f else 1f
+            val aspectPenalty = 1f + 0.25f * kotlin.math.abs(
+                kotlin.math.ln((w / h) / aspect))
+            val score = w * h * aspectPenalty * orphanPenalty
+            if (score < bestScore) {
+                bestScore = score
+                boxWidth = w
+                boxHeight = h
             }
         }
-        // 夹回页面内（加宽后可能出界，整体平移回来，保宽度）
+        val widthCap = min(
+            pageWidth * MAX_BOX_WIDTH_RATIO,
+            max(rect.width() * MAX_WIDEN_RATIO + pad * 2,
+                pageWidth * 0.22f),
+        )
+        boxWidth = boxWidth.coerceIn(
+            min(pageWidth * 0.13f, widthCap), widthCap)
+        // 至少盖住原文主体宽（夹在上限内），防原文露边；
+        // 短句下限更低，框随译文收紧。
+        val coverWidthRatio = if (textLen <= 4) 0.62f else 0.78f
+        boxWidth = max(boxWidth,
+            min(rect.width() * coverWidthRatio, widthCap))
+        val heightCap = pageHeight * MAX_BOX_HEIGHT_RATIO
+        boxHeight = boxHeight.coerceIn(
+            min(pageHeight * 0.06f, heightCap), heightCap)
+        val coverHeightRatio = if (textLen <= 4) 0.58f else 0.72f
+        boxHeight = max(boxHeight,
+            min(rect.height() * coverHeightRatio, heightCap))
+        // 安全区约束：文字框不超出气泡安全区（字放不下
+        // 时 fitLayout 缩字号，长句多行，不撑破气泡）。
+        if (safe != null) {
+            boxWidth = min(boxWidth, safe.width())
+            boxHeight = min(boxHeight, safe.height())
+        }
+        // 以安全区/原框中心定位，夹回页面内（平移保尺寸）。
+        val centerX = safe?.centerX() ?: rect.centerX().toFloat()
+        val centerY = safe?.centerY() ?: rect.centerY().toFloat()
+        var left = centerX - boxWidth / 2f
+        var right = centerX + boxWidth / 2f
+        var top = centerY - boxHeight / 2f
+        var bottom = centerY + boxHeight / 2f
         if (left < 0f) {
             right -= left
             left = 0f
@@ -409,16 +614,64 @@ object TranslatedPageRenderer {
             right = pageWidth.toFloat()
         }
         left = max(0f, left)
+        if (top < 0f) {
+            bottom -= top
+            top = 0f
+        }
+        if (bottom > pageHeight) {
+            top -= bottom - pageHeight
+            bottom = pageHeight.toFloat()
+        }
         top = max(0f, top)
-        bottom = min(pageHeight.toFloat(), bottom)
+
+        // p42 竖排中文：高窄气泡（原文竖排）译文竖排成列
+        // 贴合原气泡（Sumi/Ballons Koharu），不再为横排
+        // 把框撑宽遮画面。列数放得下才竖排，否则横排。
+        val safeHeight = safe?.height() ?: (bottom - top)
+        val charsPerColumn = max(
+            4, (safeHeight / (effectiveTarget * 1.08f)).toInt())
+        val columns = (textLen + charsPerColumn - 1) / charsPerColumn
+        val verticalWidth = columns * effectiveTarget * 1.18f + pad * 2
+        val useVertical = !fastLayout &&
+            rect.height() > rect.width() * 1.45f && textLen >= 6 &&
+            verticalWidth <= min(
+                pageWidth * 0.34f,
+                max(rect.width() * 1.6f, pageWidth * 0.20f),
+            ) && verticalWidth < right - left
+        if (useVertical) {
+            val vHeight = min(
+                safeHeight,
+                max(
+                    min(perColumnHeight(charsPerColumn, textLen,
+                        effectiveTarget) + pad * 2, safeHeight),
+                    min(rect.height() * 0.72f, safeHeight),
+                ),
+            )
+            val vLeft = (centerX - verticalWidth / 2f)
+                .coerceIn(0f, max(0f, pageWidth - verticalWidth))
+            val vTop = (centerY - vHeight / 2f)
+                .coerceIn(0f, max(0f, pageHeight - vHeight))
+            val vBox = RectF(
+                vLeft, vTop, vLeft + verticalWidth, vTop + vHeight)
+            return PlacedBox(
+                vBox, null, pad, block.translatedText,
+                effectiveTarget, bubble ?: vBox, bubble != null,
+                vertical = true, charsPerColumn = charsPerColumn,
+                originalRect = rect,
+            )
+        }
 
         val textWidth = (right - left - pad * 2).toInt().coerceAtLeast(32)
-        val layout = if (fastLayout) {
-            buildLayout(block.translatedText, textWidth, MIN_TEXT_SIZE)
+        val (layout, textSize) = if (fastLayout) {
+            buildLayout(block.translatedText, textWidth, minSize) to minSize
         } else {
-            fitLayout(block.translatedText, textWidth, bottom - top - pad * 2)
+            fitLayout(
+                block.translatedText, textWidth,
+                bottom - top - pad * 2, effectiveTarget, minSize,
+            )
         }
-        // 字缩到下限还比框高：框上下对称长（夹在页面内），不截字
+        // 字缩到下限还比框高：框上下对称长（夹在页面内），
+        // 不截字；下限字号下长句行数有界，不再无限长高。
         val neededHeight = layout.height + pad * 2
         if (neededHeight > bottom - top) {
             val grow = (neededHeight - (bottom - top)) / 2f
@@ -427,36 +680,193 @@ object TranslatedPageRenderer {
             top = max(0f, bottom - neededHeight)
         }
 
-        return PlacedBox(RectF(left, top, right, bottom), layout, pad, block.translatedText)
+        val box = RectF(left, top, right, bottom)
+        return PlacedBox(
+            box, layout, pad, block.translatedText, textSize,
+            bubble ?: box, bubble != null, originalRect = rect,
+        )
+    }
+
+    private fun perColumnHeight(
+        charsPerColumn: Int,
+        textLen: Int,
+        textSize: Float,
+    ): Float = min(charsPerColumn, textLen) * textSize * 1.08f
+
+    /**
+     * p42 气泡区域连通域估计（无气泡检测模型时的等价物）：
+     * 窗口内降采样网格，从原文框内与背景同色的像素 BFS，
+     * 气泡轮廓线/画面截断连通区，包围盒即气泡区域。
+     * 泄漏到页边白底（触窗边/面积过大/填充率低）判无
+     * 气泡，调用方走面积框兜底。网格上限约 180 列，
+     * 单框有界，排版预算内。
+     */
+    private fun detectBubble(
+        source: Bitmap,
+        rect: android.graphics.Rect,
+    ): RectF? {
+        return try {
+            val expandX = (rect.width() * 1.2f +
+                source.width * 0.08f).toInt()
+            val expandY = (rect.height() * 0.5f +
+                source.height * 0.04f).toInt()
+            val winLeft = max(0, rect.left - expandX)
+            val winTop = max(0, rect.top - expandY)
+            val winRight = min(source.width, rect.right + expandX)
+            val winBottom = min(source.height, rect.bottom + expandY)
+            val winW = winRight - winLeft
+            val winH = winBottom - winTop
+            if (winW < 40 || winH < 40) return null
+            val step = max(2, winW / 180)
+            val gw = winW / step
+            val gh = winH / step
+            if (gw < 8 || gh < 8) return null
+            val colors = IntArray(gw * gh)
+            for (gy in 0 until gh) {
+                val y = min(source.height - 1, winTop + gy * step)
+                for (gx in 0 until gw) {
+                    val x = min(source.width - 1, winLeft + gx * step)
+                    colors[gy * gw + gx] = source.getPixel(x, y)
+                }
+            }
+            // 气泡背景色：原文框内亮像素中位数；亮像素太少
+            // 说明文字压在画面上，无气泡。
+            val rectGx0 = max(0, (rect.left - winLeft) / step)
+            val rectGx1 = min(gw - 1, (rect.right - winLeft) / step)
+            val rectGy0 = max(0, (rect.top - winTop) / step)
+            val rectGy1 = min(gh - 1, (rect.bottom - winTop) / step)
+            val lightR = mutableListOf<Int>()
+            val lightG = mutableListOf<Int>()
+            val lightB = mutableListOf<Int>()
+            var rectCells = 0
+            for (gy in rectGy0..rectGy1) {
+                for (gx in rectGx0..rectGx1) {
+                    rectCells++
+                    val c = colors[gy * gw + gx]
+                    if (luminance(c) > 0.58f) {
+                        lightR.add(Color.red(c))
+                        lightG.add(Color.green(c))
+                        lightB.add(Color.blue(c))
+                    }
+                }
+            }
+            if (rectCells == 0 ||
+                lightR.size < rectCells * 0.25f) return null
+            fun median(v: List<Int>) = v.sorted()[v.size / 2]
+            val bgR = median(lightR)
+            val bgG = median(lightG)
+            val bgB = median(lightB)
+            fun passable(c: Int): Boolean {
+                val dr = Color.red(c) - bgR
+                val dg = Color.green(c) - bgG
+                val db = Color.blue(c) - bgB
+                return dr * dr + dg * dg + db * db < 70 * 70
+            }
+            val visited = BooleanArray(gw * gh)
+            val queue = IntArray(gw * gh)
+            var qHead = 0
+            var qTail = 0
+            for (gy in rectGy0..rectGy1) {
+                for (gx in rectGx0..rectGx1) {
+                    val i = gy * gw + gx
+                    if (!visited[i] && passable(colors[i])) {
+                        visited[i] = true
+                        queue[qTail++] = i
+                    }
+                }
+            }
+            if (qTail == 0) return null
+            var minGx = gw
+            var maxGx = 0
+            var minGy = gh
+            var maxGy = 0
+            var visitedCount = 0
+            while (qHead < qTail) {
+                val i = queue[qHead++]
+                visitedCount++
+                val gx = i % gw
+                val gy = i / gw
+                if (gx < minGx) minGx = gx
+                if (gx > maxGx) maxGx = gx
+                if (gy < minGy) minGy = gy
+                if (gy > maxGy) maxGy = gy
+                val neighbors = intArrayOf(
+                    if (gx > 0) i - 1 else -1,
+                    if (gx < gw - 1) i + 1 else -1,
+                    if (gy > 0) i - gw else -1,
+                    if (gy < gh - 1) i + gw else -1,
+                )
+                for (n in neighbors) {
+                    if (n >= 0 && !visited[n] && passable(colors[n])) {
+                        visited[n] = true
+                        queue[qTail++] = n
+                    }
+                }
+            }
+            val bboxCells = (maxGx - minGx + 1) * (maxGy - minGy + 1)
+            val fillRatio = visitedCount.toFloat() / max(1, bboxCells)
+            val bubbleLeft = winLeft + minGx * step
+            val bubbleTop = winTop + minGy * step
+            val bubbleRight = min(
+                source.width, winLeft + (maxGx + 1) * step)
+            val bubbleBottom = min(
+                source.height, winTop + (maxGy + 1) * step)
+            val bubbleW = bubbleRight - bubbleLeft
+            val bubbleH = bubbleBottom - bubbleTop
+            val rectArea = max(1, rect.width()) *
+                max(1, rect.height()).toFloat()
+            val areaRatio = bubbleW * bubbleH / rectArea
+            // 泄漏判定：触窗口边多、面积过大、填充率低。
+            val touchEdges = (if (minGx <= 0) 1 else 0) +
+                (if (maxGx >= gw - 1) 1 else 0) +
+                (if (minGy <= 0) 1 else 0) +
+                (if (maxGy >= gh - 1) 1 else 0)
+            if (touchEdges >= 2 || fillRatio < 0.45f ||
+                areaRatio < 1.05f || areaRatio > 8f ||
+                bubbleW > source.width * 0.62f ||
+                bubbleH > source.height * 0.45f) {
+                return null
+            }
+            RectF(
+                bubbleLeft.toFloat(), bubbleTop.toFloat(),
+                bubbleRight.toFloat(), bubbleBottom.toFloat(),
+            )
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**
-     * p29 单次构建排版：旧 fitLayout 从 56 到 24 逐档建
-     * StaticLayout（每框最多 8 次、加宽试排再叠加），字体
-     * 测量/fallback 是渲染卡死嫌疑段。现按文本长度估字号
-     * 一次构建，超高只缩一档重建，最多 2 次。
+     * p42 字号只缩不放大：从基准字号起，放不下才按比例
+     * 缩到下限（单次估算构建，超高只缩一档重建，最多
+     * 2 次，p29 有界教训不变）。旧版按框高反推字号撑满
+     * （上限 56px），大框字巨大、框再被字撑高，恶性循环
+     * 占半屏。基准字号一页统一，长短句同号，长句多行。
      */
     private fun fitLayout(
         text: String,
         width: Int,
         maxHeight: Float,
+        targetSize: Float,
+        minSize: Float,
         textColor: Int = Color.BLACK,
-    ): StaticLayout {
-        val charsPerLine = max(1f, width / (MIN_TEXT_SIZE * 1.05f))
-        val linesAtMin = max(1f, text.length / charsPerLine)
-        val heightAtMin = linesAtMin * MIN_TEXT_SIZE * 1.2f
-        var size = if (heightAtMin >= maxHeight) {
-            MIN_TEXT_SIZE
+    ): Pair<StaticLayout, Float> {
+        val charsPerLine = max(1f, width / (targetSize * 1.05f))
+        val linesAtTarget = max(1f, text.length / charsPerLine)
+        val heightAtTarget = linesAtTarget * targetSize * 1.2f
+        var size = if (heightAtTarget <= maxHeight) {
+            targetSize
         } else {
-            min(MAX_TEXT_SIZE, MIN_TEXT_SIZE * maxHeight / heightAtMin)
+            targetSize * maxHeight / heightAtTarget
         }
         size = (size / TEXT_SIZE_STEP).toInt() * TEXT_SIZE_STEP
-        size = size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        size = size.coerceIn(minSize, targetSize)
         var layout = buildLayout(text, width, size, textColor)
-        if (layout.height > maxHeight && size > MIN_TEXT_SIZE) {
-            layout = buildLayout(text, width, MIN_TEXT_SIZE, textColor)
+        if (layout.height > maxHeight && size > minSize) {
+            size = minSize
+            layout = buildLayout(text, width, size, textColor)
         }
-        return layout
+        return layout to size
     }
 
     private fun buildLayout(
@@ -485,21 +895,26 @@ object TranslatedPageRenderer {
             .build()
     }
 
-    // 字号是原图像素单位（页面图常见宽 1200–2000px）
-    private const val MAX_TEXT_SIZE = 56f
-    private const val MIN_TEXT_SIZE = 24f
-    private const val TEXT_SIZE_STEP = 4f
-    private const val MAX_BOX_WIDTH_RATIO = 0.34f
+    // p42 字号按页宽比例（页面图常见宽 1200–2000px，
+    // 显示时整页缩放，比例字号在各分辨率下观感一致）：
+    // 基准 3.2% 页宽（1128px 约 36px），下限 2.1%
+    // （约 24px）保可读。只缩不放大，不撑满气泡。
+    private const val TARGET_TEXT_RATIO = 0.032f
+    private const val MIN_TEXT_RATIO = 0.021f
+    private const val TEXT_SIZE_STEP = 2f
+    // p42 框硬上限：宽不超页宽 50%、高不超页高 35%；
+    // 相对原框宽不超 2.2 倍（原框更宽时受 50% 硬上限）。
+    private const val MAX_BOX_WIDTH_RATIO = 0.50f
+    private const val MAX_BOX_HEIGHT_RATIO = 0.35f
     private const val MAX_WIDEN_RATIO = 2.2f
+    // p42 框面积软上限：超原框 2 倍先缩字号（下限保可读）。
+    private const val MAX_BOX_AREA_RATIO = 2.0f
 
     /** p30 排版总预算：超了剩余框走快速排版。 */
     private const val MAX_LAYOUT_MS = 1_500L
 
     /** p30 单框排版文本上限（字）。 */
     private const val MAX_LAYOUT_CHARS = 800
-
-    /** 试排字号低于此值才加宽（原图像素单位）。 */
-    private const val READABLE_TEXT_SIZE = 30f
 
     /**
      * p26 去字修复像素配额：整页最多处理 250 万像素、单框

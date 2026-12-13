@@ -257,8 +257,10 @@ class TranslatedPageCache(
         /** 管线大改（OCR/嵌字/翻译质量）时 +1，旧缓存整体失效。 */
         // p8 升 v2：v1 缓存含拟声误识别烂译文（韩升洙议员/芯片/盛况类），
         // 整体失效重译；旧文件首次访问时 purgeOldVersions 删掉释放空间。
+        // p42 升 v3：v2 缓存含过大白框/整框填充的旧译图，
+        // 气泡区域排版+笔画擦字大改，整体失效重译。
         // 以后 OCR/翻译/过滤大改继续 +1，不要复用旧版本号。
-        private const val CACHE_VERSION = 2
+        private const val CACHE_VERSION = 3
 
         private const val JPEG_QUALITY = 92
 

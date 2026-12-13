@@ -1524,6 +1524,7 @@ class ReaderViewModel(
                             "拷贝=${renderStats.copyMs}ms " +
                             "修复=${renderStats.inpainted} " +
                             "退白框=${renderStats.whiteBoxFallback} " +
+                            "原因=${renderStats.fallbackReason} " +
                             "像素=${renderStats.inpaintPixels} 代次=$generation",
                     )
                     prepareToDrawAsync(translated, "终版", generation)
@@ -1544,9 +1545,23 @@ class ReaderViewModel(
                                 "代次=$generation",
                         )
                     }
+                    // p42 详情说明渲染样式：去字修复成功/退
+                    // 白框数与原因，白框模式明说白框盖字。
+                    val styleNote = if (renderStyle ==
+                        BubbleRenderStyle.Inpaint) {
+                        "去字修复：成功${renderStats.inpainted}框" +
+                            if (renderStats.whiteBoxFallback > 0) {
+                                "，退白框${renderStats.whiteBoxFallback}框" +
+                                    "（${renderStats.fallbackReason}）"
+                            } else {
+                                "，无退白框"
+                            }
+                    } else {
+                        "白框盖字"
+                    }
                     PageTranslationState.Showing(
                         translated,
-                        result.diagnostics.format(),
+                        result.diagnostics.format() + "\n" + styleNote,
                         engineLabel = result.diagnostics.engineLabel
                             .ifEmpty { null },
                     )

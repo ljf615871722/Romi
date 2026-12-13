@@ -305,6 +305,8 @@ fun TranslatedPageOverlay(
     // 菜单唤出后无处隐藏）；显示参数入操作日志定位。
     onTapToggleMenu: () -> Unit = {},
     onDisplayInfo: (String) -> Unit = {},
+    // p41 点按分区/菜单切换定位日志。
+    onTapLog: (String) -> Unit = {},
     // p40 点按分区：按阅读器 navigation 分区判定（左右翻页/
     // 中心菜单），左右区立即响应不延迟；pageKey 让缩放/详情
     // 状态按页而非 bitmap 实例（流式换图不复位）；onRetry
@@ -538,6 +540,11 @@ fun TranslatedPageOverlay(
                         } else {
                             resolveTapAction(fraction)
                         }
+                        onTapLog(
+                            "action=$tapAction x=${fraction.x} y=${fraction.y}" +
+                                " menuVisible=$menuVisible controlsVisible=$controlsVisible" +
+                                " scale=$scale showingOriginal=$showingOriginal",
+                        )
                         when (tapAction) {
                             OverlayTapAction.Forward -> {
                                 pendingMenuTap?.cancel()
@@ -581,6 +588,7 @@ fun TranslatedPageOverlay(
                                     pendingMenuTap?.cancel()
                                     pendingMenuTap = scope.launch {
                                         delay(320L)
+                                        onTapLog("中心点按延迟到期，切换菜单")
                                         onTapToggleMenu()
                                     }
                                 }
