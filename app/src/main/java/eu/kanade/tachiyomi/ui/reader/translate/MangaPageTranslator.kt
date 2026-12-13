@@ -351,6 +351,7 @@ class MangaPageTranslator(
             // （真机 0/5 卡 15s+）。等锁报排队不定式，真正
             // 拿到锁/开始生成才报 0/N。
             var translationStarted = false
+            var partialSeen = false
             val translateStart = System.currentTimeMillis()
             // 翻译预算 = 距截止剩余 - 渲染预留；Composite 内部再扣
             // ML Kit 回退预留，Sakura 超时也必有回退结果出。
@@ -363,8 +364,25 @@ class MangaPageTranslator(
                     priority = priority,
                     onWaiting = {
                         if (!translationStarted) {
+                            // p16：排队文案带持有者（谁占锁/卡
+                            // 哪段），每秒心跳刷新，不再干等。
+                            val holder = (engine as? CompositeTranslationEngine)
+                                ?.holderInfo().orEmpty()
                             emitProgress(
-                                TranslationProgress("排队中，等待上一页"),
+                                TranslationProgress(
+                                    "排队中，等待上一页" +
+                                        (if (holder.isEmpty()) "" else "（$holder）"),
+                                ),
+                            )
+                        }
+                    },
+                    onHeartbeat = { holder ->
+                        // p16：生成 0 气泡期心跳报阶段/块数，
+                        // 不定式进度，不假装 0% 卡死；已有
+                        // 气泡上屏后走计数进度，不覆盖。
+                        if (!partialSeen) {
+                            emitProgress(
+                                TranslationProgress("翻译中（$holder）"),
                             )
                         }
                     },
@@ -387,6 +405,7 @@ class MangaPageTranslator(
                     }
                     // p13 实时进度：已上屏气泡数/总气泡数，先报
                     // 进度再贴图，ViewModel partial 状态带同一计数。
+                    if (blocks.isNotEmpty()) partialSeen = true
                     emitProgress(
                         TranslationProgress("翻译中", blocks.size, clusters.size),
                     )
@@ -438,6 +457,9 @@ class MangaPageTranslator(
                 append(" blocks${blocks.size}/${clusters.size}")
                 append(if (lowQuality) " quality=low" else " quality=high")
                 if (recognition.terminated) append(" ocrTerminated=1")
+                // p16：trace 带锁持有者快照，截图定案卡在哪段。
+                (engine as? CompositeTranslationEngine)?.holderInfo()
+                    ?.takeIf { it.isNotEmpty() }?.let { append(" $it") }
             }
             PageTranslationResult.Success(
                 blocks = blocks,

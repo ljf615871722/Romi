@@ -100,6 +100,74 @@ class SakuraTranslationEngine(
     @Volatile
     private var activePreempted = false
 
+    // p16 持有者登记（真机：翻三页后排队 5s + 0/9 卡 14s+，
+    // 抢占到底停没停、锁在谁手里、卡在预填还是生成全不可见）：
+    // 登记持有者身份/阶段/起始/最近 token 块/块数，排队与
+    // 生成心跳、诊断 trace 都带它，截图即可定案。
+    private val holderSeq = AtomicLong(0L)
+    private val activeHolderId = AtomicLong(0L)
+    @Volatile
+    private var activeHolderLabel = ""
+    @Volatile
+    private var activeStage = ""
+    private val activeSinceMs = AtomicLong(0L)
+    private val activeLastChunkMs = AtomicLong(0L)
+    private val activeChunkCount = AtomicInteger(0)
+
+    // p16 KV slot 脏标记：生成被抢占/截止 break、流异常、
+    // 同步回退、停滞自救后，slot0 KV 里留着半截 prompt+
+    // 输出；下一轮 cachePrompt 按公共前缀复用可能续写垃圾、
+    // 解析零气泡整页 0%（翻几页后才犯与此吻合）。脏了下一
+    // 轮关 cachePrompt 全量预填一次，自然 stop 后恢复复用。
+    @Volatile
+    private var slotKvDirty = false
+
+    private fun registerHolder(label: String, stage: String): Long {
+        val id = holderSeq.incrementAndGet()
+        activeHolderId.set(id)
+        activeHolderLabel = label
+        activeStage = stage
+        activeSinceMs.set(System.currentTimeMillis())
+        activeLastChunkMs.set(0L)
+        activeChunkCount.set(0)
+        return id
+    }
+
+    private fun clearHolder(id: Long) {
+        if (activeHolderId.compareAndSet(id, 0L)) {
+            activeHolderLabel = ""
+            activeStage = ""
+            activeSinceMs.set(0L)
+            activeLastChunkMs.set(0L)
+            activeChunkCount.set(0)
+        }
+    }
+
+    /** 锁持有者一行诊断：谁·阶段·已持·块数·距上块·截止剩。 */
+    fun holderInfo(): String {
+        if (!inferenceMutex.isLocked) return "锁:空闲"
+        val now = System.currentTimeMillis()
+        val held = if (activeSinceMs.get() > 0) {
+            (now - activeSinceMs.get()) / 100 / 10.0
+        } else {
+            0.0
+        }
+        val sinceChunk = if (activeLastChunkMs.get() > 0) {
+            " 距上块${(now - activeLastChunkMs.get()) / 100 / 10.0}s"
+        } else {
+            " 未出块"
+        }
+        val left = if (activeDeadlineMs.get() > 0) {
+            " 截止剩${(activeDeadlineMs.get() - now) / 100 / 10.0}s"
+        } else {
+            ""
+        }
+        return "锁:${activeHolderLabel.ifEmpty { "未知" }}·" +
+            "${activeStage.ifEmpty { "?" }} 已持${held}s " +
+            "块${activeChunkCount.get()}$sinceChunk$left" +
+            (if (slotKvDirty) " KV脏" else "")
+    }
+
     /** Sakura 推理锁是否被占（预翻译忙判定用，p15）。 */
     fun isInferenceBusy(): Boolean = inferenceMutex.isLocked
 
@@ -216,6 +284,7 @@ class SakuraTranslationEngine(
         priority: TranslationPriority = TranslationPriority.Foreground,
         onWaiting: (() -> Unit)? = null,
         onStarted: (() -> Unit)? = null,
+        onHeartbeat: ((String) -> Unit)? = null,
         onPartial: ((List<String>) -> Unit)? = null,
     ): SakuraTranslateResult {
         val startMs = System.currentTimeMillis()
@@ -282,7 +351,7 @@ class SakuraTranslationEngine(
         }
         var locked = false
         var yielded = false
-        var waitingNotified = false
+        var lastWaitingNotifyMs = 0L
         try {
             while (true) {
                 if (priority == TranslationPriority.Background &&
@@ -304,8 +373,11 @@ class SakuraTranslationEngine(
                     break
                 }
                 if (System.currentTimeMillis() - lockStart >= lockWait) break
-                if (!waitingNotified) {
-                    waitingNotified = true
+                // p16：排队心跳每秒重报，文案带最新持有者
+                // （谁占锁/卡在哪段），不再只报一次干等。
+                val nowWaitMs = System.currentTimeMillis()
+                if (nowWaitMs - lastWaitingNotifyMs >= 1_000L) {
+                    lastWaitingNotifyMs = nowWaitMs
                     try {
                         onWaiting?.invoke()
                     } catch (e: Throwable) {
@@ -349,6 +421,10 @@ class SakuraTranslationEngine(
         activePriority = priority
         activeDeadlineMs.set(deadlineMs)
         activePreempted = false
+        val myHolderId = registerHolder(
+            if (priority == TranslationPriority.Foreground) "本页" else "后台",
+            "加载模型",
+        )
         if ((priority == TranslationPriority.Background &&
                 foregroundWaiters.get() > 0) ||
             (priority == TranslationPriority.Foreground &&
@@ -356,6 +432,7 @@ class SakuraTranslationEngine(
         ) {
             activePriority = null
             activeDeadlineMs.set(0L)
+            clearHolder(myHolderId)
             inferenceMutex.unlock()
             return SakuraTranslateResult(
                 texts.map { "" },
@@ -390,6 +467,7 @@ class SakuraTranslationEngine(
                 // 超时+推理超时的直接推手；真推理本身即预热。
                 // warmup 只保留在空闲预载（preload）里。
                 val loadMs = System.currentTimeMillis() - loadStart
+                activeStage = "预填/生成"
                 val result = sharedResult.get()
                 // p14优化：流式每 token 回调旧逻辑每块都全量解析+
                 // 整页重绘（source.copy 全页），与 decode 抢带宽/CPU。
@@ -437,7 +515,9 @@ class SakuraTranslationEngine(
                         // p9：复用 slot KV 前缀（每页共享 system 前缀，
                         // 此前一个 cache 开关没开）；native 墙钟真停，
                         // 不再超时后 native 照跑占锁。
-                        .withCachePrompt(true)
+                        // p16：KV 脏（上轮被抢占/异常半截生成）
+                        // 时关前缀复用全量预填，防续写垃圾零气泡。
+                        .withCachePrompt(!slotKvDirty)
                         .withSlotId(0)
                         .withTMaxPredictMs(chunkBudgetMs.toInt())
                     val genStart = System.currentTimeMillis()
@@ -458,9 +538,16 @@ class SakuraTranslationEngine(
                             )
                         },
                     ) { partial ->
+                        // p16：块到达登记（停滞看门狗/持有者诊断
+                        // 靠它区分预填无块与生成中无气泡）。
+                        activeLastChunkMs.set(System.currentTimeMillis())
+                        activeChunkCount.incrementAndGet()
                         // p10：上屏回调（渲染）异常不能杀推理。
                         try {
-                        if (onPartial != null) {
+                        // p16：共享结果更新不再绑 onPartial——后台
+                        // 无上屏回调时旧逻辑 sharedResult 永远空，
+                        // 超时/抢占带不走已出气泡。
+                        run {
                             val parsedPartial =
                                 SakuraPrompt.parseOutput(partial, chunkTexts.size)
                             val snapshot = result.toMutableList()
@@ -480,7 +567,7 @@ class SakuraTranslationEngine(
                                 lastEmitMs = nowMs
                                 lastEmitBubbles = bubbles
                                 lastEmitSnapshot = snapshot
-                                onPartial(snapshot)
+                                onPartial?.invoke(snapshot)
                             }
                         }
                         } catch (e: Throwable) {
@@ -488,6 +575,10 @@ class SakuraTranslationEngine(
                         }
                     }
                     genMs += System.currentTimeMillis() - genStart
+                    // p16：非自然 stop（抢占/截止 break、流异常、
+                    // 同步回退）后 slot KV 半截，标脏下一轮不复用；
+                    // 自然 stop 说明 KV 完整，恢复前缀复用。
+                    slotKvDirty = !streamResult.stoppedNaturally
                     val output = streamResult.text
                     outChars += output.length
                     doneChunks++
@@ -548,15 +639,85 @@ class SakuraTranslationEngine(
                 activePriority = null
                 activeDeadlineMs.set(0L)
                 activePreempted = false
+                clearHolder(myHolderId)
                 inferenceMutex.unlock()
                 // native 最终返回（哪怕超时后）说明没真卡死，解除熔断。
                 inferencePoisoned = false
             }
         }
-        val remaining = (deadlineMs - System.currentTimeMillis()).coerceAtLeast(500L)
+        // p16 停滞看门狗（真机：0/9 卡 14s+ 无进展）：等
+        // deferred 时每 500ms 查块到达。首块超阈值（预填卡/
+        // native slot 被僵尸任务占）、块间停滞、或块很多却
+        // 解析零气泡（KV 续写垃圾），本页立即自救：缩短截止
+        // 令其块边界真停、标 KV 脏、带已出气泡返回，Composite
+        // ML Kit 补齐标低质量——不再陪卡到预算/UI 超时。
+        // 后台不停滞自救（被抢占机制管），只等自身截止。
+        var stallReason = ""
+        val awaitStartMs = System.currentTimeMillis()
+        var lastHeartbeatMs = 0L
+        val deferredResult = try {
+            var result: SakuraTranslateResult? = null
+            while (result == null) {
+                result = withTimeoutOrNull(500L) { deferred.await() }
+                if (result != null) break
+                val nowMs = System.currentTimeMillis()
+                if (nowMs >= deadlineMs) break
+                // 生成心跳：0 气泡期也报阶段/块数/已等，不假装 0%。
+                if (onHeartbeat != null && nowMs - lastHeartbeatMs >= 1_000L) {
+                    lastHeartbeatMs = nowMs
+                    try {
+                        onHeartbeat(holderInfo())
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.WARN, e) {
+                            "Sakura heartbeat callback failed"
+                        }
+                    }
+                }
+                if (priority != TranslationPriority.Foreground) continue
+                val chunks = activeChunkCount.get()
+                val lastChunk = activeLastChunkMs.get()
+                val parsedBubbles = sharedResult.get().count { it.isNotBlank() }
+                stallReason = when {
+                    chunks == 0 &&
+                        nowMs - awaitStartMs > FIRST_CHUNK_STALL_MS ->
+                        "生成停滞(首块${(nowMs - awaitStartMs) / 1000}s未到)"
+                    chunks > 0 && lastChunk > 0 &&
+                        nowMs - lastChunk > CHUNK_STALL_MS ->
+                        "生成停滞(块间${(nowMs - lastChunk) / 1000}s)"
+                    chunks >= GARBAGE_CHUNK_LIMIT && parsedBubbles == 0 ->
+                        "生成停滞(块$chunks零气泡)"
+                    else -> ""
+                }
+                if (stallReason.isNotEmpty()) break
+            }
+            result
+        } catch (e: CancellationException) {
+            throw e
+        }
         return try {
-            withTimeoutOrNull(remaining) { deferred.await() }
+            deferredResult
                 ?: run {
+                    if (stallReason.isNotEmpty()) {
+                        // 自救真停：截止缩到现在，下一块边界 break；
+                        // KV 半截标脏；零产出短熔断防下一页再排队
+                        // 陪僵尸（熔断期直接 ML Kit，native 自行收尾）。
+                        activeDeadlineMs.set(System.currentTimeMillis())
+                        slotKvDirty = true
+                        if (sharedResult.get().all { it.isBlank() }) {
+                            inferencePoisoned = true
+                            poisonedUntilMs =
+                                System.currentTimeMillis() + STALL_POISON_MS
+                        }
+                        lastFailureReason = stallReason
+                        logcat(LogPriority.WARN) {
+                            "Sakura stall rescue: $stallReason ${holderInfo()}"
+                        }
+                        return SakuraTranslateResult(
+                            texts = sharedResult.get().toList(),
+                            failureReason = stallReason,
+                            truncationInfo = lastTruncationInfo,
+                        )
+                    }
                     // 超时：模型可能复读生成到上限或 native 卡住。
                     // 熔断 Sakura，本页逐条回退 ML Kit，绝不无限转圈。
                     // 已流式出气泡说明 native 在正常生成、tMax
@@ -630,11 +791,20 @@ class SakuraTranslationEngine(
                 logcat(LogPriority.WARN, e) { "Sakura stream failed, sync fallback" }
                 // p10：回退用素参数（不带 cachePrompt/slot/tMax），
                 // 若正是新参数致 native 抛错，同参重试必再失败。
+                // p16：同步回退此前无 tMax 无截止检查，native
+                // 卡住即无限占锁（抢占真停盲区）。加墙钟上限
+                // （剩余预算封顶 4s）+ 关 KV 复用。
+                activeStage = "同步回退"
                 val plain = InferenceParameters(prompt)
                     .withTemperature(0.1f)
                     .withTopP(0.3f)
                     .withNPredict(512)
                     .withStopStrings("<|im_end|>", "<|endoftext|>")
+                    .withCachePrompt(false)
+                    .withTMaxPredictMs(
+                        (deadlineMs() - System.currentTimeMillis())
+                            .coerceIn(500L, 4_000L).toInt(),
+                    )
                 val text = llama.complete(plain)
                 // 同步回退无 stop 信息：按未自然 stop 记，截断
                 // 判定再结合缺气泡，不单独误报。
@@ -731,8 +901,11 @@ class SakuraTranslationEngine(
                     // p14优化：warmup 带 cachePrompt/slot0，
                     // system 前缀 KV 留在 slot，首翻 prefill 只付
                     // 气泡部分（旧 warmup 素参数不留前缀）。
-                    .withCachePrompt(true)
-                    .withSlotId(0),
+                    .withCachePrompt(!slotKvDirty)
+                    .withSlotId(0)
+                    // p16：预热同步 complete 此前无墙钟上限，
+                    // 本页抢占停不掉它只能干等；封顶 3s。
+                    .withTMaxPredictMs(3_000),
             )
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "Sakura warmup failed" }
@@ -810,6 +983,7 @@ class SakuraTranslationEngine(
         activePriority = TranslationPriority.Background
         activeDeadlineMs.set(System.currentTimeMillis() + PRELOAD_HOLD_MS)
         activePreempted = false
+        val preloadHolderId = registerHolder("预载", "加载/预热")
         inferenceScope.launch {
             try {
                 loadModel()?.let { warmup(it) }
@@ -817,6 +991,7 @@ class SakuraTranslationEngine(
                 activePriority = null
                 activeDeadlineMs.set(0L)
                 activePreempted = false
+                clearHolder(preloadHolderId)
                 inferenceMutex.unlock()
             }
         }
@@ -981,6 +1156,18 @@ class SakuraTranslationEngine(
 
         /** p15 预载持有登记时长（仅诊断/抢占登记用）。 */
         const val PRELOAD_HOLD_MS = 15_000L
+
+        /** p16 首块停滞阈值：预填正常 0.5-1.8s，超此判卡。 */
+        const val FIRST_CHUNK_STALL_MS = 6_000L
+
+        /** p16 块间停滞阈值：正常块间隔远小于 1s。 */
+        const val CHUNK_STALL_MS = 5_000L
+
+        /** p16 块数达此仍零气泡判 KV 续写垃圾。 */
+        const val GARBAGE_CHUNK_LIMIT = 60
+
+        /** p16 停滞零产出短熔断：僵尸收尾期下一页直接 ML Kit。 */
+        const val STALL_POISON_MS = 8_000L
 
         const val WHOLE_PAGE_MAX_BLOCKS = 15
         const val MAX_CHUNK_BLOCKS = 10

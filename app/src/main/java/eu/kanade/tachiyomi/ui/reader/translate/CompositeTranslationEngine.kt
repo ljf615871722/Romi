@@ -111,6 +111,7 @@ class CompositeTranslationEngine(
         priority: TranslationPriority = TranslationPriority.Foreground,
         onWaiting: (() -> Unit)? = null,
         onStarted: (() -> Unit)? = null,
+        onHeartbeat: ((String) -> Unit)? = null,
         onPartial: ((List<String>) -> Unit)? = null,
     ): CompositeTranslateResult {
         val startMs = System.currentTimeMillis()
@@ -187,6 +188,7 @@ class CompositeTranslationEngine(
                         priority = priority,
                         onWaiting = onWaiting,
                         onStarted = { notifyStarted() },
+                        onHeartbeat = onHeartbeat,
                     ) { partial ->
                         partialSnapshot.set(partial)
                         try { onPartial?.invoke(partial) } catch (e: Throwable) {
@@ -310,6 +312,9 @@ class CompositeTranslationEngine(
 
     /** Sakura 推理锁忙判定（预翻译跳过用，p15）。 */
     fun isBusy(): Boolean = sakura.isInferenceBusy()
+
+    /** p16 锁持有者诊断（排队/心跳文案与 trace 用）。 */
+    fun holderInfo(): String = sakura.holderInfo()
 
     /** 后台预载 Sakura（已下载才载，不触发下载）。 */
     fun preloadSakura() {
