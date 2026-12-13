@@ -199,6 +199,8 @@ class MangaPageTranslator(
     private val pageCache: TranslatedPageCache,
     private val operationLog: TranslationOperationLog,
     private val glossaryStore: TranslationGlossaryStore,
+    // p45 神经修复引擎（MI-GAN，设置下载）。
+    val neuralInpainter: NeuralInpaintEngine,
 ) {
 
     // p6：OCR native 调用取消不掉，翻页连点会堆积抢 CPU
@@ -918,6 +920,21 @@ class MangaPageTranslator(
     var onlineModel: String
         get() = (engine as? CompositeTranslationEngine)?.onlineModel.orEmpty()
         set(value) { (engine as? CompositeTranslationEngine)?.onlineModel = value }
+
+    /** p45 神经修复模型是否已下载就绪（渲染预算/日志用）。 */
+    fun neuralInpaintReady(): Boolean = neuralInpainter.isReady()
+
+    /** p45 神经修复下载进度 0..1，-1 = 未在下载。 */
+    fun neuralDownloadProgress() = neuralInpainter.downloadProgress
+
+    /** p45 设置页点下载神经修复模型（约 28MB）。 */
+    suspend fun downloadNeuralModel(): Boolean {
+        val ok = neuralInpainter.downloadModel()
+        operationLog.log("神经修复模型下载", "结果=$ok ${neuralInpainter.modelInfo()}")
+        return ok
+    }
+
+    fun neuralModelInfo(): String = neuralInpainter.modelInfo()
 
     /** Sakura 下载进度 0..1，-1 = 未在下载。 */
     fun sakuraDownloadProgress() =

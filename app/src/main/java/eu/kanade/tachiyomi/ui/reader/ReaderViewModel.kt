@@ -1350,7 +1350,18 @@ class ReaderViewModel(
                 bitmap,
                 blocks,
                 style,
-                inpaintDeadlineMs = System.currentTimeMillis() + 2_500L,
+                // p45 神经修复就绪时截止放宽到 10s（单框推理
+                // 数百 ms~1s+，每页配额 4 框）；没下模型保持
+                // 原 2.5s 快路径界，不拖慢现有体验。
+                inpaintDeadlineMs = System.currentTimeMillis() +
+                    if (style == BubbleRenderStyle.Inpaint &&
+                        mangaPageTranslator.neuralInpaintReady()
+                    ) {
+                        10_000L
+                    } else {
+                        2_500L
+                    },
+                neuralInpainter = mangaPageTranslator.neuralInpainter,
                 // p29 渲染分段心跳入日志：卡死看最后一段定案。
                 onStage = { stage ->
                     mangaPageTranslator.logOperation(
@@ -1563,7 +1574,18 @@ class ReaderViewModel(
                             "尺寸=${bitmap.width}x${bitmap.height} 代次=$generation",
                     )
                     val renderOutcome = renderBounded(
-                        bitmap, result.blocks, renderStyle, 4_000L, generation,
+                        bitmap, result.blocks, renderStyle,
+                        // p45 神经修复整段渲染封顶 12s（截止 10s
+                        // +排版/拷贝余量），超时仍退白框 2s；
+                        // 未下模型保持原 4s。
+                        if (renderStyle == BubbleRenderStyle.Inpaint &&
+                            mangaPageTranslator.neuralInpaintReady()
+                        ) {
+                            12_000L
+                        } else {
+                            4_000L
+                        },
+                        generation,
                     )
                     val (translated, renderStats) = renderOutcome ?: run {
                         mangaPageTranslator.logOperation(
@@ -1589,6 +1611,9 @@ class ReaderViewModel(
                             "修复=${renderStats.inpainted} " +
                             "退白框=${renderStats.whiteBoxFallback} " +
                             "原因=${renderStats.fallbackReason} " +
+                            "神经修复=${renderStats.neuralInpainted} " +
+                            "神经耗时=${renderStats.neuralMs}ms " +
+                            "神经说明=${renderStats.neuralNote} " +
                             "像素=${renderStats.inpaintPixels} " +
                             "碰撞避让=${renderStats.overlapAdjusted} " +
                             "贴边钳制=${renderStats.edgeClamped} " +
@@ -1617,6 +1642,11 @@ class ReaderViewModel(
                     val styleNote = if (renderStyle ==
                         BubbleRenderStyle.Inpaint) {
                         "去字修复：成功${renderStats.inpainted}框" +
+                            (if (renderStats.neuralInpainted > 0) {
+                                "（神经修复${renderStats.neuralInpainted}框）"
+                            } else {
+                                ""
+                            }) +
                             if (renderStats.whiteBoxFallback > 0) {
                                 "，退白框${renderStats.whiteBoxFallback}框" +
                                     "（${renderStats.fallbackReason}）"
@@ -1834,7 +1864,14 @@ class ReaderViewModel(
         val styleSuffix = if (
             mangaPageTranslator.bubbleRenderStyle() == BubbleRenderStyle.Inpaint
         ) {
-            "-inpaint"
+            // p45 神经修复就绪后换后缀：旧去字修复缓存里
+            // 退白框的页自动失效重渲染吃到神经修复，不用
+            // Boss 手动清缓存；旧文件靠 LRU 上限回收。
+            if (mangaPageTranslator.neuralInpaintReady()) {
+                "-inpaint-n"
+            } else {
+                "-inpaint"
+            }
         } else {
             ""
         }

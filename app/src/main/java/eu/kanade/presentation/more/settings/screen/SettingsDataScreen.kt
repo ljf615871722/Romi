@@ -380,6 +380,15 @@ data object SettingsDataScreen : SearchableSettings {
         val sakuraProgress by (translator.sakuraDownloadProgress()
             ?: kotlinx.coroutines.flow.MutableStateFlow(-1f))
             .collectFlowAsState()
+        // p45 神经修复模型状态/进度（设置下载，约 28MB）。
+        val neuralProgress by translator.neuralDownloadProgress()
+            .collectFlowAsState()
+        var neuralReady by remember { mutableStateOf(false) }
+        LaunchedEffect(refreshKey) {
+            neuralReady = withContext(Dispatchers.IO) {
+                translator.neuralInpaintReady()
+            }
+        }
         var cacheSize by remember { mutableStateOf<Long?>(null) }
         var cacheByManga by remember {
             mutableStateOf<List<TranslationCacheItem>>(emptyList())
@@ -551,6 +560,27 @@ data object SettingsDataScreen : SearchableSettings {
                     scope.launch {
                         modelState = TranslationEngine.ModelState.Downloading
                         translator.downloadModel()
+                        refreshKey++
+                    }
+                }
+            },
+        )
+        items += Preference.PreferenceItem.TextPreference(
+            title = "神经修复模型",
+            subtitle = when {
+                neuralProgress >= 0f ->
+                    "下载中 ${(neuralProgress * 100).toInt()}%（约 28MB）"
+                neuralReady ->
+                    "已下载，复杂背景去字修复自动启用 · " +
+                        translator.neuralModelInfo()
+                else ->
+                    "未下载（约 28MB，点按下载；下好后文字压" +
+                        "复杂画面时自动补全背景，少退白框）"
+            },
+            onClick = {
+                if (!neuralReady && neuralProgress < 0f) {
+                    scope.launch {
+                        translator.downloadNeuralModel()
                         refreshKey++
                     }
                 }

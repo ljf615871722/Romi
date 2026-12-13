@@ -63,6 +63,11 @@ object TranslatedPageRenderer {
         val overlapAdjusted: Int = 0,
         // p43 贴边钳制气泡数（填充框抵页边内移）。
         val edgeClamped: Int = 0,
+        // p45 神经修复（MI-GAN）：成功气泡数/总耗时/没走成
+        // 的原因汇总（模型未下载/超配额/推理失败等），入日志。
+        val neuralInpainted: Int = 0,
+        val neuralMs: Long = 0L,
+        val neuralNote: String = "",
     )
 
     fun render(
@@ -87,6 +92,9 @@ object TranslatedPageRenderer {
         style: BubbleRenderStyle = BubbleRenderStyle.WhiteBox,
         inpaintDeadlineMs: Long = Long.MAX_VALUE,
         onStage: ((String) -> Unit)? = null,
+        // p45 神经修复引擎（模型未下载时 isReady=false，
+        // 自动不走；流式预览等快路径调用方不传）。
+        neuralInpainter: NeuralInpaintEngine? = null,
     ): Pair<Bitmap, RenderStats> {
         // p29 分段心跳：渲染本体卡死（白框也卡）定位用，
         // 每段开始报一次，日志最后一段即卡点。
@@ -177,6 +185,7 @@ object TranslatedPageRenderer {
         var inpaintPixels = 0L
         val fallbackReasons = mutableMapOf<String, Int>()
         val eraseDetails = mutableListOf<String>()
+        val neuralStats = NeuralStats()
         for ((boxIndex, placed) in boxes.withIndex()) {
             onStage?.invoke("绘制框$boxIndex")
             val area = placed.originalRect.width().toLong() *
@@ -190,7 +199,7 @@ object TranslatedPageRenderer {
             if (inpaintAllowed) {
                 val failReason = drawInpainted(
                     canvas, source, result, placed, inpaintDeadlineMs,
-                    eraseDetails)
+                    eraseDetails, neuralInpainter, neuralStats)
                 if (failReason == null) {
                     inpainted++
                     inpaintPixels += area
@@ -219,7 +228,21 @@ object TranslatedPageRenderer {
             eraseDetail = eraseDetails.joinToString(" "),
             overlapAdjusted = overlapAdjusted,
             edgeClamped = edgeClamped,
+            neuralInpainted = neuralStats.used,
+            neuralMs = neuralStats.ms,
+            neuralNote = neuralStats.reasons.entries
+                .joinToString(" ") { "${it.key}×${it.value}" },
         )
+    }
+
+    /** p45 神经修复整页统计（配额/耗时/跳过原因）。 */
+    private class NeuralStats {
+        var used = 0
+        var ms = 0L
+        val reasons = mutableMapOf<String, Int>()
+        fun note(reason: String) {
+            reasons[reason] = (reasons[reason] ?: 0) + 1
+        }
     }
 
     private class PlacedBox(
@@ -514,6 +537,8 @@ object TranslatedPageRenderer {
         placed: PlacedBox,
         deadlineMs: Long = Long.MAX_VALUE,
         eraseDetails: MutableList<String>? = null,
+        neuralInpainter: NeuralInpaintEngine? = null,
+        neuralStats: NeuralStats? = null,
     ): String? {
         return try {
             if (System.currentTimeMillis() >= deadlineMs) {
@@ -530,14 +555,22 @@ object TranslatedPageRenderer {
             val w = right - left
             val h = bottom - top
             if (w < 24 || h < 24) return "区域太小"
-            // 背景色：四边内侧中位数（抗笔画），离散退白框。
+            val pixels = IntArray(w * h)
+            source.getPixels(pixels, 0, w, left, top, w, h)
+            // 背景色：四边内侧中位数（抗笔画）。p45 起边缘
+            // 离散不再直接退白框：先记复杂标记，mask 还可靠
+            // 时改走神经修复补全画面；mask 参考色退用整框
+            // 边框环中位色。
             val inset = 3
             val topColor = edgeMedian(source, left, top + inset, right, top + inset)
-                ?: return "背景复杂"
             val bottomColor = edgeMedian(
                 source, left, bottom - 1 - inset, right, bottom - 1 - inset)
-                ?: return "背景复杂"
-            val bg = blendColor(topColor, bottomColor, 0.5f)
+            val edgeComplex = topColor == null || bottomColor == null
+            val bg = if (topColor != null && bottomColor != null) {
+                blendColor(topColor, bottomColor, 0.5f)
+            } else {
+                borderMedianColor(pixels, w, h)
+            }
             val bgLum = luminance(bg)
             // p43 粉气泡叠字根治（Boss 真机：粉气泡原字没
             // 擦干净、中文黑字叠上去；白气泡正常）：旧判定
@@ -546,8 +579,6 @@ object TranslatedPageRenderer {
             // 近乎为空却仍报修复成功。现笔画判定 = 亮度反差
             // >0.22 或 RGB 颜色距离 >85（饱和色字与浅色底
             // 色距大），彩色气泡同样擦得掉。
-            val pixels = IntArray(w * h)
-            source.getPixels(pixels, 0, w, left, top, w, h)
             fun colorDist(color: Int): Float {
                 val dr = (Color.red(color) - Color.red(bg)).toFloat()
                 val dg = (Color.green(color) - Color.green(bg)).toFloat()
@@ -575,20 +606,6 @@ object TranslatedPageRenderer {
                         }) +
                         " $reason",
                 )
-            }
-            // 笔画占比异常（>45% 多半压在画面上）退白框，
-            // 不把画面擦成色块；覆盖率太低（<0.8%）说明
-            // 原字没检出来，宁退白框盖字也不能叠字。
-            if (maskCount == 0 || coverage < 0.008f) {
-                detail("擦除不足退白框")
-                return "擦除不足"
-            }
-            if (maskCount > w * h * 0.45f) {
-                detail("背景复杂退白框")
-                return "背景复杂"
-            }
-            if (System.currentTimeMillis() >= deadlineMs) {
-                return "超时"
             }
             // 膨胀包住抗锯齿残影：彩色底膨胀 2px（粉字
             // 边缘渐变宽），中性底 1px；其余像素不动。
@@ -627,16 +644,65 @@ object TranslatedPageRenderer {
                 }
             }
             val residualRatio = residualCount.toFloat() / (w * h)
-            if (residualRatio > 0.006f &&
+            val hasResidual = residualRatio > 0.006f &&
                 residualCount > maskCount * 0.25f
-            ) {
-                detail("残留退白框", residualRatio)
-                return "擦除残留"
+
+            // p45 快路径判定分档：
+            // - 覆盖率 <0.8%：原字没检出来，mask 不可靠，
+            //   神经修复也会漏字，宁退白框也不能叠字；
+            // - 覆盖率 >65%：mask 把大半画面都圈了，神经
+            //   补出来等于重画，退白框更可控；
+            // - 背景复杂（边缘离散）/覆盖 45~65%/残留：
+            //   mask 仍是文字形状，改走神经修复补画面，
+            //   失败再退白框；
+            // - 其余纯色/渐变气泡保持现有快路径，毫秒级。
+            val fastFail: String? = when {
+                maskCount == 0 || coverage < 0.008f -> "擦除不足"
+                coverage > 0.65f -> "背景复杂"
+                edgeComplex || coverage > 0.45f -> "背景复杂"
+                hasResidual -> "擦除残留"
+                else -> null
+            }
+            if (fastFail != null) {
+                val neuralCandidate = fastFail != "擦除不足" &&
+                    coverage <= 0.65f
+                if (neuralCandidate) {
+                    // 残留像素一并进 mask，神经修复连残影
+                    // 一起补掉；mask 再膨胀 1px 包住边缘。
+                    if (hasResidual) {
+                        for (y in 3 until h - 3) {
+                            for (x in 3 until w - 3) {
+                                val i = y * w + x
+                                if (!dilated[i] &&
+                                    colorDist(pixels[i]) > 55f
+                                ) {
+                                    dilated[i] = true
+                                }
+                            }
+                        }
+                    }
+                    val neuralOk = tryNeuralInpaint(
+                        canvas, source, result, placed,
+                        left, top, w, h, dilated, bgLum,
+                        deadlineMs, neuralInpainter, neuralStats,
+                    )
+                    if (neuralOk) {
+                        detail("神经修复成功", residualRatio)
+                        return null
+                    }
+                }
+                detail("${fastFail}退白框", residualRatio)
+                return fastFail
+            }
+            if (System.currentTimeMillis() >= deadlineMs) {
+                return "超时"
             }
             detail("修复成功", residualRatio)
+            val fillTop = topColor ?: bg
+            val fillBottom = bottomColor ?: bg
             for (y in 0 until h) {
                 val rowColor = blendColor(
-                    topColor, bottomColor,
+                    fillTop, fillBottom,
                     if (h <= 1) 0f else y.toFloat() / (h - 1),
                 )
                 val base = y * w
@@ -653,6 +719,127 @@ object TranslatedPageRenderer {
         }
     }
 
+    /**
+     * p45 神经修复一块气泡：裁剪区向外扩上下文（模型要看
+     * 周围画面才能续网点/发丝，扩 50% 且至少 32px，夹页内），
+     * mask 只含原文笔迹；模型输出只贴 mask 内像素，未遮像素
+     * 逐字节不动。配额每页 [MAX_NEURAL_BOXES_PER_PAGE] 框，
+     * 超配额/过截止/模型未就绪/推理失败都返回 false 退白框，
+     * 原因记入 [neuralStats] 入操作日志（不记文本）。
+     */
+    private fun tryNeuralInpaint(
+        canvas: Canvas,
+        source: Bitmap,
+        result: Bitmap,
+        placed: PlacedBox,
+        left: Int,
+        top: Int,
+        w: Int,
+        h: Int,
+        mask: BooleanArray,
+        bgLum: Float,
+        deadlineMs: Long,
+        neuralInpainter: NeuralInpaintEngine?,
+        neuralStats: NeuralStats?,
+    ): Boolean {
+        if (neuralInpainter == null || neuralStats == null) {
+            neuralStats?.note("未启用")
+            return false
+        }
+        if (!neuralInpainter.isReady()) {
+            neuralStats.note("模型未下载")
+            return false
+        }
+        if (neuralStats.used >= MAX_NEURAL_BOXES_PER_PAGE) {
+            neuralStats.note("超配额")
+            return false
+        }
+        if (System.currentTimeMillis() >= deadlineMs) {
+            neuralStats.note("超时")
+            return false
+        }
+        val padX = max(32, w / 2)
+        val padY = max(32, h / 2)
+        val cropLeft = (left - padX).coerceAtLeast(0)
+        val cropTop = (top - padY).coerceAtLeast(0)
+        val cropRight = (left + w + padX).coerceAtMost(source.width)
+        val cropBottom = (top + h + padY).coerceAtMost(source.height)
+        val cropW = cropRight - cropLeft
+        val cropH = cropBottom - cropTop
+        if (cropW < 16 || cropH < 16) {
+            neuralStats.note("区域太小")
+            return false
+        }
+        val cropMask = BooleanArray(cropW * cropH)
+        val offsetX = left - cropLeft
+        val offsetY = top - cropTop
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (mask[y * w + x]) {
+                    cropMask[(y + offsetY) * cropW + (x + offsetX)] = true
+                }
+            }
+        }
+        val crop = Bitmap.createBitmap(source, cropLeft, cropTop, cropW, cropH)
+        val startMs = System.currentTimeMillis()
+        val filled = try {
+            neuralInpainter.inpaint(crop, cropMask)
+        } finally {
+            crop.recycle()
+        }
+        neuralStats.ms += System.currentTimeMillis() - startMs
+        if (filled == null) {
+            neuralStats.note(
+                "推理失败:${neuralInpainter.lastFailureReason}")
+            return false
+        }
+        try {
+            val resultPixels = IntArray(cropW * cropH)
+            result.getPixels(resultPixels, 0, cropW, cropLeft, cropTop, cropW, cropH)
+            val filledPixels = IntArray(cropW * cropH)
+            filled.getPixels(filledPixels, 0, cropW, 0, 0, cropW, cropH)
+            var lumSum = 0f
+            var lumCount = 0
+            for (i in cropMask.indices) {
+                if (cropMask[i]) {
+                    resultPixels[i] = filledPixels[i]
+                    lumSum += luminance(filledPixels[i])
+                    lumCount++
+                }
+            }
+            result.setPixels(
+                resultPixels, 0, cropW, cropLeft, cropTop, cropW, cropH)
+            // 译文字色按补后背景实际亮度定，复杂画面上
+            // 黑白选反差大的一边；无样本退回原背景亮度。
+            val fillLum = if (lumCount > 0) lumSum / lumCount else bgLum
+            val textColor = if (fillLum > 0.55f) Color.BLACK else Color.WHITE
+            drawText(canvas, placed, textColor)
+            neuralStats.used++
+            return true
+        } finally {
+            filled.recycle()
+        }
+    }
+
+    /** 整框边框环中位色：边缘离散（复杂背景）时给 mask 判定一个参考色。 */
+    private fun borderMedianColor(pixels: IntArray, w: Int, h: Int): Int {
+        val samples = mutableListOf<Int>()
+        for (x in 0 until w) {
+            samples.add(pixels[x])
+            samples.add(pixels[(h - 1) * w + x])
+        }
+        for (y in 0 until h) {
+            samples.add(pixels[y * w])
+            samples.add(pixels[y * w + w - 1])
+        }
+        fun median(values: List<Int>): Int =
+            values.sorted()[values.size / 2]
+        return Color.rgb(
+            median(samples.map { Color.red(it) }),
+            median(samples.map { Color.green(it) }),
+            median(samples.map { Color.blue(it) }),
+        )
+    }
     private fun luminance(color: Int): Float =
         (0.299f * Color.red(color) + 0.587f * Color.green(color) +
             0.114f * Color.blue(color)) / 255f
@@ -1161,4 +1348,11 @@ object TranslatedPageRenderer {
      */
     const val MAX_INPAINT_PAGE_PIXELS = 2_500_000L
     const val MAX_INPAINT_BOX_PIXELS = 600_000L
+
+    /**
+     * p45 神经修复每页配额：MI-GAN 单框 512² 推理量级
+     * 数百 ms~1s+，密页全走会拖慢整页；每页最多 4 框，
+     * 超出退白框。真机测速后可调。
+     */
+    const val MAX_NEURAL_BOXES_PER_PAGE = 4
 }
