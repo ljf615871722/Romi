@@ -1885,8 +1885,16 @@ class ReaderViewModel(
         } else {
             ""
         }
+        // p49 术语表版本号进缓存键：增删改术语后旧译图
+        // 自动失效重翻，效果立刻可见，不再填了像没填。
+        val glossaryVersion = mangaPageTranslator.glossaryVersion(mangaId)
+        val glossarySuffix = if (glossaryVersion > 0) {
+            "-t$glossaryVersion"
+        } else {
+            ""
+        }
         return "$mangaId-${page.chapter.chapter.id}-${page.index}" +
-            "$styleSuffix$gateSuffix"
+            "$styleSuffix$gateSuffix$glossarySuffix"
     }
 
     /** p43 开始整章预译：从当前页往后翻，再补前面页。 */

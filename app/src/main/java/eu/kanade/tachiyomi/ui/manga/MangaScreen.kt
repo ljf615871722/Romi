@@ -160,6 +160,11 @@ fun MangaScreen(
     }
     var glossarySource by remember { mutableStateOf("") }
     var glossaryTarget by remember { mutableStateOf("") }
+    // p49 自动生成建议（高频专名候选，确认后一键入库）。
+    var glossarySuggestions by remember {
+        mutableStateOf<List<GlossaryEntry>>(emptyList())
+    }
+    var glossaryGenerating by remember { mutableStateOf(false) }
     if (showGlossary) {
         AlertDialog(
             onDismissRequest = { showGlossary = false },
@@ -172,15 +177,96 @@ fun MangaScreen(
                 ) {
                     Text(
                         "人名/称呼按表翻译，全书叫法一致。" +
-                            "已译好的页不自动改，清除翻译版本后重译生效。",
+                            "改完旧译图自动失效重翻，立刻生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (glossaryEntries.isEmpty()) {
                         Text(
-                            "暂无条目，在下方添加，如原文人名 → 中文译名。",
+                            "还没填，术语表是空的，所以翻译不会按表走。" +
+                                "可点下方「自动生成」从已译页面提取人名，确认后入库。",
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                    }
+                    TextButton(
+                        onClick = {
+                            if (!glossaryGenerating) {
+                                glossaryGenerating = true
+                                scope.launch {
+                                    glossarySuggestions = withContext(
+                                        Dispatchers.IO,
+                                    ) {
+                                        context.appGraph.mangaPageTranslator
+                                            .suggestGlossaryEntries(
+                                                successState.manga.id,
+                                            )
+                                    }
+                                    glossaryGenerating = false
+                                    if (glossarySuggestions.isEmpty()) {
+                                        context.toast(
+                                            "暂无候选，先翻几页再来生成",
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text(
+                            if (glossaryGenerating) {
+                                "生成中…"
+                            } else {
+                                "自动生成建议术语"
+                            },
+                        )
+                    }
+                    if (glossarySuggestions.isNotEmpty()) {
+                        Text(
+                            "建议条目（点一条入库，或一键全部入库）：",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        glossarySuggestions.forEach { entry ->
+                            Text(
+                                "${entry.source} → ${entry.target}",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        scope.launch {
+                                            glossaryEntries = withContext(
+                                                Dispatchers.IO,
+                                            ) {
+                                                context.appGraph
+                                                    .mangaPageTranslator
+                                                    .importGlossaryEntries(
+                                                        successState.manga.id,
+                                                        listOf(entry),
+                                                    )
+                                            }
+                                            glossarySuggestions =
+                                                glossarySuggestions - entry
+                                        }
+                                    }
+                                    .padding(top = 6.dp),
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    glossaryEntries = withContext(
+                                        Dispatchers.IO,
+                                    ) {
+                                        context.appGraph.mangaPageTranslator
+                                            .importGlossaryEntries(
+                                                successState.manga.id,
+                                                glossarySuggestions,
+                                            )
+                                    }
+                                    glossarySuggestions = emptyList()
+                                    context.toast("建议术语已入库")
+                                }
+                            },
+                        ) { Text("一键全部入库") }
                     }
                     glossaryEntries.forEach { entry ->
                         Row(

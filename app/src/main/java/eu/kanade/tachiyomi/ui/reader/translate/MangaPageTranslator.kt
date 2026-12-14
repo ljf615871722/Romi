@@ -128,6 +128,9 @@ data class TranslationDiagnostics(
     val blocks: Int,
     /** 实际翻译引擎（Sakura/MLKit 及回退原因），p7 起进诊断小字。 */
     val translationEngine: String = "",
+    /** p49 本书术语表总条数 / 本页命中注入条数，详情可见确认生效。 */
+    val glossaryTotal: Int = 0,
+    val glossaryHits: Int = 0,
     /** OCR 段耗时 ms（p8 进诊断小字定位瓶颈）。 */
     val ocrMs: Long = 0,
     /** 翻译段耗时 ms。 */
@@ -147,6 +150,11 @@ data class TranslationDiagnostics(
             "/碎片$droppedFragments/包含$droppedContained/垃圾$droppedGarbage" +
             "/门控$droppedGate) 气泡$blocks" +
             (if (translationEngine.isEmpty()) "" else " 译:$translationEngine") +
+            (if (glossaryTotal > 0) {
+                " 术语命中$glossaryHits/$glossaryTotal"
+            } else {
+                " 术语表空"
+            }) +
             " OCR${ocrMs / 100 / 10.0}s 译${translateMs / 100 / 10.0}s" +
             (if (trace.isEmpty()) "" else " [$trace]")
 }
@@ -565,12 +573,21 @@ class MangaPageTranslator(
                         CompositeTranslationEngine.FALLBACK_RESERVE_MS,
                 )
             }
-            // p43 本书术语表（只记条数入日志，不记内容）。
+            // p43 本书术语表；p49 日志记命中/注入数（不记内容），
+            // Boss 能确认生效；空表也明说，免得以为填了没效果。
             val glossary = glossaryStore.entries(mangaId)
-            if (glossary.isNotEmpty() &&
-                priority == TranslationPriority.Foreground
-            ) {
-                operationLog.log("术语表", "条数=${glossary.size}")
+            val glossaryHitCount = TranslationGlossaryStore
+                .hitEntries(clusters.map { it.text }, glossary).size
+            if (priority == TranslationPriority.Foreground) {
+                operationLog.log(
+                    "术语表",
+                    if (glossary.isEmpty()) {
+                        "空表 未注入（可在书籍详情术语表自动生成）"
+                    } else {
+                        "条数=${glossary.size} 本页命中=$glossaryHitCount " +
+                            "注入=${if (glossaryHitCount > 0) "是" else "否"}"
+                    },
+                )
             }
             val compositeResult = (engine as? CompositeTranslationEngine)
                 ?.translateWithBudget(
@@ -729,6 +746,11 @@ class MangaPageTranslator(
                 (engine as? CompositeTranslationEngine)?.holderInfo()
                     ?.takeIf { it.isNotEmpty() }?.let { append(" $it") }
             }
+            // p49 积累术语候选（OCR 原文高频专名），供自动生成。
+            glossaryStore.recordCandidates(
+                mangaId,
+                blocks.map { it.originalText },
+            )
             PageTranslationResult.Success(
                 blocks = blocks,
                 lowQuality = lowQuality,
@@ -753,6 +775,8 @@ class MangaPageTranslator(
                                 }
                         } ?: "",
                     trace = trace,
+                    glossaryTotal = glossary.size,
+                    glossaryHits = glossaryHitCount,
                 ),
             )
         } catch (e: CancellationException) {
@@ -1158,6 +1182,63 @@ class MangaPageTranslator(
     // 不记原文/译名内容，不自动清缓存。
     fun glossaryEntries(mangaId: Long): List<GlossaryEntry> =
         glossaryStore.entries(mangaId)
+
+    /** p49 术语表版本号，进缓存键用。 */
+    fun glossaryVersion(mangaId: Long): Int =
+        glossaryStore.version(mangaId)
+
+    /**
+     * p49 自动生成建议术语：高频候选（已译页 OCR 原文提取）
+     * 排除已有条目，取前 20 个用当前翻译引擎译出建议译名，
+     * Boss 在弹窗确认后一键入库。候选不足时返回空。
+     */
+    suspend fun suggestGlossaryEntries(
+        mangaId: Long,
+    ): List<GlossaryEntry> {
+        val existing = glossaryStore.entries(mangaId)
+            .map { TranslationGlossaryStore.normalizeForMatch(it.source) }
+            .toSet()
+        val candidates = glossaryStore.candidateCounts(mangaId)
+            .entries
+            .filter {
+                TranslationGlossaryStore.normalizeForMatch(it.key) !in existing
+            }
+            .sortedByDescending { it.value }
+            .take(20)
+            .map { it.key }
+        if (candidates.isEmpty()) return emptyList()
+        val translated = try {
+            kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                engine.translate(candidates)
+            }
+        } catch (e: Exception) {
+            null
+        } ?: return emptyList()
+        val suggestions = candidates.mapIndexedNotNull { i, source ->
+            val target = translated.getOrNull(i)?.trim().orEmpty()
+            if (target.isEmpty() || target == source) {
+                null
+            } else {
+                GlossaryEntry(source, target)
+            }
+        }
+        operationLog.log(
+            "术语表自动生成",
+            "候选=${candidates.size} 建议=${suggestions.size}",
+        )
+        return suggestions
+    }
+
+    /** p49 一键入库建议条目，返回最新列表。 */
+    fun importGlossaryEntries(
+        mangaId: Long,
+        entries: List<GlossaryEntry>,
+    ): List<GlossaryEntry> {
+        var updated = glossaryStore.entries(mangaId)
+        entries.forEach { updated = glossaryStore.upsert(mangaId, it) }
+        operationLog.log("术语表变更", "自动生成入库 条数=${updated.size}")
+        return updated
+    }
 
     fun upsertGlossaryEntry(mangaId: Long, entry: GlossaryEntry): List<GlossaryEntry> {
         val updated = glossaryStore.upsert(mangaId, entry)
