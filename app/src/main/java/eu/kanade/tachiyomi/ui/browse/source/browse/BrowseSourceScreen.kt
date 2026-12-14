@@ -55,6 +55,7 @@ import mihon.core.navigation.SourcePreferencesRoute
 import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Verified
 import mihon.icons.materialsymbols.roundedfilled.Favorite
@@ -113,6 +114,7 @@ fun BrowseSourceScreen(
 
     // 新增：已保存搜索 chips 的刷新计数器（保存/删除后 +1 触发重读）。
     var savedSearchesVersion by remember { mutableStateOf(0) }
+    var showKeywordBlockSheet by remember { mutableStateOf(false) }
     val savedSearches = remember(savedSearchesVersion, sourceId) {
         viewModel.getSavedSearches()
     }
@@ -240,6 +242,21 @@ fun BrowseSourceScreen(
                         },
                         label = { Text(text = "保存当前搜索") },
                     )
+                    // p48「关键词屏蔽」chip：紧跟「保存当前搜索」之后（Boss 指定位置），
+                    // 点开底部弹层（菜单+管理页，样式照参考图）。
+                    FilterChip(
+                        selected = state.keywordBlock.enabled &&
+                            state.keywordBlock.rules.isNotEmpty(),
+                        onClick = { showKeywordBlockSheet = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Block,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = { Text(text = "关键词屏蔽") },
+                    )
                     savedSearches.forEach { name ->
                         FilterChip(
                             selected = false,
@@ -348,6 +365,19 @@ fun BrowseSourceScreen(
             )
         }
         else -> {}
+    }
+
+    if (showKeywordBlockSheet) {
+        KeywordBlockSheet(
+            state = state.keywordBlock,
+            onEnabledChange = viewModel::setKeywordBlockEnabled,
+            onAiBlockChange = viewModel::setAiKeywordBlockEnabled,
+            onAddKeyword = viewModel::addKeyword,
+            onRemoveKeyword = viewModel::removeKeyword,
+            onToggleExact = viewModel::toggleKeywordExact,
+            onTogglePresetGroup = viewModel::toggleKeywordPresetGroup,
+            onDismiss = { showKeywordBlockSheet = false },
+        )
     }
 
     ResultEffect<BrowseSearchEvent> {

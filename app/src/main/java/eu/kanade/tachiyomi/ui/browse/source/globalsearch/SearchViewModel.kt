@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordBlockState
+import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordRule
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -148,6 +150,23 @@ abstract class SearchViewModel(
                 state.update { it.copy(onlySearchPinned = onlyPinned) }
             }
         }
+        // p48 关键词屏蔽：偏好改动即时反映到全局搜索结果。
+        viewModelScope.launch {
+            preferences.keywordBlockEnabled.changes().collectLatest { enabled ->
+                state.update { it.copy(keywordBlock = it.keywordBlock.copy(enabled = enabled)) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.keywordBlockRules.changes().collectLatest { records ->
+                state.update {
+                    it.copy(
+                        keywordBlock = it.keywordBlock.copy(
+                            rules = records.mapNotNull { r -> KeywordRule.decode(r) },
+                        ),
+                    )
+                }
+            }
+        }
         // 同步初始值（changes() 不保证立即发射）
         state.update {
             it.copy(
@@ -156,6 +175,11 @@ abstract class SearchViewModel(
                 groupByTitle = preferences.globalSearchGroupByTitle.get(),
                 onlySearchPinned = preferences.globalSearchOnlyPinned.get(),
                 pinnedSourceIds = pinnedSources,
+                keywordBlock = KeywordBlockState(
+                    enabled = preferences.keywordBlockEnabled.get(),
+                    rules = preferences.keywordBlockRules.get()
+                        .mapNotNull { KeywordRule.decode(it) },
+                ),
             )
         }
     }
@@ -423,15 +447,25 @@ abstract class SearchViewModel(
         // V4.6.21：取源范围（J2K onlySearchPinned）：true 只搜置顶源，false 搜全部启用源
         val onlySearchPinned: Boolean = false,
         val pinnedSourceIds: Set<String> = emptySet(),
+        val keywordBlock: KeywordBlockState = KeywordBlockState(),
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
 
         /** V4.5：来源范围 + 有结果筛选即时生效，不再重搜。 */
-        val filteredItems: Map<Source, SearchItemResult> = items.filter { (source, result) ->
-            (sourceFilter != SourceFilter.PinnedOnly || "${source.id}" in pinnedSourceIds) &&
-                result.isVisible(onlyShowHasResults)
-        }
+        val filteredItems: Map<Source, SearchItemResult> = items
+            .mapValues { (_, result) ->
+                // p48 关键词屏蔽作用于全局搜索结果条目。
+                if (result is SearchItemResult.Success) {
+                    result.copy(result = result.result.filterNot { keywordBlock.isBlocked(it) })
+                } else {
+                    result
+                }
+            }
+            .filter { (source, result) ->
+                (sourceFilter != SourceFilter.PinnedOnly || "${source.id}" in pinnedSourceIds) &&
+                    result.isVisible(onlyShowHasResults)
+            }
 
         /** V4.5：跨源合并去重结果，基于已过滤来源，切置顶/全部/有结果即时生效。 */
         val mergedResults: List<MergedResult>

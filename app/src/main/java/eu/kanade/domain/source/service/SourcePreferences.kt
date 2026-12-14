@@ -51,6 +51,18 @@ class SourcePreferences(
         emptySet<String>(),
     )
 
+    // p48 关键词屏蔽：全局一份（不按来源隔离），重启保留。
+    // 规则每条编码为「模式 + 分隔符 + 词」，见 KeywordRule。
+    val keywordBlockEnabled: Preference<Boolean> = preferenceStore.getBoolean(
+        "browse_keyword_block_enabled",
+        true,
+    )
+
+    val keywordBlockRules: Preference<Set<String>> = preferenceStore.getStringSet(
+        "browse_keyword_block_rules",
+        emptySet(),
+    )
+
     val lastUsedSource: Preference<Long> = preferenceStore.getLong(
         Preference.appStateKey("last_catalogue_source"),
         -1,

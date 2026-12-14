@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.Source
 import tachiyomi.domain.manga.util.SavedSearchCodec
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationOperationLog
 import eu.kanade.tachiyomi.util.removeCovers
 import java.net.URLEncoder
 import java.net.URLDecoder
@@ -84,10 +85,21 @@ class BrowseSourceViewModel(
     private val updateManga: UpdateManga,
     private val addTracks: AddTracks,
     getIncognitoState: GetIncognitoState,
+    private val operationLog: TranslationOperationLog,
 ) : ViewModel() {
 
     val state: StateFlow<BrowseSourceViewModel.State>
-        field = MutableStateFlow<BrowseSourceViewModel.State>(State(Listing.valueOf(listingQuery)))
+        field = MutableStateFlow<BrowseSourceViewModel.State>(
+            State(
+                listing = Listing.valueOf(listingQuery),
+                keywordBlock = KeywordBlockState(
+                    enabled = sourcePreferences.keywordBlockEnabled.get(),
+                    rules = sourcePreferences.keywordBlockRules.get()
+                        .mapNotNull { KeywordRule.decode(it) }
+                        .sortedBy { it.text.lowercase() },
+                ),
+            ),
+        )
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -131,11 +143,14 @@ class BrowseSourceViewModel(
      * Flow of Pager flow tied to [State.listing]
      */
     private val hideInLibraryItems = sourcePreferences.hideInLibraryItems.get()
-    val mangaPagerFlowFlow = state.map { it.source to it.listing }
-        .filter { (source, _) -> source != null }
-        .map { (_, listing) -> listing }
+    // p48 已过滤条目 id 集（去重计数，日志只记条数不记标题）。
+    private val keywordBlockedIds = mutableSetOf<Long>()
+
+    val mangaPagerFlowFlow = state.map { Triple(it.source, it.listing, it.keywordBlock) }
+        .filter { (source, _, _) -> source != null }
+        .map { (_, listing, keywordBlock) -> listing to keywordBlock }
         .distinctUntilChanged()
-        .map { listing ->
+        .map { (listing, keywordBlock) ->
             Pager(PagingConfig(pageSize = 25)) {
                 getRemoteManga(sourceId, listing.query ?: "", listing.filters)
             }.flow.map { pagingData ->
@@ -145,6 +160,18 @@ class BrowseSourceViewModel(
                         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), manga)
                 }
                     .filter { !hideInLibraryItems || !it.value.favorite }
+                    .filter { item ->
+                        val blocked = keywordBlock.isBlocked(item.value)
+                        if (blocked && keywordBlockedIds.add(item.value.id)) {
+                            if (keywordBlockedIds.size % 10 == 0) {
+                                operationLog.log(
+                                    "关键词屏蔽过滤",
+                                    "累计过滤=${keywordBlockedIds.size} 词数=${keywordBlock.rules.size}",
+                                )
+                            }
+                        }
+                        !blocked
+                    }
             }
                 .cachedIn(viewModelScope)
         }
@@ -407,6 +434,82 @@ class BrowseSourceViewModel(
         search(query = query.ifEmpty { null }, filters = restoredFilters)
     }
 
+    // ===== p48 关键词屏蔽 =====
+
+    private fun updateKeywordBlock(transform: (KeywordBlockState) -> KeywordBlockState) {
+        val next = transform(state.value.keywordBlock)
+        val deduped = next.copy(
+            rules = next.rules
+                .distinctBy { it.text.lowercase() }
+                .sortedBy { it.text.lowercase() },
+        )
+        sourcePreferences.keywordBlockEnabled.set(deduped.enabled)
+        sourcePreferences.keywordBlockRules.set(deduped.rules.map { it.encode() }.toSet())
+        state.update { it.copy(keywordBlock = deduped) }
+        operationLog.log(
+            "关键词屏蔽",
+            "开关=${deduped.enabled} AI屏蔽=${deduped.aiBlockEnabled} " +
+                "词数=${deduped.rules.size} 累计过滤=${keywordBlockedIds.size}",
+        )
+    }
+
+    fun setKeywordBlockEnabled(enabled: Boolean) =
+        updateKeywordBlock { it.copy(enabled = enabled) }
+
+    fun addKeyword(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        updateKeywordBlock {
+            it.copy(rules = it.rules + KeywordRule(text, exact = KeywordRule.defaultExact(text)))
+        }
+    }
+
+    fun removeKeyword(rule: KeywordRule) =
+        updateKeywordBlock {
+            it.copy(rules = it.rules.filterNot { r -> r.text.equals(rule.text, ignoreCase = true) })
+        }
+
+    fun toggleKeywordExact(rule: KeywordRule) =
+        updateKeywordBlock {
+            it.copy(
+                rules = it.rules.map { r ->
+                    if (r.text.equals(rule.text, ignoreCase = true)) {
+                        r.copy(exact = !r.exact)
+                    } else {
+                        r
+                    }
+                },
+            )
+        }
+
+    fun toggleKeywordPresetGroup(group: KeywordPresetGroup) =
+        updateKeywordBlock { current ->
+            if (current.isGroupActive(group)) {
+                current.copy(
+                    rules = current.rules.filterNot { r ->
+                        group.rules.any { it.text.equals(r.text, ignoreCase = true) }
+                    },
+                )
+            } else {
+                current.copy(rules = current.rules + group.rules)
+            }
+        }
+
+    fun setAiKeywordBlockEnabled(enabled: Boolean) =
+        updateKeywordBlock { current ->
+            if (enabled) {
+                current.copy(rules = current.rules + KeywordPresets.aiGroup.rules)
+            } else {
+                current.copy(
+                    rules = current.rules.filterNot { r ->
+                        KeywordPresets.aiGroup.rules.any {
+                            it.text.equals(r.text, ignoreCase = true)
+                        }
+                    },
+                )
+            }
+        }
+
     sealed class Listing(open val query: String?, open val filters: FilterList) {
         data object Popular : Listing(query = GetRemoteManga.QUERY_POPULAR, filters = FilterList())
         data object Latest : Listing(query = GetRemoteManga.QUERY_LATEST, filters = FilterList())
@@ -444,6 +547,7 @@ class BrowseSourceViewModel(
         val filters: FilterList = FilterList(),
         val toolbarQuery: String? = null,
         val dialog: Dialog? = null,
+        val keywordBlock: KeywordBlockState = KeywordBlockState(),
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
     }
