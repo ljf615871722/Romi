@@ -413,6 +413,8 @@ fun HomeScreen() {
                     androidx.compose.animation.slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    // p56：指示器鼓起溢出栏高，显隐动画层不裁剪。
+                    .graphicsLayer { clip = false }
                     .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
                     .padding(bottom = BottomBarBottomMargin),
             ) {
@@ -626,6 +628,8 @@ private fun GlassBottomBar(
                 // 1 + pressBloomPx/壳宽 × pressProgress）。整条壳（含指示器
                 // 和 tab）一起胀约 1.5%；barWidthPx 没量到时为 1。
                 .graphicsLayer {
+                    // p56：壳层不裁剪，指示器溢出部分完整显示。
+                    clip = false
                     val bloom = if (barWidthPx > 0f) {
                         1f + pressBloomPx / barWidthPx * pressProgressAnim.value
                     } else {

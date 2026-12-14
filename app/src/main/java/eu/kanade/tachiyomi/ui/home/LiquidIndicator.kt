@@ -67,7 +67,8 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +105,19 @@ import kotlinx.coroutines.launch
 
 /** 指示器高度：BiliPai 几何，壳 64dp → 指示器 56dp。 */
 private val LiquidIndicatorHeight = GlassTokens.BottomBarIndicatorHeight
+
+/**
+ * p56：指示器布局框高度（溢出框）。此前框高 = 静止泡高 48dp，
+ * Kyant drawBackdrop 按元素框裁剪折射层，拖动鼓起 1.52x 本该
+ * 73dp、上下各溢出壳（58dp）约 7.5dp，溢出部分被框吃掉，
+ * 泡看着被限制在栏框内（Boss 4.6.93 录屏「为什么只是限制在框内」；
+ * vivo 相册泡拖动时鼓起超出栏高、像露珠浮在栏上）。
+ * 修法：布局框放大到 76dp 并 requiredHeight 绕过父级 58dp 约束、
+ * 居中溢出；静止视觉高仍 48dp，靠 baseScaleY=48/76 把 scaleY
+ * 整体压回，鼓起时才真正超出栏高。占位高度不变（仍按壳高预留），
+ * 指示器无手势处理，溢出区不挡内容点击。
+ */
+private val LiquidIndicatorOverflowHeight = 76.dp
 
 /** 指示器宽度占一个 tab 槽位的比例（Bilibili 的选中底衬约占槽位 0.92）。 */
 private const val LiquidIndicatorWidthRatio = 0.92f
@@ -350,6 +364,10 @@ fun LiquidIndicator(
             } else {
                 LiquidPressedScale
             }
+            // p56：纵向拖动鼓起再加一档（1.68），泡高约 71dp、上下
+            // 各溢出壳约 6.5dp，像 vivo 露珠浮在栏上；横向不变，
+            // 慢拖时 scaleY 上限 1.60 兜底（76.8dp）防过高。
+            val bloomTargetY = if (dragPosition != null) 1.68f else bloomTarget
             launch {
                 bloomXAnim.animateTo(
                     bloomTarget,
@@ -358,7 +376,7 @@ fun LiquidIndicator(
             }
             launch {
                 bloomYAnim.animateTo(
-                    bloomTarget,
+                    bloomTargetY,
                     spring(dampingRatio = 0.7f, stiffness = 250f, visibilityThreshold = 0.001f),
                 )
             }
@@ -388,6 +406,9 @@ fun LiquidIndicator(
         }
     }
 
+    // p56：溢出框的纵向基准缩放，静止 76*base=48dp 与此前一致。
+    val baseScaleY = LiquidIndicatorHeight / LiquidIndicatorOverflowHeight
+
     // 槽位宽：barWidthPx 没量到（首帧）时为 0，不画指示器；量到后画。
     val slotWidthPx = if (barWidthPx > 0f && itemCount > 0) {
         (barWidthPx - rowHorizontalPaddingPx * 2f) / itemCount
@@ -401,11 +422,13 @@ fun LiquidIndicator(
     if (slotWidthPx > 0f) {
         Box(
             modifier = modifier
-                .size(
-                    width = with(density) { indicatorWidthPx.toDp() },
-                    height = LiquidIndicatorHeight,
-                )
+                .width(with(density) { indicatorWidthPx.toDp() })
+                // p56：requiredHeight 绕过壳高 58dp 约束，框上下溢出壳外；
+                // align(CenterStart) 居中，泡心与栏心仍重合。
+                .requiredHeight(LiquidIndicatorOverflowHeight)
                 .graphicsLayer {
+                    // p56：明确不裁剪，鼓起溢出栏高不被图层框切掉。
+                    clip = false
                     // 中心对准选中 tab 的槽位中心。
                     val centerX = rowHorizontalPaddingPx + (positionAnim.value + 0.5f) * slotWidthPx
                     // 回弹拉伸（BiliPai Wobble）：X 拉长时 Y 压扁，限幅 ±0.18。
@@ -417,7 +440,7 @@ fun LiquidIndicator(
                     // 让图层每帧失效重算，velocity 也就每帧重读）。
                     val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                     val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                    val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
+                    val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
                     // 贴边位移（BiliPai liquidWobbleEdgeTranslationPx）：端点附近
                     // 按回弹拉伸 + 按压鼓起把指示器往壳内挪；stretch = 0 时返回 0。
                     val edgeShift = edgeTranslationPx(
@@ -440,7 +463,7 @@ fun LiquidIndicator(
                         this.scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
                             .coerceAtMost(1.65f)
                         this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                            .coerceAtMost(1.60f)
+                            .coerceAtMost(1.60f) * baseScaleY
                     }
                 }
                 .then(
@@ -492,11 +515,11 @@ fun LiquidIndicator(
                                     .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
                                 val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                                 val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                                val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
+                                val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
                                 scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
                                     .coerceAtMost(1.65f)
                                 scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                                    .coerceAtMost(1.60f)
+                                    .coerceAtMost(1.60f) * baseScaleY
                             },
                             onDrawSurface = {
                                 // 玫瑰雾底随按压变透，真折射内容透出来。
@@ -530,11 +553,11 @@ fun LiquidIndicator(
                             .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
                         val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                         val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                        val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
+                        val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
                         kyantScaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
                             .coerceAtMost(1.65f)
                         kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                            .coerceAtMost(1.60f)
+                            .coerceAtMost(1.60f) * baseScaleY
                     } else {
                         kyantScaleX = 1f
                         kyantScaleY = 1f
