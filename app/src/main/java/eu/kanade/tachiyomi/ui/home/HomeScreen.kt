@@ -112,6 +112,10 @@ import com.kyant.backdrop.Backdrop as KyantBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.kyant.backdrop.drawBackdrop as kyantDrawBackdrop
+import com.kyant.backdrop.effects.blur as kyantBlur
+import com.kyant.backdrop.effects.lens as kyantLens
+import com.kyant.backdrop.effects.vibrancy as kyantVibrancy
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -774,6 +778,33 @@ private fun GlassBottomBar(
                         .clearAndSetSemantics {}
                         .alpha(0f)
                         .kyantLayerBackdrop(kyantTabsBackdrop)
+                        // p54: 副本补玻璃表面(官方 LiquidBottomTabs 同款):
+                        // 副本自身采样内容层做 vibrancy+blur+lens+栏面 tint,
+                        // 指示器泡内看到的是栏面玻璃;此前副本只有图标,
+                        // combined 采样到裸页面内容,泡内锐利封面文字穿帮。
+                        .kyantDrawBackdrop(
+                            backdrop = kyantContentBackdrop,
+                            shape = { capsuleShape },
+                            effects = {
+                                kyantVibrancy()
+                                kyantBlur(blurRadiusPx)
+                                kyantLens(
+                                    lensRefractionPx * pressProgressAnim.value,
+                                    lensRefractionPx * pressProgressAnim.value,
+                                )
+                            },
+                            onDrawSurface = {
+                                drawRect(
+                                    barSurface.copy(
+                                        alpha = if (isLightBar) {
+                                            GlassTokens.BottomBarTintAlphaLight
+                                        } else {
+                                            GlassTokens.BottomBarTintAlphaDark
+                                        },
+                                    ),
+                                )
+                            },
+                        )
                         .padding(horizontal = tabRowHorizontalPadding),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -810,16 +841,6 @@ private fun GlassBottomBar(
                     }
                 }
             }
-            LiquidIndicator(
-                kyantBackdrop = if (useMiuix) kyantIndicatorBackdrop else null,
-                selectedIndex = selectedIndex,
-                itemCount = TABS.size,
-                barWidthPx = barWidthPx,
-                rowHorizontalPaddingPx = rowPaddingPx,
-                dragPosition = dragPosition,
-                pressed = pressed,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
             // 顶层：4 个 tab
             Row(
                 modifier = Modifier
@@ -858,6 +879,7 @@ private fun GlassBottomBar(
                         // （barWidthPx 变）时重建。
                         var lastHapticSlot = -1
                         var lastHapticMs = 0L
+                        var lastDragLogMs = 0L
                         // 检测器重启（barWidthPx 变，如旋转/分屏）会取消正在跑的
                         // 拖动，且不调 onDragCancel——finally 里只清拖动状态，
                         // 不切 tab（旋转中途切 tab 是错的），指示器弹回选中位置。
@@ -917,6 +939,15 @@ private fun GlassBottomBar(
                                     // 下，累加会把那段算两次。
                                     val pos = fractionFromX(change.position.x)
                                     dragPosition = pos
+                                    // p54: 节流拖动采样日志(120ms),中途错位可定位。
+                                    if (change.uptimeMillis - lastDragLogMs >= 120L) {
+                                        lastDragLogMs = change.uptimeMillis
+                                        Log.d(
+                                            "FengmanBottomBar",
+                                            "dragMove fingerX=${change.position.x} pos=$pos " +
+                                                "nearest=${pos.roundToInt()} barW=$barWidthPx",
+                                        )
+                                    }
                                     // 过槽轻震：释放目标（最近槽）变了就震一下，
                                     // 50ms 去抖（快速连跨两槽只震一次）。
                                     val slot = pos.roundToInt()
@@ -951,6 +982,18 @@ private fun GlassBottomBar(
                     )
                 }
             }
+            // p54: 指示器在图标层之上(官方层序),泡内放大副本就是图标本身,
+            // 不再真图标压残影;指示器无手势处理,点按/拖动穿透到 Row。
+            LiquidIndicator(
+                kyantBackdrop = if (useMiuix) kyantIndicatorBackdrop else null,
+                selectedIndex = selectedIndex,
+                itemCount = TABS.size,
+                barWidthPx = barWidthPx,
+                rowHorizontalPaddingPx = rowPaddingPx,
+                dragPosition = dragPosition,
+                pressed = pressed,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
         }
     }
 }

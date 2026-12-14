@@ -81,6 +81,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.presentation.theme.GlassTokens
 // p53：Kyant 真折射（指示器采样 combined backdrop）。
@@ -417,10 +418,19 @@ fun LiquidIndicator(
                         baseScale = bloomXAnim.value,
                     )
                     translationX = centerX - indicatorWidthPx / 2f + edgeShift
-                    // 按压鼓起（BiliPai base）× 速度形变 × 回弹拉伸——三层相乘，
-                    // 不互相抵消。
-                    this.scaleX = bloomXAnim.value * velScaleX * (1f + stretch)
-                    this.scaleY = bloomYAnim.value * velScaleY * (1f - stretch * 1.4f)
+                    // p54: Kyant 路缩放不放外层 graphicsLayer——外层缩放时
+                    // drawBackdrop 采样用的坐标/尺寸是未缩放的,泡内放大内容
+                    // 向右下错位且双重放大(Boss 4.6.91 录屏双泡/残影)。
+                    // 官方 LiquidBottomTabs 把缩放放 drawBackdrop 的 layerBlock,
+                    // 采样随层一起变换才对齐。非 Kyant 路保持外层缩放。
+                    // 总缩放限幅:拖动鼓起1.52×速度拉伸1.25=1.9 跨槽分裂感,
+                    // 限到 1.65/1.60。
+                    if (kyantBackdrop == null) {
+                        this.scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
+                            .coerceAtMost(1.65f)
+                        this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
+                            .coerceAtMost(1.60f)
+                    }
                 }
                 .then(
                     if (kyantBackdrop != null) {
@@ -430,27 +440,52 @@ fun LiquidIndicator(
                             effects = {
                                 // 光学进度与下面 drawBehind 同口径（静止保底 0.5）。
                                 val progress = maxOf(
-                                    0.5f,
+                                    0.35f,
                                     ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
                                         .coerceIn(0f, 1f),
                                 )
                                 kyantLens(
-                                    12.dp.toPx() * progress,
-                                    16.dp.toPx() * progress,
+                                    10.dp.toPx() * progress,
+                                    14.dp.toPx() * progress,
                                     chromaticAberration = true,
                                 )
                             },
                             highlight = {
                                 val progress = maxOf(
-                                    0.5f,
+                                    0.35f,
                                     ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
                                         .coerceIn(0f, 1f),
                                 )
                                 Highlight.Default.copy(alpha = progress)
                             },
-                            shadow = { Shadow(alpha = 0.5f) },
+                            shadow = {
+                                val progress = maxOf(
+                                    0.35f,
+                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
+                                        .coerceIn(0f, 1f),
+                                )
+                                Shadow(alpha = progress)
+                            },
                             innerShadow = {
-                                InnerShadow(radius = 8.dp, alpha = 0.5f)
+                                val progress = maxOf(
+                                    0.35f,
+                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
+                                        .coerceIn(0f, 1f),
+                                )
+                                InnerShadow(radius = 8.dp * progress, alpha = progress)
+                            },
+                            // p54: 缩放进 layerBlock(官方同款),采样坐标随层变换,
+                            // 泡内放大图标与真图标中心对齐;总缩放限幅防跨槽分裂。
+                            layerBlock = {
+                                val stretch = stretchAnim.value
+                                    .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
+                                val speed = positionAnim.velocity / range
+                                val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
+                                val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
+                                scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
+                                    .coerceAtMost(1.65f)
+                                scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
+                                    .coerceAtMost(1.60f)
                             },
                             onDrawSurface = {
                                 // 玫瑰雾底随按压变透，真折射内容透出来。
@@ -458,11 +493,13 @@ fun LiquidIndicator(
                                     .coerceIn(0f, 1f)
                                 drawRect(
                                     pillColor.copy(
+                                        // p54: 指示器在图标层之上(官方层序),
+                                        // 表面只留 40% 玫瑰雾,不糊放大图标。
                                         alpha = (if (isLightBar) {
                                             GlassTokens.BottomBarIndicatorAlphaLight
                                         } else {
                                             GlassTokens.BottomBarIndicatorAlphaDark
-                                        }) * (1f - 0.7f * progress),
+                                        }) * 0.4f * (1f - 0.7f * progress),
                                     ),
                                 )
                             },
@@ -472,6 +509,26 @@ fun LiquidIndicator(
                     },
                 )
                 .drawBehind {
+                    // p54: Kyant 路缩放已移入 layerBlock,drawBehind 不在该层内,
+                    // 底衬/辉光/亮边须同口径缩放,否则与泡体大小不一致露边。
+                    // 非 Kyant 路外层 graphicsLayer 已缩放,这里恒 1 防双重。
+                    val kyantScaleX: Float
+                    val kyantScaleY: Float
+                    if (kyantBackdrop != null) {
+                        val stretch = stretchAnim.value
+                            .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
+                        val speed = positionAnim.velocity / range
+                        val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
+                        val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
+                        kyantScaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
+                            .coerceAtMost(1.65f)
+                        kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
+                            .coerceAtMost(1.60f)
+                    } else {
+                        kyantScaleX = 1f
+                        kyantScaleY = 1f
+                    }
+                    withTransform({ scale(kyantScaleX, kyantScaleY, pivot = center) }) {
                     // 底衬：V4.6.13 的 primaryContainer @ 0.55 不动。
                     drawRoundRect(
                         color = pillColor.copy(
@@ -481,7 +538,7 @@ fun LiquidIndicator(
                                 GlassTokens.BottomBarIndicatorAlphaLight
                             } else {
                                 GlassTokens.BottomBarIndicatorAlphaDark
-                            }) * if (kyantBackdrop != null) 0.35f else 1f,
+                            }) * if (kyantBackdrop != null) 0.15f else 1f,
                         ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),
@@ -538,6 +595,7 @@ fun LiquidIndicator(
                             cornerRadius = CornerRadius(size.height / 2),
                             style = Stroke(width = 1.dp.toPx()),
                         )
+                    }
                     }
                 },
         ) {
