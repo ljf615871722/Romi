@@ -1,0 +1,65 @@
+/*
+ * Ported from Kyant0/AndroidLiquidGlass (kmp branch), Apache-2.0.
+ * Copyright 2025 Kyant.
+ * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTab.kt
+ *
+ * 枫漫 p59 适配（其余逐行同官方）：包名改到 ui.home.liquid；
+ * com.kyant.shapes.Capsule -> RoundedCornerShape(percent = 50)
+ * （免加 shapes 依赖）；graphicsLayer 内变量改名 tabScale 防遮蔽。
+ * 新增 LocalLiquidBottomTabShowsBadge：角标只画可见层、不进
+ * 隐形染色副本，LiquidBottomTabs 在副本 Row 上 provide false，
+ * 这是报告里唯一要动官方双画结构的地方。
+ */
+package eu.kanade.tachiyomi.ui.home.liquid
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+internal val LocalLiquidBottomTabScale =
+    staticCompositionLocalOf { { 1f } }
+
+/** true = 可见层（画角标）；false = 隐形染色副本（不画角标）。 */
+internal val LocalLiquidBottomTabShowsBadge =
+    staticCompositionLocalOf { true }
+
+@Composable
+fun RowScope.LiquidBottomTab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scale = LocalLiquidBottomTabScale.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .fillMaxHeight()
+            .weight(1f)
+            .graphicsLayer {
+                val tabScale = scale()
+                scaleX = tabScale
+                scaleY = tabScale
+            },
+        verticalArrangement = Arrangement.spacedBy(2f.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content
+    )
+}

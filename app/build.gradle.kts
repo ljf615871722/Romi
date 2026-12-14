@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 138
-        versionName = "4.6.96"
+        versionCode = 139
+        versionName = "4.6.97"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -328,14 +328,12 @@ dependencies {
     implementation(libs.haze.blur.materials)
     // V3.4: official Haze Glass — real edge refraction / rim highlight / chromatic aberration.
     implementation(libs.haze.glass)
-    // Fork V4.6.11: Miuix blur — the bottom bar's liquid glass now draws
-    // from a recorded backdrop (rememberLayerBackdrop + drawBackdrop).
-    // Release/RC versions are on Maven Central (Apache-2.0, no auth);
-    // only -SNAPSHOT builds live on GitHub Packages, which we don't use.
+    // p59（B 方案）：底栏 Miuix 壳路删除，staging 内已无引用；
+    // 依赖先保留，合并前全仓 grep 确认无其他引用再删（不动版本）。
     implementation(libs.miuix.blur)
-    // p53 试点：Kyant backdrop 2.0.2（Apache-2.0，Maven Central）——
-    // 只给底栏指示器做真放大折射（combined backdrop 采样内容层+
-    // 隐形染色 tab 层），壳仍走 Miuix，Haze 兜底不变。AAR 约 128KB。
+    // Kyant backdrop 2.0.2（Apache-2.0，Maven Central）——p59 起
+    // 底栏单引擎：官方 LiquidBottomTabs 移植版的壳/副本/指示器
+    // 全走它。AAR 约 128KB。
     implementation(libs.kyant.backdrop)
     // Fork V4: Material filled/outlined icons for the BiliPai-style bottom bar.
     implementation(libs.androidx.compose.materialIconsExtended)

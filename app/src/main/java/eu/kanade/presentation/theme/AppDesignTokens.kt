@@ -98,34 +98,18 @@ internal val AppTypography = Typography().run {
 
 /**
  * 枫漫 v3 规范（2026-12-14）：液态玻璃 token + 雾玫瑰主色。
- * 第一块只落底栏用到的值；顶栏/弹窗后续分期再补，不提前散写。
- * 自然档（默认）：tint 取偏实一侧保对比度（极端纯黑/纯白封面验收 ≥4.5:1，
- * 测算见 translate-p51/NOTES.md），折射/高光保通透感。
+ * p59 起底栏玻璃配方在 Kyant 官方组件内，这里只留颜色/尺寸。
  */
 internal object GlassTokens {
-    // 底栏样机缩小版尺寸（Boss 看过）：栏高 58 / 左右边距 26 / 指示器 50（p57 Dinggao 对照静止 48→50，泡/栏高比 0.86）。
+    // p59（B 方案）：底栏 = Kyant 官方 LiquidBottomTabs 移植，
+    // 栏高 58 / 指示器 50（官方 64/56 等比）/ 左右边距 26；
+    // 玻璃配方（vibrancy/blur8/lens24 等）全在官方组件内，
+    // token 只留颜色/尺寸，旧形变参数（饱和/折射/色散/tint/
+    // 指示器 alpha/bloom）随三引擎接线一并删除。
     val BottomBarHeight = 58.dp
     val BottomBarHorizontalMargin = 26.dp
     val BottomBarBottomMargin = 12.dp
-    val BottomBarIndicatorHeight = 48.dp
-
-    // p52 对标 vivo 相册底栏：通透优先。饱和 1.6（深色 1.45）→ 模糊 4dp
-    //（p51 的 8dp 把封面糊成奶）→ lens 折射 29dp + 边缘色散 0.18（p57 Dinggao ±12% 克制档，原 0.35 偏重） + rim 高光。
-    // tint 浅 0.45 / 深 0.55（p51 为 0.65/0.75，Boss 实测偏奶、与 vivo 差距大）；
-    // 可读性靠文字光晕 + 选中深玫瑰字兜底，不再靠加奶。极端纯黑/纯白封面
-    // 未选中对比度低于 4.5（见 translate-p52/NOTES.md 测算），是通透的取舍。
-    const val BottomBarSaturationLight = 1.6f
-    const val BottomBarSaturationDark = 1.45f
-    val BottomBarBlur = 4.dp
-    val BottomBarRefraction = 29.dp
-    const val BottomBarChromaticAberration = 0.08f
-    const val BottomBarTintAlphaLight = 0.45f
-    const val BottomBarTintAlphaDark = 0.55f
-    // 指示器改透明玻璃泡（vivo 式）：玫瑰雾只透一层，不再是实色片。
-    const val BottomBarIndicatorAlphaLight = 0.45f
-    const val BottomBarIndicatorAlphaDark = 0.55f
-    // 拖动时指示器鼓起倍率（静止按压 1.393，拖动再放大一档跟手）。
-    const val BottomBarDragBloomScale = 1.18f
+    val BottomBarIndicatorHeight = 50.dp
 
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)

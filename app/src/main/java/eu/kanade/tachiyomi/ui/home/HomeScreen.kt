@@ -1,43 +1,23 @@
 package eu.kanade.tachiyomi.ui.home
 
-import android.os.Build
-import android.util.Log
-import android.provider.Settings
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Badge
@@ -58,36 +38,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
-import androidx.compose.ui.util.fastForEachIndexed
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -101,29 +68,18 @@ import eu.kanade.tachiyomi.ui.library.LibraryOpenCategoryEvent
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTagGroupEvent
 import dev.chrisbanes.haze.hazeSource
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.colorControls
-import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-// p53：Kyant backdrop（与 Miuix 同名 API，全部别名引入防冲突）。
-import com.kyant.backdrop.Backdrop as KyantBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
-import com.kyant.backdrop.drawBackdrop as kyantDrawBackdrop
-import com.kyant.backdrop.effects.blur as kyantBlur
-import com.kyant.backdrop.effects.lens as kyantLens
-import com.kyant.backdrop.effects.vibrancy as kyantVibrancy
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.clearAndSetSemantics
+// p59（B 方案）：底栏单 Kyant 引擎，Miuix 壳路删除，别名不再需要。
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTab
+import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTabs
+import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabShowsBadge
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.flow.combine
@@ -141,20 +97,17 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
-// p51（v3 规范第一块）：底栏 58/26/48、雾玫瑰选中态、自然档 tint 浅0.65/深0.75，
-// 下方旧注释里的 64dp/24dp/紫色数值已被 GlassTokens 取代，以 token 为准。
-// ── 枫漫 V4.7 品牌紫 / 玻璃底栏调色板（V4.6.13：浅色玻璃，像 B 站）────────────
-//    底面不再写死深色：用主题 surface（浅色 #F4F1EA 米色 / 深色 #171512），
-//    BiliPai BALANCED 的 0.40 alpha；图标/文字/底衬颜色跟着主题走
-//    （primaryContainer / onPrimaryContainer / onSurface），浅色底栏上也看得清。
-/** 徽章：浅紫底 + 深紫字，深浅主题下底栏都一样清楚 */
+// p59（B 方案）：底栏 = Kyant 官方 LiquidBottomTabs 移植
+// （ui/home/liquid/），栏高 58 / 指示器 50 / 边距 26，雾玫瑰
+// 选中态，数值以 GlassTokens 为准。
+/** 角标：雾玫瑰底 + 深玫瑰字，深浅主题下底栏都一样清楚 */
 private val GlassBadgeContainer = GlassTokens.RoseContainer
 private val GlassBadgeContent = GlassTokens.RoseOnContainer
 
-// ── 底栏占位（V4.6.12）：胶囊 64dp + 底部边距 12dp + 8dp 缓冲 = 84dp ──
+// ── 底栏占位：栏高 58dp + 底部边距 12dp + 8dp 缓冲 = 78dp ──
 // 四个内屏（书架/更新/历史/浏览）的列表底部 contentPadding 各加这个值，
 // 最后一行才能滑到底栏上方；HomeScreen 容器本身不再留底部 padding，
-// 封面从底栏后面滑过去。数字只在这里定义一处，别处只引用，不许另写 84dp。
+// 封面从底栏后面滑过去。数字只在这里定义一处，别处只引用。
 internal val BottomBarCapsuleHeight = GlassTokens.BottomBarHeight
 internal val BottomBarBottomMargin = GlassTokens.BottomBarBottomMargin
 internal val BottomBarReservePadding = BottomBarCapsuleHeight + BottomBarBottomMargin + 8.dp
@@ -239,7 +192,7 @@ fun HomeScreen() {
     val tabletUi = isTabletUi()
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
     // Fork (personal use, V2): on phones the bottom bar is a
-    // floating "液态玻璃" pill (see GlassBottomBar below), not the
+    // floating "液态玻璃" pill (see LiquidGlassBottomBar below), not the
     // flat full-width NavigationBar, so its visibility is tracked
     // separately here. Tablets keep the navigation rail.
     var showBottomNav by remember { mutableStateOf(true) }
@@ -341,18 +294,13 @@ fun HomeScreen() {
     }
 
     // Fork (personal use, V3): one Haze state for the whole home
-    // screen. The tab content below is the blur source, so the
-    // floating glass bottom bar really blurs the covers
-    // scrolling behind it (Android 12+; older phones keep the
-    // V2 translucent pill via the fallback in glassBlur/glassLiquid).
+    // screen; top bars blur the tab content through it. The bottom
+    // bar itself moved to Kyant in p59 (see LiquidGlassBottomBar).
     val glassHazeState = rememberGlassHazeState()
-    // Fork V4.6.11：Miuix 液态玻璃的底图来源。内容容器下面挂
-    // layerBackdrop，把书架内容录进这一层，底栏的 drawBackdrop
-    // 再从这里取模糊（和 Haze 的 hazeSource 是同一块内容）。
-    val barBackdrop = rememberLayerBackdrop()
-    // p53：Kyant 内容层录制（同一块内容再录一份给指示器真折射采样；
-    // 与 Miuix/Haze 并存，试点只换指示器，不动壳）。
-    val kyantContentBackdrop = rememberKyantLayerBackdrop()
+    // p59（B 方案）：底栏单 Kyant 引擎，内容层只录一份 backdrop
+    // 给官方 LiquidBottomTabs 采样（壳/副本/指示器同源）。
+    // Haze 状态保留：顶栏等玻璃面还在用 LocalGlassHazeState。
+    val contentBackdrop = rememberLayerBackdrop()
 
     if (tabletUi) {
         NavigationSuiteScaffold(
@@ -397,8 +345,7 @@ fun HomeScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(glassHazeState)
-                    .layerBackdrop(barBackdrop)
-                    .kyantLayerBackdrop(kyantContentBackdrop)
+                    .layerBackdrop(contentBackdrop)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
                 CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
@@ -413,12 +360,12 @@ fun HomeScreen() {
                     androidx.compose.animation.slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    // p56：指示器鼓起溢出栏高，显隐动画层不裁剪。
+                    // p56/p59：指示器鼓起溢出栏高，显隐动画层不裁剪。
                     .graphicsLayer { clip = false }
                     .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
                     .padding(bottom = BottomBarBottomMargin),
             ) {
-                GlassBottomBar(glassHazeState, barBackdrop, kyantContentBackdrop, tabNavigator)
+                LiquidGlassBottomBar(contentBackdrop, tabNavigator)
             }
         }
     }
@@ -499,525 +446,105 @@ private fun NavigationSuiteItem(
 }
 
 /**
- * 悬浮胶囊底栏（Miuix 液态玻璃 + 折射透镜，照 BiliPai 的做法）。
+ * p59（B 方案，Boss 批准）：底栏换 Kyant 官方 LiquidBottomTabs
+ * 移植版（ui/home/liquid/，Apache-2.0），壳/副本/指示器单引擎。
+ * p51-p58 的 Miuix 壳 + 手写副本 + LiquidIndicator 三引擎接线
+ * 全部删除（会诊报告 bottombar-diagnosis-20261215.md）。
  *
- * V4.6.13：浅色玻璃，像 B 站。主路（Android 13+，Miuix drawBackdrop
- * 内部要求 RuntimeShader）：一个 modifier 里做完：colorControls
- * 饱和度 1.5 → blur 4dp → lens 折射 24dp → 表面主题 surface @ 0.40
- * → 可读性遮罩 @ 0.126 → 反光渐变（onDrawSurface）→ 前层亮边（onDrawFront）。
- * V4.6.14：洗白 0.48 → 0.20。4.6.13 截图量出来：栏内内容对比度
- * 只剩约 23%（Bilibili 约 97%），底面 0.40 + 遮罩 0.126 两层白
- * 把后面封面洗没了。所以底面 alpha 0.40 → 0.20，可读性遮罩整层
- * 去掉（主路和 Haze 兜底都去掉）；折射 24dp → 32dp，顶到胶囊钳制
- * 上限（64dp × 0.5）；模糊保持 4dp，两侧边距保持 24dp。
- * 底面用主题 surface（浅色 #F4F1EA 米色 / 深色 #171512）；模糊
- * 从 16dp 降到 4dp（BiliPai BALANCED），透镜折的才是没糊死的内容，
- * 液态感才出得来。透镜是 BiliPai 的 LiquidLens.kt
- * （Apache-2.0，见 ui/home/LiquidLens.kt），折射高度/量 32dp、
- * 色散 0；饱和度 1.5 是 BiliPai 的 vibrancy 数值，防止模糊后颜色发灰。
- * 遮罩去掉后，选中图标靠 primaryContainer 底衬 @ 0.55 护着，对比仍
- * 在 7:1 以上（深色封面最坏情况约 8.4:1）；未选中图标直接落在玻璃上，
- * 深色封面后面约 2.4:1，玻璃固有的取舍，Bilibili 同样如此。
- * 兜底（Android 13 以下）：Haze（模糊 + 底面 + 反光），底面同样
- * 用主题 surface @ 0.20。
- * 选中态：共享液态指示器（见 ui/home/LiquidIndicator.kt），一个底衬
- * 在 4 个 tab 之间弹簧滑动，落点带果冻回弹；颜色沿用 primaryContainer
- * @ 0.55 底衬 + onPrimaryContainer 图标/文字（浅色 #2A1160 /
- * 深色 #EBE0FF），未选中 onSurface @ 0.72；描边浅色用黑 @ 0.10、
- * 深色用白 @ 0.16。
- *
- * 底栏现在 4 个 tab：Feed 已彻底删，更多移到书架右上角 ⋮ 菜单（设置）。
- * 胶囊 64dp、两侧边距 24dp、描边、阴影、选中态（主题 primaryContainer
- * 底衬 + onPrimaryContainer 图标 + 加粗文字）。
- * 底栏占位 76dp（胶囊 64 + 底部边距 12）；内屏列表底部各加
- * BottomBarReservePadding（84dp，文件头常量），封面从底栏后面滑过。
- * V4.6.16（照 BiliPai 代码，见 v4616/BILIPAI-CODE.md）：拖动改弹簧跟随
- * （指示器追手指，不再 snapTo；速度改读位置弹簧的解析速度，有符号拉伸）；
- * 松手等位置进 2.5% 再回缩；回弹进 2.5% 即触发；端点贴边位移；指示器
- * 表面按压/运动时淡入辉光+亮边；壳按压胀约 1.5%；拖动过槽轻震；被按 tab
- * 图标+文字放大 1.1×。VelocityTracker 删掉。
+ * 这里只做适配：4 tab 图标/标签同旧版（书架/更新/历史/浏览）、
+ * 选中雾玫瑰、未选中 onSurface 0.72；角标只画可见层（副本靠
+ * LocalLiquidBottomTabShowsBadge 关掉，不进染色副本）；
+ * 点按未选中切页、点按已选中发重选事件（同旧行为）——指示器
+ * 手势不 consume 事件，点按穿到 LiquidBottomTab 的 clickable，
+ * 拖动则被位移取消点击，旧抑制点击 hack 不再需要。
+ * 拖动松手/取消都由官方 DampedDragAnimation 吸附后经
+ * onTabSelected 切页（取消也切，同官方）。
  */
 @Composable
-private fun GlassBottomBar(
-    hazeState: dev.chrisbanes.haze.HazeState,
+private fun LiquidGlassBottomBar(
     backdrop: Backdrop,
-    kyantContentBackdrop: KyantBackdrop,
     tabNavigator: Navigator,
 ) {
-    // p53：隐形染色 tab 层录制 + 合并 backdrop（Kyant 官方
-    // LiquidBottomTabs 同款：指示器采样内容层+tab 层，泡下图标
-    // 才有真放大折射；只录图标+文字，不录角标）。
-    val kyantTabsBackdrop = rememberKyantLayerBackdrop()
-    val kyantIndicatorBackdrop = rememberCombinedBackdrop(kyantContentBackdrop, kyantTabsBackdrop)
-    val capsuleHeight = BottomBarCapsuleHeight
-    val capsuleShape = RoundedCornerShape(capsuleHeight / 2)
-    // Miuix drawBackdrop 内部走 RuntimeShader，Android 13 以下不可用。
-    val useMiuix = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    // V4.6.13：底面跟主题走（浅色米色 / 深色近黑），isLight 按 surface
-    // 亮度判断，图标/描边跟着翻；模糊 16dp → 4dp（BiliPai BALANCED），
-    // 透镜折射才看得见，内容也透得过来。
-    // V4.6.14：底面 alpha 0.40 → 0.20，可读性遮罩 0.126 整层去掉——
-    // 4.6.13 截图里底栏后面内容几乎洗白（栏内对比度只剩约 23%），
-    // Bilibili 的栏保留约 97%，总洗白 0.48 → 0.20。
-    val barSurface = MaterialTheme.colorScheme.surface
-    val isLightBar = barSurface.luminance() > 0.5f
-    val blurRadiusPx = with(LocalDensity.current) { GlassTokens.BottomBarBlur.toPx() }
-    // 透镜折射：24dp → 32dp（V4.6.13 截图里折射看不见，主因是洗白 0.48
-    // 盖住了折射内容；降洗白后把折射顶到胶囊钳制上限 64dp × 0.5 = 32dp。
-    // 模糊保持 4dp 不动。）
-    val lensRefractionPx = with(LocalDensity.current) { GlassTokens.BottomBarRefraction.toPx() }
-    // V4.6.14：液态指示器要量胶囊宽（算 tab 槽位宽），onSizeChanged 量；
-    // tab 行两侧内边距 6dp，和下面 Row 的 padding 共用这一个值。
-    val tabRowHorizontalPadding = 6.dp
-    val rowPaddingPx = with(LocalDensity.current) { tabRowHorizontalPadding.toPx() }
-    var barWidthPx by remember { mutableStateOf(0f) }
-    // V4.6.15：拖动中手指所在的 tab 位置（可分数），null = 没在拖；
-    // 松手后清 null，LiquidIndicator 的 effect 把指示器弹到选中 tab。
-    var dragPosition by remember { mutableStateOf<Float?>(null) }
-    // p57: 拖动结束时刻,抑制松手后 item clickable 穿透切页。
-    var lastDragEndMs by remember { mutableStateOf(0L) }
-    // V4.6.16：每个 tab 一个 interactionSource（在父级创建，传给 item）——
-    // item 用自己的按压态做图标+文字的按压缩放（BiliPai tab 按压 +0.2，
-    // 这里取 1.1）；父级把 4 个按压态 OR 起来，仍得到 tabPressed（给
-    // LiquidIndicator 做鼓起）。拖动开始后 Row 消费了手势，item 的按压
-    // 变 Cancel（tabPressed 变 false），但 dragPosition 非 null 顶着，
-    // pressed 不会断。V4.6.15 的 VelocityTracker 删掉：速度拉伸改读
-    // LiquidIndicator 里位置弹簧的解析速度（BiliPai miuix updateVelocity）。
-    val tabInteractionSources = remember { List(TABS.size) { MutableInteractionSource() } }
-    val tabPressedStates = tabInteractionSources.map { it.collectIsPressedAsState() }
-    val tabPressed = tabPressedStates.any { it.value }
-    val pressed = tabPressed || dragPosition != null
-    val selectedIndex = TABS.indexOf(tabNavigator.current).coerceAtLeast(0)
-    // p53拖动bug: pointerInput闭包捕获的selectedIndex是旧值(非key),切tab后
-    // 下一次拖动起点仍是旧选中槽,指示器跳回/落点错位。用UpdatedState读最新。
-    val selectedIndexState = rememberUpdatedState(selectedIndex)
-    val rimStrokePx = with(LocalDensity.current) { 1.dp.toPx() }
-    // V4.6.16：壳按压鼓起 9.6dp（BiliPai：16dp × 0.6 增益），见下面壳的 graphicsLayer。
-    val pressBloomPx = with(LocalDensity.current) { 9.6.dp.toPx() }
-    val haptic = LocalHapticFeedback.current
-    // V4.6.16：系统减少动效时壳不鼓起（和 LiquidIndicator 的 reduceMotion 同源）。
-    val context = LocalContext.current
-    val reduceMotion = remember {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
+    val resultEventBus = LocalResultEventBus.current
+    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    // lambda 固定身份：LiquidBottomTabs 以 selectedTabIndex 为
+    // remember/LaunchedEffect 的 key，每次重组换新 lambda 会
+    // 重置其内部 currentIndex。
+    val selectedTabIndex = remember(tabNavigator) {
+        { TABS.indexOf(tabNavigator.current).coerceAtLeast(0) }
     }
-    // V4.6.16：按压进度 0..1（BiliPai dampedDragAnimation.pressProgress），
-    // pressSpec spring(1, 1000)；壳的鼓起倍率 = 1 + pressBloomPx/壳宽 × 进度。
-    val pressProgressAnim = remember { Animatable(0f) }
-    LaunchedEffect(pressed, reduceMotion) {
-        if (reduceMotion) {
-            pressProgressAnim.snapTo(if (pressed) 1f else 0f)
-            return@LaunchedEffect
+    val onTabSelected = remember(tabNavigator) {
+        { index: Int ->
+            val tab = TABS[index]
+            if (tabNavigator.current != tab) {
+                tabNavigator.replaceAll(tab)
+            }
         }
-        pressProgressAnim.animateTo(
-            if (pressed) 1f else 0f,
-            spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f),
-        )
     }
-
-    Box(
+    LiquidBottomTabs(
+        selectedTabIndex = selectedTabIndex,
+        onTabSelected = onTabSelected,
+        backdrop = backdrop,
+        tabsCount = TABS.size,
         modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(capsuleHeight)
-                // V4.6.16：壳按压鼓起（BiliPai FloatingBottomBar：壳 scale =
-                // 1 + pressBloomPx/壳宽 × pressProgress）。整条壳（含指示器
-                // 和 tab）一起胀约 1.5%；barWidthPx 没量到时为 1。
-                .graphicsLayer {
-                    // p56：壳层不裁剪，指示器溢出部分完整显示。
-                    clip = false
-                    val bloom = if (barWidthPx > 0f) {
-                        1f + pressBloomPx / barWidthPx * pressProgressAnim.value
+        TABS.fastForEach { tab ->
+            val selected = tabNavigator.current == tab
+            val title = tab.options(selected).title
+            LiquidBottomTab(
+                onClick = {
+                    if (!selected) {
+                        tabNavigator.replaceAll(tab)
                     } else {
-                        1f
+                        resultEventBus.sendResult(
+                            resultKey = tab.reselectEventKey,
+                            result = Unit,
+                        )
                     }
-                    scaleX = bloom
-                    scaleY = bloom
-                }
-                .onSizeChanged { barWidthPx = it.width.toFloat() }
-                .shadow(
-                    elevation = 22.dp,
-                    shape = capsuleShape,
-                    spotColor = Color.Black.copy(alpha = 0.50f),
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                )
-                // V4.6.15 补：胶囊的 .clip(capsuleShape) 拿掉——按压鼓起
-                // 1.393× 时底衬 56dp → 78dp，比 64dp 的壳高，clip 会把
-                // 鼓起的上下两端切平（BiliPai 的指示器明确 clip = false，
-                // FloatingBottomBar.kt 的 allowOverflow）。玻璃层不靠
-                // 这个 clip 收边：drawBackdrop 有 shape = { capsuleShape }，
-                // Haze 的 glassBlur 和反光层也各带 shape；Row 的内容
-                // （图标/文字/角标）本来就在壳内。万一真机上玻璃漫出壳外，
-                // 再把 clip 加回来、接受鼓起被切。
-                .border(
-                    width = 1.dp,
-                    color = if (isLightBar) {
-                        Color.Black.copy(alpha = 0.10f)
-                    } else {
-                        Color.White.copy(alpha = 0.16f)
-                    },
-                    shape = capsuleShape,
-                )
-                .then(
-                    if (useMiuix) {
-                        Modifier.drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { capsuleShape },
-                            effects = {
-                                colorControls(
-                                    saturation = if (isLightBar) {
-                                        GlassTokens.BottomBarSaturationLight
-                                    } else {
-                                        GlassTokens.BottomBarSaturationDark
-                                    },
-                                )
-                                blur(blurRadiusPx)
-                                // 折射透镜：只在 Miuix 路（SDK ≥ 33）走，内部有
-                                // isRuntimeShaderSupported 兜底；色散 0（BiliPai dock 数值）。
-                                lens(
-                                    refractionHeight = lensRefractionPx,
-                                    refractionAmount = lensRefractionPx,
-                                    chromaticAberration = GlassTokens.BottomBarChromaticAberration,
-                                )
-                            },
-                            onDrawSurface = {
-                                // 底面：主题 surface @ 0.20（V4.6.14：0.40 → 0.20；
-                                // 浅色米色 / 深色近黑），不再写死深紫黑 0.50。
-                                // 可读性遮罩（BiliPai contentReadabilityScrim ≈ 0.126）
-                                // V4.6.14 整层去掉：它和底面 0.40 叠加洗白 0.48，
-                                // 4.6.13 截图里底栏后面内容几乎看不见；选中图标
-                                // 由 primaryContainer 底衬 @ 0.55 护着，对比仍 > 7:1。
-                                drawRect(
-                                    barSurface.copy(
-                                        alpha = if (isLightBar) {
-                                            GlassTokens.BottomBarTintAlphaLight
-                                        } else {
-                                            GlassTokens.BottomBarTintAlphaDark
-                                        },
-                                    ),
-                                )
-                                // 玻璃反光：上亮下暗的极淡渐变，只提供质感。
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.10f),
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.12f),
-                                        ),
-                                    ),
-                                )
-                            },
-                            onDrawFront = {
-                                // 亮边：上亮下暗的 1dp 渐变描边，玻璃厚度感。
-                                // 浅色底栏用深色渐变（白底上才看得见），深色底栏沿用白色渐变。
-                                drawRoundRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = if (isLightBar) {
-                                            listOf(
-                                                Color.Black.copy(alpha = 0.24f),
-                                                Color.Black.copy(alpha = 0.04f),
-                                                Color.Black.copy(alpha = 0.16f),
-                                            )
-                                        } else {
-                                            listOf(
-                                                Color.White.copy(alpha = 0.60f),
-                                                Color.White.copy(alpha = 0.08f),
-                                                Color.White.copy(alpha = 0.28f),
-                                            )
-                                        },
-                                    ),
-                                    size = size,
-                                    cornerRadius = CornerRadius(size.height / 2),
-                                    style = Stroke(width = rimStrokePx),
-                                )
-                            },
-                        )
-                    } else {
-                        Modifier.glassBlur(
-                            hazeState = hazeState,
-                            shape = capsuleShape,
-                            tint = barSurface,
-                            blurRadius = 30.dp,
-                            surfaceAlpha = if (isLightBar) {
-                                GlassTokens.BottomBarTintAlphaLight
-                            } else {
-                                GlassTokens.BottomBarTintAlphaDark
-                            },
-                        )
-                    },
-                ),
-        ) {
-            if (!useMiuix) {
-                // Haze 兜底：反光层。底面已由 glassBlur
-                //（tint = 主题 surface @ 0.20）提供，和 Miuix 路的
-                // onDrawSurface 一致；可读性遮罩 V4.6.14 去掉（同主路）；
-                // 再叠一层 0.50 底色会 double，浅色底栏发白、深色底栏发黑。
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.12f),
-                                ),
-                            ),
-                            shape = capsuleShape,
-                        ),
-                )
-            }
-            // V4.6.14：共享液态指示器——一个底衬在 4 个 tab 之间滑动，
-            // 画在玻璃上面、tab 图标下面；位置弹簧 + 落点回弹见 LiquidIndicator.kt。
-            // p53：隐形染色 tab 副本（alpha 0 只录制不显示、不进无障碍树），
-            // 几何与真 Row 一致，指示器折射采到的就是这层放大后的图标。
-            if (useMiuix) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clearAndSetSemantics {}
-                        .alpha(0f)
-                        .kyantLayerBackdrop(kyantTabsBackdrop)
-                        // p54: 副本补玻璃表面(官方 LiquidBottomTabs 同款):
-                        // 副本自身采样内容层做 vibrancy+blur+lens+栏面 tint,
-                        // 指示器泡内看到的是栏面玻璃;此前副本只有图标,
-                        // combined 采样到裸页面内容,泡内锐利封面文字穿帮。
-                        .kyantDrawBackdrop(
-                            backdrop = kyantContentBackdrop,
-                            shape = { capsuleShape },
-                            effects = {
-                                kyantVibrancy()
-                                kyantBlur(blurRadiusPx)
-                                kyantLens(
-                                    lensRefractionPx * pressProgressAnim.value,
-                                    lensRefractionPx * pressProgressAnim.value,
-                                )
-                            },
-                            onDrawSurface = {
-                                drawRect(
-                                    barSurface.copy(
-                                        alpha = if (isLightBar) {
-                                            GlassTokens.BottomBarTintAlphaLight
-                                        } else {
-                                            GlassTokens.BottomBarTintAlphaDark
-                                        },
-                                    ),
-                                )
-                            },
-                        )
-                        .padding(horizontal = tabRowHorizontalPadding),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TABS.fastForEach { tab ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .graphicsLayer {
-                                    val s = 1f + 0.2f * pressProgressAnim.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                imageVector = tabIcon(tab, tabNavigator.current == tab),
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                                tint = if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = tab.options(tabNavigator.current == tab).title,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark,
-                            )
-                        }
-                    }
-                }
-            }
-            // 顶层：4 个 tab
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = tabRowHorizontalPadding)
-                    // V4.6.15：按住横拖切 tab（长按后拖也一样，拖过 touch slop
-                    // 才认作拖动，不用等长按超时）。指示器跟手指；松手落到
-                    // 最近的 tab。点按（没拖动）不走这里，交给 item 的 clickable。
-                    // 用官方的 detectHorizontalDragGestures：它内部就是
-                    // awaitFirstDown(requireUnconsumed = false) + 横向 slop
-                    // 检测，子级 clickable 吃掉 down 也饿不死它；过 slop 后
-                    // 自动 consume，点按随之取消。不要手写 awaitFirstDown +
-                    // awaitHorizontalDragOrCancellation——后者在新版 Compose
-                    // 里没有带 lambda 的重载（见 NOTES.md），写出来编不过。
-                    .pointerInput(TABS.size, rowPaddingPx) { // p57: barWidthPx 不作 key,宽度抖动不重启检测器取消拖动
-                        // Row 局部坐标 x → tab 位置（可分数）；和 LiquidIndicator
-                        // 用同一套几何（胶囊宽 barWidthPx、两侧 6dp 内边距），
-                        // 指示器才跟得准。位置 p 的底衬中心在 (p + 0.5) 槽位，
-                        // 所以手指 x 对应 p = (x - 边距)/槽宽 - 0.5，少了这
-                        // 0.5，底衬会比手指偏右半个槽位，松手落点也会错半格。
-                        // p52 vivo 式相对拖动：抓住指示器拖，位移 1:1 跟手，
-                        // 不再按手指绝对位置跳（从别的 tab 起拖指示器会先
-                        // 飞过去）。起点记手指 x 与当前选中槽。
-                        var dragStartX = 0f
-                        var dragStartPos = 0f
-                        fun fractionFromX(x: Float): Float {
-                            val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
-                            if (slotWidth <= 0f) return dragStartPos
-                            return (dragStartPos + (x - dragStartX) / slotWidth)
-                                .coerceIn(0f, (TABS.size - 1).toFloat())
-                        }
-                        // V4.6.16：拖动过槽轻震的上次槽位/时间（BiliPai
-                        // LiquidDockHapticPolicy：过槽 GESTURE_STEP；Compose
-                        // 没有 GESTURE_STEP，用最接近的轻 tick TextHandleMove；
-                        // 50ms 去抖）。只在 pointerInput 会话内用，检测器重启
-                        // （barWidthPx 变）时重建。
-                        var lastHapticSlot = -1
-                        var lastHapticMs = 0L
-                        var lastDragLogMs = 0L
-                        // 检测器重启（barWidthPx 变，如旋转/分屏）会取消正在跑的
-                        // 拖动，且不调 onDragCancel——finally 里只清拖动状态，
-                        // 不切 tab（旋转中途切 tab 是错的），指示器弹回选中位置。
-                        // 正常松手时 endDrag 已清过，finally 再清一次是空操作。
-                        fun clearDrag() {
-                            dragPosition = null
-                        }
-                        // 松手 / 取消：落到离手指最近的 tab。
-                        fun endDrag() {
-                            val drag = dragPosition
-                            if (drag != null) {
-                                dragPosition = null
-                                lastDragEndMs = System.currentTimeMillis()
-                                val nearest = drag.roundToInt().coerceIn(0, TABS.size - 1)
-                                Log.d("FengmanBottomBar", "dragEnd pos=$drag nearest=$nearest selected=${selectedIndexState.value}")
-                                if (TABS[nearest] != tabNavigator.current) {
-                                    tabNavigator.replaceAll(TABS[nearest])
-                                }
+                },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = tabIcon(tab, selected),
+                        contentDescription = title,
+                        modifier = Modifier.size(26.dp),
+                        tint = if (selected) {
+                            if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                        },
+                    )
+                    // 角标只画可见层；副本层开关为 false 时连
+                    // produceState 都不跑，角标不进染色副本。
+                    if (LocalLiquidBottomTabShowsBadge.current) {
+                        tabBadge(tab)?.let { badge ->
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 9.dp, y = (-3).dp),
+                            ) {
+                                badge()
                             }
                         }
-                        // p57: 取消只回弹不切页。p55 改成取消也切页后,
-                        // 手势被父级/系统打断会在拖动中途切页(Boss 4.6.94
-                        // 录屏连续切页);vivo 是拖过预览、松手才定。
-                        fun cancelDrag() {
-                            Log.d("FengmanBottomBar", "dragCancel pos=$dragPosition selected=${selectedIndexState.value}")
-                            clearDrag()
-                        }
-                        try {
-                            detectDragGestures(
-                                onDragStart = { offset ->
-                                    dragStartX = offset.x
-                                    val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
-                                    val fingerPos = if (slotWidth > 0f) {
-                                        ((offset.x - rowPaddingPx) / slotWidth - 0.5f)
-                                            .coerceIn(0f, (TABS.size - 1).toFloat())
-                                    } else {
-                                        selectedIndexState.value.toFloat()
-                                    }
-                                    // p53拖动bug: 抓住指示器(离选中槽<=0.5)相对拖;
-                                    // 从别的tab起拖则以手指位置为起点,指示器滑到
-                                    // 手指处再跟手,不再相对旧槽错位一截。
-                                    dragStartPos = if (
-                                        kotlin.math.abs(fingerPos - selectedIndexState.value) <= 0.5f
-                                    ) {
-                                        selectedIndexState.value.toFloat()
-                                    } else {
-                                        fingerPos
-                                    }
-                                    val pos = dragStartPos
-                                    Log.d("FengmanBottomBar", "dragStart finger=$fingerPos start=$pos selected=${selectedIndexState.value}")
-                                    dragPosition = pos
-                                    lastHapticSlot = pos.roundToInt()
-                                    lastHapticMs = 0L
-                                },
-                                onDragEnd = { endDrag() },
-                                onDragCancel = { cancelDrag() },
-                                onDrag = { change, dragAmount ->
-                                    // p55: 官方式增量累加 targetValue +=
-                                    // dragAmount.x/tabWidth;detectDragGestures
-                                    // 的 dragAmount 不含 slop 重复段。
-                                    change.consume()
-                                    val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
-                                    val pos = if (slotWidth > 0f) {
-                                        ((dragPosition ?: dragStartPos) + dragAmount.x / slotWidth)
-                                            .coerceIn(0f, (TABS.size - 1).toFloat())
-                                    } else {
-                                        dragStartPos
-                                    }
-                                    dragPosition = pos
-                                    // p54: 节流拖动采样日志(120ms),中途错位可定位。
-                                    if (change.uptimeMillis - lastDragLogMs >= 120L) {
-                                        lastDragLogMs = change.uptimeMillis
-                                        Log.d(
-                                            "FengmanBottomBar",
-                                            "dragMove fingerX=${change.position.x} pos=$pos " +
-                                                "nearest=${pos.roundToInt()} barW=$barWidthPx",
-                                        )
-                                    }
-                                    // 过槽轻震：释放目标（最近槽）变了就震一下，
-                                    // 50ms 去抖（快速连跨两槽只震一次）。
-                                    val slot = pos.roundToInt()
-                                    if (slot != lastHapticSlot) {
-                                        lastHapticSlot = slot
-                                        if (change.uptimeMillis - lastHapticMs >= 50L) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            lastHapticMs = change.uptimeMillis
-                                        }
-                                    }
-                                },
-                            )
-                        } finally {
-                            clearDrag()
-                        }
-                    },
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TABS.fastForEachIndexed { index, tab ->
-                    GlassBottomBarItem(
-                        tab = tab,
-                        tabNavigator = tabNavigator,
-                        interactionSource = tabInteractionSources[index],
-                        reduceMotion = reduceMotion,
-                        dragPosition = dragPosition,
-                        tabIndex = index,
-                        trueRefraction = useMiuix,
-                        suppressClick = {
-                            dragPosition != null ||
-                                System.currentTimeMillis() - lastDragEndMs < 350L
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
+                    }
                 }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (selected) {
+                        if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    },
+                )
             }
-            // p54: 指示器在图标层之上(官方层序),泡内放大副本就是图标本身,
-            // 不再真图标压残影;指示器无手势处理,点按/拖动穿透到 Row。
-            LiquidIndicator(
-                kyantBackdrop = if (useMiuix) kyantIndicatorBackdrop else null,
-                selectedIndex = selectedIndex,
-                itemCount = TABS.size,
-                barWidthPx = barWidthPx,
-                rowHorizontalPaddingPx = rowPaddingPx,
-                dragPosition = dragPosition,
-                pressed = pressed,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
         }
     }
 }
-
 
 @Composable
 private fun tabIcon(tab: TopLevelRoute, selected: Boolean): androidx.compose.ui.graphics.vector.ImageVector = when (tab) {
@@ -1027,168 +554,6 @@ private fun tabIcon(tab: TopLevelRoute, selected: Boolean): androidx.compose.ui.
     TopLevelRoute.Browse -> if (selected) Icons.Filled.TravelExplore else Icons.Outlined.TravelExplore
 
     else -> if (selected) Icons.Filled.CollectionsBookmark else Icons.Outlined.CollectionsBookmark
-}
-
-@Composable
-private fun GlassBottomBarItem(
-    tab: TopLevelRoute,
-    tabNavigator: Navigator,
-    // V4.6.16：按压状态用的 interactionSource 由 GlassBottomBar
-    // 统一创建、每个 tab 一个（item 用自己的按压态做按压缩放；父级把
-    // 4 个按压态 OR 起来给 LiquidIndicator 做鼓起）。不能各 item
-    // 自己 remember 一个，否则父级收不到按压状态。
-    interactionSource: MutableInteractionSource,
-    // V4.6.16 修（Gemini hydrogen review）：系统减少动效时不放大。
-    reduceMotion: Boolean,
-    // p52：拖动中指示器位置（可分数），图标按距离放大/变色，vivo 式。
-    dragPosition: Float? = null,
-    tabIndex: Int = 0,
-    // p53：指示器真折射时关掉 p52 的图标假放大，避免双重放大。
-    trueRefraction: Boolean = false,
-    // p57: 拖动中/刚松手时忽略 item 点击,防穿透切页。
-    suppressClick: () -> Boolean = { false },
-    modifier: Modifier = Modifier,
-) {
-    val resultEventBus = LocalResultEventBus.current
-    val selected = tabNavigator.current == tab
-
-    // V4.6.13：颜色跟主题走。选中用 onPrimaryContainer（浅色 #2A1160
-    // 极深紫 / 深色 #EBE0FF 极浅紫），配 primaryContainer 底衬，对比
-    // 足够——深色封面滑过底栏后面时也不会翻车；未选中用 onSurface @ 0.72
-    //（浅色近黑 / 深色近白），不再写死白字。
-    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    // p52：拖动时离指示器最近的 tab 视为「将选中」，图标先变彩色。
-    val dragNearest = dragPosition != null &&
-        kotlin.math.abs(dragPosition - tabIndex) < 0.5f
-    // p53拖动bug: 拖动中只亮最近槽,旧选中不再同时变色(双选中感)。
-    val highlighted = if (dragPosition != null) dragNearest else selected
-    // 选中图标彩色玫瑰（vivo 选中变黄的对应做法），文字深玫瑰保对比；
-    // 未选中中性灰 alpha 0.72，层级拉开（p51 未选中 0.90 几乎和选中一样重）。
-    val iconColor = if (highlighted) {
-        if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-    }
-    val contentColor = if (highlighted) {
-        if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-    }
-    val indicatorShape = RoundedCornerShape(18.dp)
-
-    // V4.6.16：被按 tab 的图标+文字放大（BiliPai tab 按压 +0.2，这里取 1.1，
-    // 克制）；用鼓起同款弹簧（0.6/250），松手回弹。拖动时按压被 Row 取消，
-    // 不缩放（BiliPai 拖动时的标签缩放是按指示器距离算的另一套机制，不移植）。
-    val itemPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (itemPressed && !reduceMotion && !trueRefraction) 1.1f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
-        label = "tabPressScale",
-    )
-    // p52：拖动时图标被玻璃泡罩住放大（vivo 指示器下内容放大感的近似：
-    // 真放大折射要指示器接 backdrop，有循环采样风险，见 LiquidIndicator
-    // 文件头；这里放大图标+文字本身，视觉接近）。
-    val dragProximity = if (dragPosition != null && !reduceMotion) {
-        (1f - kotlin.math.abs(dragPosition - tabIndex)).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val dragScale by animateFloatAsState(
-        targetValue = if (trueRefraction) 1f else 1f + 0.22f * dragProximity,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
-        label = "tabDragScale",
-    )
-
-    Box(
-        modifier = modifier
-            .clip(indicatorShape)
-            .then(
-                if (itemPressed && !reduceMotion) {
-                    Modifier.background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                Color.Transparent,
-                            ),
-                        ),
-                        shape = indicatorShape,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            // V4.6.15：去掉默认点按水波纹——点按时它会在整个 tab 槽位上
-            // 闪一个灰色圆角框（视频里“灰色的框”），和紫色指示器并排
-            // 像两个框。点按反馈改由滑动的指示器承担（见 LiquidIndicator.kt）。
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-            ) {
-                if (suppressClick()) {
-                    // p57: 拖动松手穿透的点击,忽略。
-                } else if (!selected) {
-                    tabNavigator.replaceAll(tab)
-                } else {
-                    resultEventBus.sendResult(
-                        resultKey = tab.reselectEventKey,
-                        result = Unit,
-                    )
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            // V4.6.14：每 tab 的静态选中底衬去掉，改由共享液态指示器
-            //（LiquidIndicator.kt）画在玻璃上；这里只留图标 + 文字，
-            // 颜色仍按选中/未选中区分。
-            modifier = Modifier
-                .graphicsLayer {
-                    scaleX = pressScale * dragScale
-                    scaleY = pressScale * dragScale
-                }
-                .padding(horizontal = 9.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = tabIcon(tab, highlighted),
-                    contentDescription = tab.options(selected).title,
-                    modifier = Modifier.size(26.dp),
-                    tint = iconColor,
-                )
-                tabBadge(tab)?.let { badge ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 9.dp, y = (-3).dp),
-                    ) {
-                        badge()
-                    }
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = tab.options(selected).title,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                    // p52 文字光晕：tint 降低后极端封面靠光晕保可读，
-                    // 不靠加奶。浅栏白晕、深栏黑晕。
-                    shadow = androidx.compose.ui.graphics.Shadow(
-                        color = if (isLightBar) {
-                            Color.White.copy(alpha = 0.85f)
-                        } else {
-                            Color.Black.copy(alpha = 0.85f)
-                        },
-                        blurRadius = 6f,
-                    ),
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = contentColor,
-            )
-        }
-    }
 }
 
 @Composable
