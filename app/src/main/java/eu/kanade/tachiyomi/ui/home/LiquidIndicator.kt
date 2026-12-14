@@ -117,7 +117,7 @@ private val LiquidIndicatorHeight = GlassTokens.BottomBarIndicatorHeight
  * 整体压回，鼓起时才真正超出栏高。占位高度不变（仍按壳高预留），
  * 指示器无手势处理，溢出区不挡内容点击。
  */
-private val LiquidIndicatorOverflowHeight = 88.dp
+private val LiquidIndicatorOverflowHeight = 72.dp
 
 /** 指示器宽度占一个 tab 槽位的比例（Bilibili 的选中底衬约占槽位 0.92）。 */
 private const val LiquidIndicatorWidthRatio = 0.92f
@@ -370,7 +370,7 @@ fun LiquidIndicator(
             // p56：纵向拖动鼓起再加一档（1.68），泡高约 71dp、上下
             // 各溢出壳约 6.5dp，像 vivo 露珠浮在栏上；横向不变，
             // 慢拖时 scaleY 上限 1.60 兜底（76.8dp）防过高。
-            val bloomTargetY = if (dragPosition != null) 1.78f else bloomTarget
+            val bloomTargetY = if (dragPosition != null) 1.30f else bloomTarget
             launch {
                 bloomXAnim.animateTo(
                     bloomTarget,
@@ -463,9 +463,9 @@ fun LiquidIndicator(
                     // 总缩放限幅:拖动鼓起1.52×速度拉伸1.25=1.9 跨槽分裂感,
                     // 限到 1.65/1.60。
                     if (kyantBackdrop == null) {
-                        this.scaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
-                        this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
-                            .coerceAtMost(1.72f) * baseScaleY
+                        this.scaleX = (bloomXAnim.value * velScaleX * (1f + stretch)).coerceAtMost(1.30f)
+                        this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.2f))
+                            .coerceAtMost(1.42f) * baseScaleY
                     }
                 }
                 .then(
@@ -475,39 +475,23 @@ fun LiquidIndicator(
                             shape = { RoundedCornerShape(percent = 50) },
                             effects = {
                                 // 光学进度与下面 drawBehind 同口径（静止保底 0.5）。
-                                val progress = maxOf(
-                                    0.35f,
-                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
-                                        .coerceIn(0f, 1f),
-                                )
+                                val progress = ((bloomXAnim.value - 1f) / 0.30f).coerceIn(0f, 1f)
                                 kyantLens(
-                                    10.dp.toPx() * progress,
-                                    14.dp.toPx() * progress,
-                                    chromaticAberration = true,
+                                    6.dp.toPx() * progress,
+                                    9.dp.toPx() * progress,
+                                    chromaticAberration = false,
                                 )
                             },
                             highlight = {
-                                val progress = maxOf(
-                                    0.35f,
-                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
-                                        .coerceIn(0f, 1f),
-                                )
+                                val progress = ((bloomXAnim.value - 1f) / 0.30f).coerceIn(0f, 1f)
                                 Highlight.Default.copy(alpha = progress)
                             },
                             shadow = {
-                                val progress = maxOf(
-                                    0.35f,
-                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
-                                        .coerceIn(0f, 1f),
-                                )
+                                val progress = ((bloomXAnim.value - 1f) / 0.30f).coerceIn(0f, 1f)
                                 Shadow(alpha = progress)
                             },
                             innerShadow = {
-                                val progress = maxOf(
-                                    0.35f,
-                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
-                                        .coerceIn(0f, 1f),
-                                )
+                                val progress = ((bloomXAnim.value - 1f) / 0.30f).coerceIn(0f, 1f)
                                 InnerShadow(radius = 8.dp * progress, alpha = progress)
                             },
                             // p54: 缩放进 layerBlock(官方同款),采样坐标随层变换,
@@ -518,9 +502,9 @@ fun LiquidIndicator(
                                 val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                                 val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
                                 val velScaleY = 1f - (speed / 10f * 0.07f).coerceIn(-0.07f, 0.07f) // p57 Dinggao: 纵压上限-7%
-                                scaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
-                                scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
-                                    .coerceAtMost(1.72f) * baseScaleY
+                                scaleX = (bloomXAnim.value * velScaleX * (1f + stretch)).coerceAtMost(1.30f)
+                                scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.2f))
+                                    .coerceAtMost(1.42f) * baseScaleY
                             },
                             onDrawSurface = {
                                 // 玫瑰雾底随按压变透，真折射内容透出来。
@@ -555,9 +539,9 @@ fun LiquidIndicator(
                         val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                         val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
                         val velScaleY = 1f - (speed / 10f * 0.07f).coerceIn(-0.07f, 0.07f) // p57 Dinggao: 纵压上限-7%
-                        kyantScaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
-                        kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
-                            .coerceAtMost(1.72f) * baseScaleY
+                        kyantScaleX = (bloomXAnim.value * velScaleX * (1f + stretch)).coerceAtMost(1.30f)
+                        kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.2f))
+                            .coerceAtMost(1.42f) * baseScaleY
                     } else {
                         kyantScaleX = 1f
                         kyantScaleY = 1f
@@ -572,7 +556,7 @@ fun LiquidIndicator(
                                 GlassTokens.BottomBarIndicatorAlphaLight
                             } else {
                                 GlassTokens.BottomBarIndicatorAlphaDark
-                            }) * if (kyantBackdrop != null) 0.55f else 1f,
+                            }) * if (kyantBackdrop != null) 0f else 1f,
                         ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),
