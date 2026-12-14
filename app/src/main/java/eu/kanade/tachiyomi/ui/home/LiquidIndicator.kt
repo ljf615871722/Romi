@@ -202,7 +202,8 @@ fun LiquidIndicator(
             1f,
         ) == 0f
     }
-    val pillColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val pillColor = if (isLightBar) {
         GlassTokens.RoseContainer
     } else {
         GlassTokens.RoseContainerDark
@@ -243,9 +244,11 @@ fun LiquidIndicator(
                 return@LaunchedEffect
             }
             stretchAnim.snapTo(0f)
+            // p52：拖动跟手弹簧加硬（1000→2500），落后感减小、更贴手指；
+            // 点按滑动仍用 1000 的液态追随。
             positionAnim.animateTo(
                 drag,
-                positionSpring,
+                spring(dampingRatio = 1f, stiffness = 2500f, visibilityThreshold = 0.001f),
                 initialVelocity = velocityCarry[0],
             ) {
                 velocityCarry[0] = velocity
@@ -311,22 +314,28 @@ fun LiquidIndicator(
     // 选中被别处（返回键/搜索跳转）改掉时 effect 重启，等待改到新目标，
     // 否则位置弹簧已奔向新 tab，bloom 还在等旧目标，first 永远等不到、
     // 鼓起卡在 1.393× 直到下次按压。
-    LaunchedEffect(pressed, selectedIndex, reduceMotion) {
+    LaunchedEffect(pressed, selectedIndex, dragPosition != null, reduceMotion) {
         if (reduceMotion) {
             bloomXAnim.snapTo(1f)
             bloomYAnim.snapTo(1f)
             return@LaunchedEffect
         }
         if (pressed) {
+            // p52：拖动中鼓得更大（1.52，vivo 拖动放大），纯按压 1.393。
+            val bloomTarget = if (dragPosition != null) {
+                GlassTokens.BottomBarDragBloomScale
+            } else {
+                LiquidPressedScale
+            }
             launch {
                 bloomXAnim.animateTo(
-                    LiquidPressedScale,
+                    bloomTarget,
                     spring(dampingRatio = 0.6f, stiffness = 250f, visibilityThreshold = 0.001f),
                 )
             }
             launch {
                 bloomYAnim.animateTo(
-                    LiquidPressedScale,
+                    bloomTarget,
                     spring(dampingRatio = 0.7f, stiffness = 250f, visibilityThreshold = 0.001f),
                 )
             }
@@ -405,7 +414,13 @@ fun LiquidIndicator(
                 .drawBehind {
                     // 底衬：V4.6.13 的 primaryContainer @ 0.55 不动。
                     drawRoundRect(
-                        color = pillColor.copy(alpha = GlassTokens.BottomBarIndicatorAlpha),
+                        color = pillColor.copy(
+                            alpha = if (isLightBar) {
+                                GlassTokens.BottomBarIndicatorAlphaLight
+                            } else {
+                                GlassTokens.BottomBarIndicatorAlphaDark
+                            },
+                        ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),
                     )
@@ -418,7 +433,9 @@ fun LiquidIndicator(
                         .coerceIn(0f, 1f)
                     val motionProgress = ((abs(positionAnim.value - targetPos) - LiquidMotionProgressStart) / LiquidMotionProgressSpan)
                         .coerceIn(0f, 1f)
-                    val opticalProgress = maxOf(bloomProgress, motionProgress)
+                    // p52：静止也保留 0.5 光学进度，玻璃泡边缘高光常亮
+                    //（vivo 静止指示器也有明显折射边），不再是平板一片。
+                    val opticalProgress = maxOf(0.5f, bloomProgress, motionProgress)
                     if (opticalProgress > 0f) {
                         // 中心辉光：径向渐变，中心略偏上。
                         drawCircle(
@@ -437,7 +454,7 @@ fun LiquidIndicator(
                         drawRoundRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.13f * opticalProgress),
+                                    Color.White.copy(alpha = 0.22f * opticalProgress),
                                     Color.Transparent,
                                     Color.Black.copy(alpha = 0.11f * opticalProgress),
                                 ),
@@ -450,7 +467,7 @@ fun LiquidIndicator(
                         drawRoundRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.32f * opticalProgress),
+                                    Color.White.copy(alpha = 0.65f * opticalProgress),
                                     Color.White.copy(alpha = 0.06f * opticalProgress),
                                     Color.White.copy(alpha = 0.14f * opticalProgress),
                                 ),

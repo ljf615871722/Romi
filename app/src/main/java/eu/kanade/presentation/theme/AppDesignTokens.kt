@@ -109,15 +109,23 @@ internal object GlassTokens {
     val BottomBarBottomMargin = 12.dp
     val BottomBarIndicatorHeight = 48.dp
 
-    // 自然档玻璃配方：饱和 1.5（深色 1.3）→ 模糊 8dp → lens 折射 29dp
-    //（58dp 壳的钳制上限 0.5×）+ rim 高光。tint 浅 0.65 / 深 0.75。
-    const val BottomBarSaturationLight = 1.5f
-    const val BottomBarSaturationDark = 1.3f
-    val BottomBarBlur = 8.dp
+    // p52 对标 vivo 相册底栏：通透优先。饱和 1.6（深色 1.45）→ 模糊 4dp
+    //（p51 的 8dp 把封面糊成奶）→ lens 折射 29dp + 边缘色散 0.35 + rim 高光。
+    // tint 浅 0.45 / 深 0.55（p51 为 0.65/0.75，Boss 实测偏奶、与 vivo 差距大）；
+    // 可读性靠文字光晕 + 选中深玫瑰字兜底，不再靠加奶。极端纯黑/纯白封面
+    // 未选中对比度低于 4.5（见 translate-p52/NOTES.md 测算），是通透的取舍。
+    const val BottomBarSaturationLight = 1.6f
+    const val BottomBarSaturationDark = 1.45f
+    val BottomBarBlur = 4.dp
     val BottomBarRefraction = 29.dp
-    const val BottomBarTintAlphaLight = 0.65f
-    const val BottomBarTintAlphaDark = 0.75f
-    const val BottomBarIndicatorAlpha = 0.85f
+    const val BottomBarChromaticAberration = 0.35f
+    const val BottomBarTintAlphaLight = 0.45f
+    const val BottomBarTintAlphaDark = 0.55f
+    // 指示器改透明玻璃泡（vivo 式）：玫瑰雾只透一层，不再是实色片。
+    const val BottomBarIndicatorAlphaLight = 0.45f
+    const val BottomBarIndicatorAlphaDark = 0.55f
+    // 拖动时指示器鼓起倍率（静止按压 1.393，拖动再放大一档跟手）。
+    const val BottomBarDragBloomScale = 1.52f
 
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)
@@ -126,4 +134,7 @@ internal object GlassTokens {
     val RoseContainerDark = Color(0xFF6E3B44)
     val RoseOnContainer = Color(0xFF5C2E36)
     val RoseOnContainerDark = Color(0xFFF6E3E5)
+    // 选中图标彩色（vivo 选中变彩色）：浅色用深一档玫瑰保对比，深色用浅玫瑰。
+    val RoseIconLight = Color(0xFF8C4653)
+    val RoseIconDark = Color(0xFFE3B7BC)
 }

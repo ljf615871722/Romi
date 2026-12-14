@@ -651,7 +651,7 @@ private fun GlassBottomBar(
                                 lens(
                                     refractionHeight = lensRefractionPx,
                                     refractionAmount = lensRefractionPx,
-                                    chromaticAberration = 0f,
+                                    chromaticAberration = GlassTokens.BottomBarChromaticAberration,
                                 )
                             },
                             onDrawSurface = {
@@ -688,15 +688,15 @@ private fun GlassBottomBar(
                                     brush = Brush.verticalGradient(
                                         colors = if (isLightBar) {
                                             listOf(
-                                                Color.Black.copy(alpha = 0.14f),
-                                                Color.Black.copy(alpha = 0.02f),
-                                                Color.Black.copy(alpha = 0.10f),
+                                                Color.Black.copy(alpha = 0.24f),
+                                                Color.Black.copy(alpha = 0.04f),
+                                                Color.Black.copy(alpha = 0.16f),
                                             )
                                         } else {
                                             listOf(
-                                                Color.White.copy(alpha = 0.35f),
-                                                Color.White.copy(alpha = 0.05f),
-                                                Color.White.copy(alpha = 0.15f),
+                                                Color.White.copy(alpha = 0.60f),
+                                                Color.White.copy(alpha = 0.08f),
+                                                Color.White.copy(alpha = 0.28f),
                                             )
                                         },
                                     ),
@@ -772,10 +772,15 @@ private fun GlassBottomBar(
                         // 指示器才跟得准。位置 p 的底衬中心在 (p + 0.5) 槽位，
                         // 所以手指 x 对应 p = (x - 边距)/槽宽 - 0.5，少了这
                         // 0.5，底衬会比手指偏右半个槽位，松手落点也会错半格。
+                        // p52 vivo 式相对拖动：抓住指示器拖，位移 1:1 跟手，
+                        // 不再按手指绝对位置跳（从别的 tab 起拖指示器会先
+                        // 飞过去）。起点记手指 x 与当前选中槽。
+                        var dragStartX = 0f
+                        var dragStartPos = 0f
                         fun fractionFromX(x: Float): Float {
                             val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
-                            if (slotWidth <= 0f) return selectedIndex.toFloat()
-                            return ((x - rowPaddingPx) / slotWidth - 0.5f)
+                            if (slotWidth <= 0f) return dragStartPos
+                            return (dragStartPos + (x - dragStartX) / slotWidth)
                                 .coerceIn(0f, (TABS.size - 1).toFloat())
                         }
                         // V4.6.16：拖动过槽轻震的上次槽位/时间（BiliPai
@@ -806,7 +811,9 @@ private fun GlassBottomBar(
                         try {
                             detectHorizontalDragGestures(
                                 onDragStart = { offset ->
-                                    val pos = fractionFromX(offset.x)
+                                    dragStartX = offset.x
+                                    dragStartPos = selectedIndex.toFloat()
+                                    val pos = dragStartPos
                                     dragPosition = pos
                                     lastHapticSlot = pos.roundToInt()
                                     lastHapticMs = 0L
@@ -844,6 +851,8 @@ private fun GlassBottomBar(
                         tabNavigator = tabNavigator,
                         interactionSource = tabInteractionSources[index],
                         reduceMotion = reduceMotion,
+                        dragPosition = dragPosition,
+                        tabIndex = index,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -876,6 +885,9 @@ private fun GlassBottomBarItem(
     interactionSource: MutableInteractionSource,
     // V4.6.16 修（Gemini hydrogen review）：系统减少动效时不放大。
     reduceMotion: Boolean,
+    // p52：拖动中指示器位置（可分数），图标按距离放大/变色，vivo 式。
+    dragPosition: Float? = null,
+    tabIndex: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val resultEventBus = LocalResultEventBus.current
@@ -886,10 +898,21 @@ private fun GlassBottomBarItem(
     // 足够——深色封面滑过底栏后面时也不会翻车；未选中用 onSurface @ 0.72
     //（浅色近黑 / 深色近白），不再写死白字。
     val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val contentColor = if (selected) {
+    // p52：拖动时离指示器最近的 tab 视为「将选中」，图标先变彩色。
+    val dragNearest = dragPosition != null &&
+        kotlin.math.abs(dragPosition - tabIndex) < 0.5f
+    val highlighted = selected || dragNearest
+    // 选中图标彩色玫瑰（vivo 选中变黄的对应做法），文字深玫瑰保对比；
+    // 未选中中性灰 alpha 0.72，层级拉开（p51 未选中 0.90 几乎和选中一样重）。
+    val iconColor = if (highlighted) {
+        if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    }
+    val contentColor = if (highlighted) {
         if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
     }
     val indicatorShape = RoundedCornerShape(18.dp)
 
@@ -901,6 +924,19 @@ private fun GlassBottomBarItem(
         targetValue = if (itemPressed && !reduceMotion) 1.1f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
         label = "tabPressScale",
+    )
+    // p52：拖动时图标被玻璃泡罩住放大（vivo 指示器下内容放大感的近似：
+    // 真放大折射要指示器接 backdrop，有循环采样风险，见 LiquidIndicator
+    // 文件头；这里放大图标+文字本身，视觉接近）。
+    val dragProximity = if (dragPosition != null && !reduceMotion) {
+        (1f - kotlin.math.abs(dragPosition - tabIndex)).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val dragScale by animateFloatAsState(
+        targetValue = 1f + 0.22f * dragProximity,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
+        label = "tabDragScale",
     )
 
     Box(
@@ -945,8 +981,8 @@ private fun GlassBottomBarItem(
             // 颜色仍按选中/未选中区分。
             modifier = Modifier
                 .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    scaleX = pressScale * dragScale
+                    scaleY = pressScale * dragScale
                 }
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -957,7 +993,7 @@ private fun GlassBottomBarItem(
                     imageVector = tabIcon(tab, selected),
                     contentDescription = tab.options(selected).title,
                     modifier = Modifier.size(26.dp),
-                    tint = contentColor,
+                    tint = iconColor,
                 )
                 tabBadge(tab)?.let { badge ->
                     Box(
@@ -973,7 +1009,17 @@ private fun GlassBottomBarItem(
             Text(
                 text = tab.options(selected).title,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                    // p52 文字光晕：tint 降低后极端封面靠光晕保可读，
+                    // 不靠加奶。浅栏白晕、深栏黑晕。
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = if (isLightBar) {
+                            Color.White.copy(alpha = 0.85f)
+                        } else {
+                            Color.Black.copy(alpha = 0.85f)
+                        },
+                        blurRadius = 6f,
+                    ),
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
