@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
@@ -151,16 +153,26 @@ fun AppBar(
     // fallbackColorEffect covers the V4.1 "content showing through" concern);
     // without one it keeps the V4.1 opaque surfaceContainerLow bar. The overflow
     // menu stays opaque (V4.6.20 decision, untouched).
-    // p61：p60 Kyant 顶栏路已撤——AppBar 在 HomeScreen 的
-    // layerBackdrop 记录层内部，drawBackdrop 采同一层是自引用
-    // 递归，4.6.98 打开即闪退。顶栏走 Haze（源/效同树为其
-    // 设计用法，p59 及以前已验证）；Kyant 顶栏等 overlay 化再接。
-    val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
+    // p62 顶栏 overlay 化：LocalGlassBackdrop 只由各 tab 屏在
+    // Scaffold topBar 槽内 provide（记录层外），读到即走 Kyant
+    // 玻璃（渐进模糊+雾玫瑰线，与底栏同一采样源、单引擎）。
+    // content 子树内永远读到 null——p60 在记录层内自采样递归
+    // 闪退（4.6.98）结构上不可能再发生。无 Kyant 时回落 Haze
+    // 旧路（详情/图源等未迁屏自传 hazeState），再无则实色。
+    val glassBackdrop = LocalGlassBackdrop.current
+    val effectiveHazeState =
+        if (glassBackdrop == null) hazeState ?: LocalGlassHazeState.current else null
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
-    val hasGlass = effectiveHazeState != null
+    val hasGlass = glassBackdrop != null || effectiveHazeState != null
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Column(
         modifier = modifier.then(
             when {
+                glassBackdrop != null -> Modifier.glassTopBar(
+                    glassBackdrop,
+                    tint = surfaceColor,
+                    isLightTheme = isLightTheme,
+                )
                 effectiveHazeState != null ->
                     Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)

@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.zIndex
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
+import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
+import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
@@ -41,6 +43,8 @@ fun TabbedScreen(
 
     Scaffold(
         topBar = {
+            // p62：浏览顶栏 overlay 化，同其他三 tab。
+            GlassTopBarBackdrop {
             val tab = tabs[state.currentPage]
             val searchEnabled = tab.searchEnabled
 
@@ -51,11 +55,17 @@ fun TabbedScreen(
                 onChangeSearchQuery = onChangeSearchQuery,
                 actions = { AppBarActions(tab.actions) },
             )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = BottomBarReservePadding)) },
     ) { contentPadding ->
         Column(
-            modifier = Modifier.padding(
+            // p62：只录 content 区；Column 顶部 padding 已补偿顶栏高，
+            // tab 行与列表不被玻璃顶栏遮（栏后为 tint 渐进面）。
+            modifier = Modifier
+                .fillMaxSize()
+                .glassContentBackdrop()
+                .padding(
                 top = contentPadding.calculateTopPadding(),
                 start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                 end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),

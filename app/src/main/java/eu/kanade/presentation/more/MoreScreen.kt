@@ -3,6 +3,8 @@ package eu.kanade.presentation.more
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
@@ -94,6 +97,8 @@ fun MoreScreen(
     }
 
     Scaffold { contentPadding ->
+        // p62：More 无顶栏采样，只录 content 供底栏采样不 stale。
+        Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
                 LogoHeader(
@@ -206,6 +211,7 @@ fun MoreScreen(
                     onPreferenceClick = { uriHandler.openUri(Constants.URL_HELP) },
                 )
             }
+        }
         }
     }
 }

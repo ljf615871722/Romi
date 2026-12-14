@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
@@ -29,6 +30,8 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.rememberHazeState
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -67,17 +70,46 @@ val LocalGlassHazeState: ProvidableCompositionLocal<HazeState?> =
     compositionLocalOf { null }
 
 /**
- * p60 曾用此把 Kyant backdrop 提供给顶栏，4.6.98 打开闪退：
- * 顶栏在 layerBackdrop 记录层内 drawBackdrop 采同一层 = 自引用
- * 递归。p61 已撤 provide 与 AppBar Kyant 分支；此 local 与下方
- * Kyant glassTopBar 仅留作顶栏 overlay 化（移到记录层外）后
- * 再接，禁止在记录层子树内 provide/使用。
+ * p62 顶栏 overlay 化（Boss 批准，修 p60 自采样闪退的结构版）：
+ * 记录层下沉到各 tab 屏 Scaffold 的 content 区（顶栏在 topBar
+ * 槽、是 content 的兄弟节点，天然在记录层外，同底栏官方结构），
+ * 顶栏与底栏共用同一份 contentBackdrop 采样，一屏一引擎。
+ *
+ * 防自采样靠结构、不是靠自觉：
+ * - [LocalGlassContentBackdrop] 由 HomeScreen 提供给整个 tabContent，
+ *   只用于「录制」：各屏 content 区 Modifier.glassContentBackdrop()
+ *   把自己录进去。内容子树里读不到采样入口。
+ * - [LocalGlassBackdrop] 只由 [GlassTopBarBackdrop] 在各屏 topBar
+ *   槽内 provide，AppBar 读它走 Kyant 玻璃。content 内的
+ *   AppBar/弹窗/底 sheet 永远读到 null，走 Haze/实色旧路，
+ *   不可能在记录层内采同一层（p60 4.6.98 闪退根因封死）。
+ * 禁止在 content 子树内 provide LocalGlassBackdrop。
  */
+val LocalGlassContentBackdrop: ProvidableCompositionLocal<LayerBackdrop?> =
+    compositionLocalOf { null }
+
 val LocalGlassBackdrop: ProvidableCompositionLocal<Backdrop?> =
     compositionLocalOf { null }
 
+/** 各 tab 屏 content 区录制入口：无主页 backdrop 时原样返回。 */
+@Composable
+fun Modifier.glassContentBackdrop(): Modifier {
+    val backdrop = LocalGlassContentBackdrop.current ?: return this
+    return this.layerBackdrop(backdrop)
+}
+
+/** 只许包各屏 Scaffold 的 topBar 槽内容（记录层外 overlay）。 */
+@Composable
+fun GlassTopBarBackdrop(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalGlassBackdrop provides LocalGlassContentBackdrop.current,
+    ) {
+        content()
+    }
+}
+
 /**
- * p60 玻璃顶栏（Kyant）：磨砂主导（blur 20dp）+ 轻折射
+ * p62 玻璃顶栏（Kyant，p60 配方）：磨砂主导（blur 20dp）+ 轻折射
  * （lens 12dp）+ vibrancy，滚动时封面从栏后滑过被模糊折射。
  * 渐进过渡（vivo 思路）：栏面 tint 自上而下渐淡，底边融进
  * 内容不硬切；底边一线雾玫瑰作点缀。tint 浅 0.55 / 深 0.70，

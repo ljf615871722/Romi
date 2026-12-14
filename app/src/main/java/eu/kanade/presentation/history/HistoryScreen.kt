@@ -1,6 +1,8 @@
 package eu.kanade.presentation.history
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.SnackbarHost
@@ -24,6 +26,8 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
+import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
+import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import kotlinx.datetime.LocalDate
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -49,10 +53,10 @@ fun HistoryScreen(
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
 ) {
-    // p60：顶栏玻璃走 HomeScreen 的 Kyant backdrop（LocalGlassBackdrop），
-    // 本屏不再自录 Haze 采样源。
+    // p62：顶栏 overlay 化（topBar 槽 provide、content 区录制）。
     Scaffold(
         topBar = { scrollBehavior ->
+            GlassTopBarBackdrop {
             SearchToolbar(
                 titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                 searchQuery = state.searchQuery,
@@ -72,9 +76,11 @@ fun HistoryScreen(
                 },
                 scrollBehavior = scrollBehavior,
             )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = BottomBarReservePadding)) },
     ) { contentPadding ->
+        Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         state.list.let {
             if (it == null) {
                 LoadingScreen(Modifier.padding(contentPadding))
@@ -98,6 +104,7 @@ fun HistoryScreen(
                     onClickFavorite = { history -> onClickFavorite(history.mangaId) },
                 )
             }
+        }
         }
     }
 }

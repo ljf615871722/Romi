@@ -62,6 +62,8 @@ import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
+import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
+import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -161,6 +163,8 @@ fun LibraryTab() {
 
     Scaffold(
         topBar = { scrollBehavior ->
+            // p62：顶栏在记录层外 overlay，Kyant 玻璃采 content 区。
+            GlassTopBarBackdrop {
             val title = state.getToolbarTitle(
                 defaultTitle = stringResource(MR.strings.label_library),
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
@@ -211,6 +215,7 @@ fun LibraryTab() {
                 // For scroll overlay when no tab
                 scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
             )
+            }
         },
         bottomBar = {
             LibraryBottomActionMenu(
@@ -230,6 +235,9 @@ fun LibraryTab() {
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = BottomBarReservePadding)) },
     ) { contentPadding ->
+        // p62：只录 content 区（顶栏不在记录层内，防自采样）；
+        // 列表 contentPadding 已含顶栏高，首行不被玻璃顶栏遮。
+        Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         when {
             state.isLoading -> {
                 LoadingScreen(Modifier.padding(contentPadding))
@@ -459,6 +467,7 @@ fun LibraryTab() {
                 }
                 }
             }
+        }
         }
     }
 

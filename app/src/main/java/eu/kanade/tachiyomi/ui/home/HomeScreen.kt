@@ -67,10 +67,8 @@ import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.library.LibraryOpenCategoryEvent
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTagGroupEvent
-import dev.chrisbanes.haze.hazeSource
 // p59（B 方案）：底栏单 Kyant 引擎，Miuix 壳路删除，别名不再需要。
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTab
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTabs
@@ -293,13 +291,13 @@ fun HomeScreen() {
         )
     }
 
-    // p61 紧急修 4.6.98 打开闪退：p60 让顶栏经 LocalGlassBackdrop
-    // drawBackdrop 采 contentBackdrop，但顶栏在 tabContent 内、即在
-    // layerBackdrop 记录层内部，等于采样自己——自引用递归绘制崩。
-    // 底栏在记录层外（兄弟节点）所以没事。顶栏恢复 p59 已验证的
-    // Haze 路（hazeSource+hazeBlur 本就设计为源/效同树）；Kyant
-    // 顶栏须等顶栏移到记录层外（overlay 化）再接，勿再 provide。
-    val glassHazeState = rememberGlassHazeState()
+    // p62 顶栏 overlay 化（Boss 批准）：记录层不再挂 tabContent
+    // 外框（p60 顶栏在记录层内自采样递归，4.6.98 打开闪退），
+    // 改由各 tab 屏把 Scaffold content 区录进 contentBackdrop，
+    // 顶栏在 topBar 槽（content 兄弟节点、记录层外 overlay）
+    // 与底栏共用同一采样源，单 Kyant 引擎，主页 Haze 采样删除。
+    // LocalGlassBackdrop 只在各屏 topBar 槽内 provide（见
+    // GlassBlur.GlassTopBarBackdrop），content 内读不到。
     val contentBackdrop = rememberLayerBackdrop()
 
     if (tabletUi) {
@@ -315,12 +313,10 @@ fun HomeScreen() {
                 TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, NavigationSuiteType.NavigationRail) }
             },
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(glassHazeState),
-            ) {
-                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                CompositionLocalProvider(
+                    LocalGlassContentBackdrop provides contentBackdrop,
+                ) {
                     tabContent()
                 }
             }
@@ -342,11 +338,11 @@ fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(glassHazeState)
-                    .layerBackdrop(contentBackdrop)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
-                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
+                CompositionLocalProvider(
+                    LocalGlassContentBackdrop provides contentBackdrop,
+                ) {
                     tabContent()
                 }
             }

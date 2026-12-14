@@ -1,6 +1,7 @@
 package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,8 @@ import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
+import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
+import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import kotlinx.coroutines.delay
@@ -86,11 +89,12 @@ fun UpdateScreen(
     }
 
     val scope = rememberCoroutineScope()
-    // p60：顶栏玻璃走 HomeScreen 的 Kyant backdrop（LocalGlassBackdrop），
-    // 本屏不再自录 Haze 采样源。
+    // p62：顶栏 overlay 化——topBar 槽内 provide Kyant backdrop，
+    // content 区录制采样源，顶栏不在记录层内（防 p60 自采样）。
 
     Scaffold(
         topBar = { scrollBehavior ->
+            GlassTopBarBackdrop {
             UpdatesAppBar(
                 onCalendarClicked = { onCalendarClicked() },
                 onUpdateLibrary = { scope.launch { onUpdateLibrary() } },
@@ -102,6 +106,7 @@ fun UpdateScreen(
                 onCancelActionMode = { onSelectAll(false) },
                 scrollBehavior = scrollBehavior,
             )
+            }
         },
         bottomBar = {
             UpdatesBottomBar(
@@ -114,6 +119,7 @@ fun UpdateScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = BottomBarReservePadding)) },
     ) { contentPadding ->
+        Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
             else -> {
@@ -180,6 +186,7 @@ fun UpdateScreen(
                     }
                 }
             }
+        }
         }
     }
 }
