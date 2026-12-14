@@ -81,6 +81,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import eu.kanade.presentation.theme.GlassTokens
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -91,7 +93,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 指示器高度：BiliPai 几何，壳 64dp → 指示器 56dp。 */
-private val LiquidIndicatorHeight = 56.dp
+private val LiquidIndicatorHeight = GlassTokens.BottomBarIndicatorHeight
 
 /** 指示器宽度占一个 tab 槽位的比例（Bilibili 的选中底衬约占槽位 0.92）。 */
 private const val LiquidIndicatorWidthRatio = 0.92f
@@ -200,7 +202,11 @@ fun LiquidIndicator(
             1f,
         ) == 0f
     }
-    val pillColor = MaterialTheme.colorScheme.primaryContainer
+    val pillColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        GlassTokens.RoseContainer
+    } else {
+        GlassTokens.RoseContainerDark
+    }
 
     // 位置：tab 索引（可分数），弹簧驱动。
     val positionAnim = remember { Animatable(selectedIndex.toFloat()) }
@@ -399,7 +405,7 @@ fun LiquidIndicator(
                 .drawBehind {
                     // 底衬：V4.6.13 的 primaryContainer @ 0.55 不动。
                     drawRoundRect(
-                        color = pillColor.copy(alpha = 0.55f),
+                        color = pillColor.copy(alpha = GlassTokens.BottomBarIndicatorAlpha),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),
                     )

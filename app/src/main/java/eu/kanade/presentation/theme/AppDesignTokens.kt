@@ -5,6 +5,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 
 /**
@@ -93,4 +94,36 @@ internal val AppTypography = Typography().run {
             fontWeight = FontWeight.Medium,
         ),
     )
+}
+
+/**
+ * 枫漫 v3 规范（2026-12-14）：液态玻璃 token + 雾玫瑰主色。
+ * 第一块只落底栏用到的值；顶栏/弹窗后续分期再补，不提前散写。
+ * 自然档（默认）：tint 取偏实一侧保对比度（极端纯黑/纯白封面验收 ≥4.5:1，
+ * 测算见 translate-p51/NOTES.md），折射/高光保通透感。
+ */
+internal object GlassTokens {
+    // 底栏样机缩小版尺寸（Boss 看过）：栏高 58 / 左右边距 26 / 指示器 48。
+    val BottomBarHeight = 58.dp
+    val BottomBarHorizontalMargin = 26.dp
+    val BottomBarBottomMargin = 12.dp
+    val BottomBarIndicatorHeight = 48.dp
+
+    // 自然档玻璃配方：饱和 1.5（深色 1.3）→ 模糊 8dp → lens 折射 29dp
+    //（58dp 壳的钳制上限 0.5×）+ rim 高光。tint 浅 0.65 / 深 0.75。
+    const val BottomBarSaturationLight = 1.5f
+    const val BottomBarSaturationDark = 1.3f
+    val BottomBarBlur = 8.dp
+    val BottomBarRefraction = 29.dp
+    const val BottomBarTintAlphaLight = 0.65f
+    const val BottomBarTintAlphaDark = 0.75f
+    const val BottomBarIndicatorAlpha = 0.85f
+
+    // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
+    val RosePrimary = Color(0xFF9E5563)
+    val RosePrimaryDark = Color(0xFFE3B7BC)
+    val RoseContainer = Color(0xFFF3DEE0)
+    val RoseContainerDark = Color(0xFF6E3B44)
+    val RoseOnContainer = Color(0xFF5C2E36)
+    val RoseOnContainerDark = Color(0xFFF6E3E5)
 }

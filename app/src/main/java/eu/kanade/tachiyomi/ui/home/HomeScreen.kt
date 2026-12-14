@@ -91,6 +91,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import eu.kanade.presentation.theme.GlassTokens
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -127,20 +128,22 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
+// p51（v3 规范第一块）：底栏 58/26/48、雾玫瑰选中态、自然档 tint 浅0.65/深0.75，
+// 下方旧注释里的 64dp/24dp/紫色数值已被 GlassTokens 取代，以 token 为准。
 // ── 枫漫 V4.7 品牌紫 / 玻璃底栏调色板（V4.6.13：浅色玻璃，像 B 站）────────────
 //    底面不再写死深色：用主题 surface（浅色 #F4F1EA 米色 / 深色 #171512），
 //    BiliPai BALANCED 的 0.40 alpha；图标/文字/底衬颜色跟着主题走
 //    （primaryContainer / onPrimaryContainer / onSurface），浅色底栏上也看得清。
 /** 徽章：浅紫底 + 深紫字，深浅主题下底栏都一样清楚 */
-private val GlassBadgeContainer = Color(0xFFC9B8F0)
-private val GlassBadgeContent = Color(0xFF2A1160)
+private val GlassBadgeContainer = GlassTokens.RoseContainer
+private val GlassBadgeContent = GlassTokens.RoseOnContainer
 
 // ── 底栏占位（V4.6.12）：胶囊 64dp + 底部边距 12dp + 8dp 缓冲 = 84dp ──
 // 四个内屏（书架/更新/历史/浏览）的列表底部 contentPadding 各加这个值，
 // 最后一行才能滑到底栏上方；HomeScreen 容器本身不再留底部 padding，
 // 封面从底栏后面滑过去。数字只在这里定义一处，别处只引用，不许另写 84dp。
-internal val BottomBarCapsuleHeight = 64.dp
-internal val BottomBarBottomMargin = 12.dp
+internal val BottomBarCapsuleHeight = GlassTokens.BottomBarHeight
+internal val BottomBarBottomMargin = GlassTokens.BottomBarBottomMargin
 internal val BottomBarReservePadding = BottomBarCapsuleHeight + BottomBarBottomMargin + 8.dp
 
 @Serializable
@@ -393,7 +396,7 @@ fun HomeScreen() {
                     androidx.compose.animation.slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
                     .padding(bottom = BottomBarBottomMargin),
             ) {
                 GlassBottomBar(glassHazeState, barBackdrop, tabNavigator)
@@ -533,11 +536,11 @@ private fun GlassBottomBar(
     // Bilibili 的栏保留约 97%，总洗白 0.48 → 0.20。
     val barSurface = MaterialTheme.colorScheme.surface
     val isLightBar = barSurface.luminance() > 0.5f
-    val blurRadiusPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val blurRadiusPx = with(LocalDensity.current) { GlassTokens.BottomBarBlur.toPx() }
     // 透镜折射：24dp → 32dp（V4.6.13 截图里折射看不见，主因是洗白 0.48
     // 盖住了折射内容；降洗白后把折射顶到胶囊钳制上限 64dp × 0.5 = 32dp。
     // 模糊保持 4dp 不动。）
-    val lensRefractionPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val lensRefractionPx = with(LocalDensity.current) { GlassTokens.BottomBarRefraction.toPx() }
     // V4.6.14：液态指示器要量胶囊宽（算 tab 槽位宽），onSizeChanged 量；
     // tab 行两侧内边距 6dp，和下面 Row 的 padding 共用这一个值。
     val tabRowHorizontalPadding = 6.dp
@@ -635,7 +638,13 @@ private fun GlassBottomBar(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
-                                colorControls(saturation = 1.5f)
+                                colorControls(
+                                    saturation = if (isLightBar) {
+                                        GlassTokens.BottomBarSaturationLight
+                                    } else {
+                                        GlassTokens.BottomBarSaturationDark
+                                    },
+                                )
                                 blur(blurRadiusPx)
                                 // 折射透镜：只在 Miuix 路（SDK ≥ 33）走，内部有
                                 // isRuntimeShaderSupported 兜底；色散 0（BiliPai dock 数值）。
@@ -652,7 +661,15 @@ private fun GlassBottomBar(
                                 // V4.6.14 整层去掉：它和底面 0.40 叠加洗白 0.48，
                                 // 4.6.13 截图里底栏后面内容几乎看不见；选中图标
                                 // 由 primaryContainer 底衬 @ 0.55 护着，对比仍 > 7:1。
-                                drawRect(barSurface.copy(alpha = 0.20f))
+                                drawRect(
+                                    barSurface.copy(
+                                        alpha = if (isLightBar) {
+                                            GlassTokens.BottomBarTintAlphaLight
+                                        } else {
+                                            GlassTokens.BottomBarTintAlphaDark
+                                        },
+                                    ),
+                                )
                                 // 玻璃反光：上亮下暗的极淡渐变，只提供质感。
                                 drawRect(
                                     brush = Brush.verticalGradient(
@@ -695,7 +712,11 @@ private fun GlassBottomBar(
                             shape = capsuleShape,
                             tint = barSurface,
                             blurRadius = 30.dp,
-                            surfaceAlpha = 0.20f,
+                            surfaceAlpha = if (isLightBar) {
+                                GlassTokens.BottomBarTintAlphaLight
+                            } else {
+                                GlassTokens.BottomBarTintAlphaDark
+                            },
                         )
                     },
                 ),
@@ -864,10 +885,11 @@ private fun GlassBottomBarItem(
     // 极深紫 / 深色 #EBE0FF 极浅紫），配 primaryContainer 底衬，对比
     // 足够——深色封面滑过底栏后面时也不会翻车；未选中用 onSurface @ 0.72
     //（浅色近黑 / 深色近白），不再写死白字。
+    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
     }
     val indicatorShape = RoundedCornerShape(18.dp)
 
@@ -884,6 +906,21 @@ private fun GlassBottomBarItem(
     Box(
         modifier = modifier
             .clip(indicatorShape)
+            .then(
+                if (itemPressed && !reduceMotion) {
+                    Modifier.background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        shape = indicatorShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             // V4.6.15：去掉默认点按水波纹——点按时它会在整个 tab 槽位上
             // 闪一个灰色圆角框（视频里“灰色的框”），和紫色指示器并排
             // 像两个框。点按反馈改由滑动的指示器承担（见 LiquidIndicator.kt）。
