@@ -72,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -234,6 +235,10 @@ fun LiquidIndicator(
     // 清零（BiliPai miuix updateValue 的注释），所以每帧把速度存到这里，
     // 下一次 retarget 时当 initialVelocity 带过去。不是 State，不触发重组。
     val velocityCarry = remember { floatArrayOf(0f) }
+    // p55: 拖动目标用 UpdatedState 供帧循环读最新值,effect 不按
+    // dragPosition 数值重启(此前每移动一帧重启并取消 animateTo,
+    // 弹簧攒不起速度,泡滞后于高亮/lens,看着分离)。
+    val dragPositionState = rememberUpdatedState(dragPosition)
     // 位置弹簧：BiliPai positionSpec，临界阻尼（不过冲）+ 高刚度（快）。
     val positionSpring = spring<Float>(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
     // 归一化 range：slots/sec ÷ range，和 BiliPai 的
@@ -243,7 +248,7 @@ fun LiquidIndicator(
     // V4.6.16：一个 effect 同时管点按和拖动，避免两个 effect 抢同一个 Animatable。
     // 选中变化 → 滑动 + 落点回弹；拖动时弹簧追手指（不再 snapTo）。
     // 快速连切时 LaunchedEffect 重启，旧动画取消，不叠加。
-    LaunchedEffect(selectedIndex, dragPosition, reduceMotion) {
+    LaunchedEffect(selectedIndex, dragPosition != null, reduceMotion) {
         val drag = dragPosition
         if (drag != null) {
             // 拖动中：指示器用弹簧追手指目标（BiliPai miuix updateValue），
@@ -256,18 +261,24 @@ fun LiquidIndicator(
                 return@LaunchedEffect
             }
             stretchAnim.snapTo(0f)
-            // p52：拖动跟手弹簧加硬（1000→2500），落后感减小、更贴手指；
-            // 点按滑动仍用 1000 的液态追随。
-            positionAnim.animateTo(
-                drag,
-                spring(dampingRatio = 1f, stiffness = 2500f, visibilityThreshold = 0.001f),
-                initialVelocity = velocityCarry[0],
-            ) {
-                velocityCarry[0] = velocity
+            // p55: 帧循环跟手——每帧向最新拖动目标靠拢 45%,泡与
+            // lens/高亮同帧同位,不再弹簧 retarget 滞后分离;
+            // 速度按帧位移估算供拉伸形变与松手携带。
+            var lastFrameNs = 0L
+            while (true) {
+                val target = dragPositionState.value ?: break
+                withFrameNanos { frameNs ->
+                    val dt = if (lastFrameNs == 0L) 0.016f
+                        else ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    lastFrameNs = frameNs
+                    val current = positionAnim.value
+                    val next = current + (target - current) * 0.45f
+                    velocityCarry[0] = (next - current) / dt
+                }
+                val targetNow = dragPositionState.value ?: break
+                val current = positionAnim.value
+                positionAnim.snapTo(current + (targetNow - current) * 0.45f)
             }
-            // 正常跑完：指示器静止，携带的速度清零（否则下一次 animateTo 会
-            // 带着过期初速起跳；取消中途重启时才需要携带，见文件头）。
-            velocityCarry[0] = 0f
             return@LaunchedEffect
         }
         val target = selectedIndex.toFloat()
@@ -404,7 +415,7 @@ fun LiquidIndicator(
                     // 往左滑 X 收短、Y 拉高；X 最多 1.25，Y 最少 0.8。
                     // 速度只在图层阶段读，不触发重组（positionAnim.value 变化会
                     // 让图层每帧失效重算，velocity 也就每帧重读）。
-                    val speed = positionAnim.velocity / range
+                    val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                     val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
                     val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
                     // 贴边位移（BiliPai liquidWobbleEdgeTranslationPx）：端点附近
@@ -479,7 +490,7 @@ fun LiquidIndicator(
                             layerBlock = {
                                 val stretch = stretchAnim.value
                                     .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
-                                val speed = positionAnim.velocity / range
+                                val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                                 val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
                                 val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
                                 scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
@@ -499,7 +510,7 @@ fun LiquidIndicator(
                                             GlassTokens.BottomBarIndicatorAlphaLight
                                         } else {
                                             GlassTokens.BottomBarIndicatorAlphaDark
-                                        }) * 0.4f * (1f - 0.7f * progress),
+                                        }) * 0.85f * (1f - 0.5f * progress),
                                     ),
                                 )
                             },
@@ -517,7 +528,7 @@ fun LiquidIndicator(
                     if (kyantBackdrop != null) {
                         val stretch = stretchAnim.value
                             .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
-                        val speed = positionAnim.velocity / range
+                        val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                         val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
                         val velScaleY = 1f - (speed / 10f * 0.25f).coerceIn(-0.2f, 0.2f)
                         kyantScaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
@@ -538,7 +549,7 @@ fun LiquidIndicator(
                                 GlassTokens.BottomBarIndicatorAlphaLight
                             } else {
                                 GlassTokens.BottomBarIndicatorAlphaDark
-                            }) * if (kyantBackdrop != null) 0.15f else 1f,
+                            }) * if (kyantBackdrop != null) 0.40f else 1f,
                         ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),

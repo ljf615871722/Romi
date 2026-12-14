@@ -13,7 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -899,13 +899,15 @@ private fun GlassBottomBar(
                                 }
                             }
                         }
-                        // p53拖动bug: 取消(系统手势打断/检测器重启)不切tab,只回弹。
+                        // p55: 官方 DampedDragAnimation onDragCancel 同样走
+                        // onDragStopped 切页;此前取消只回弹,真机拖动被
+                        // 系统/父级取消时松手不切页(Boss 4.6.92 录屏)。
                         fun cancelDrag() {
                             Log.d("FengmanBottomBar", "dragCancel pos=$dragPosition selected=${selectedIndexState.value}")
-                            dragPosition = null
+                            endDrag()
                         }
                         try {
-                            detectHorizontalDragGestures(
+                            detectDragGestures(
                                 onDragStart = { offset ->
                                     dragStartX = offset.x
                                     val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
@@ -933,11 +935,18 @@ private fun GlassBottomBar(
                                 },
                                 onDragEnd = { endDrag() },
                                 onDragCancel = { cancelDrag() },
-                                onHorizontalDrag = { change, _ ->
-                                    // 读手指绝对位置，不累加 dragAmount——第一次
-                                    // onDrag 带的 overSlop 和 onDragStart 是同一
-                                    // 下，累加会把那段算两次。
-                                    val pos = fractionFromX(change.position.x)
+                                onDrag = { change, dragAmount ->
+                                    // p55: 官方式增量累加 targetValue +=
+                                    // dragAmount.x/tabWidth;detectDragGestures
+                                    // 的 dragAmount 不含 slop 重复段。
+                                    change.consume()
+                                    val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
+                                    val pos = if (slotWidth > 0f) {
+                                        ((dragPosition ?: dragStartPos) + dragAmount.x / slotWidth)
+                                            .coerceIn(0f, (TABS.size - 1).toFloat())
+                                    } else {
+                                        dragStartPos
+                                    }
                                     dragPosition = pos
                                     // p54: 节流拖动采样日志(120ms),中途错位可定位。
                                     if (change.uptimeMillis - lastDragLogMs >= 120L) {
