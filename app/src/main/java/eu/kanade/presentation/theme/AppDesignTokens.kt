@@ -103,14 +103,14 @@ internal val AppTypography = Typography().run {
  * 测算见 translate-p51/NOTES.md），折射/高光保通透感。
  */
 internal object GlassTokens {
-    // 底栏样机缩小版尺寸（Boss 看过）：栏高 58 / 左右边距 26 / 指示器 48。
+    // 底栏样机缩小版尺寸（Boss 看过）：栏高 58 / 左右边距 26 / 指示器 50（p57 Dinggao 对照静止 48→50，泡/栏高比 0.86）。
     val BottomBarHeight = 58.dp
     val BottomBarHorizontalMargin = 26.dp
     val BottomBarBottomMargin = 12.dp
-    val BottomBarIndicatorHeight = 48.dp
+    val BottomBarIndicatorHeight = 50.dp
 
     // p52 对标 vivo 相册底栏：通透优先。饱和 1.6（深色 1.45）→ 模糊 4dp
-    //（p51 的 8dp 把封面糊成奶）→ lens 折射 29dp + 边缘色散 0.35 + rim 高光。
+    //（p51 的 8dp 把封面糊成奶）→ lens 折射 29dp + 边缘色散 0.18（p57 Dinggao ±12% 克制档，原 0.35 偏重） + rim 高光。
     // tint 浅 0.45 / 深 0.55（p51 为 0.65/0.75，Boss 实测偏奶、与 vivo 差距大）；
     // 可读性靠文字光晕 + 选中深玫瑰字兜底，不再靠加奶。极端纯黑/纯白封面
     // 未选中对比度低于 4.5（见 translate-p52/NOTES.md 测算），是通透的取舍。
@@ -118,7 +118,7 @@ internal object GlassTokens {
     const val BottomBarSaturationDark = 1.45f
     val BottomBarBlur = 4.dp
     val BottomBarRefraction = 29.dp
-    const val BottomBarChromaticAberration = 0.35f
+    const val BottomBarChromaticAberration = 0.18f
     const val BottomBarTintAlphaLight = 0.45f
     const val BottomBarTintAlphaDark = 0.55f
     // 指示器改透明玻璃泡（vivo 式）：玫瑰雾只透一层，不再是实色片。

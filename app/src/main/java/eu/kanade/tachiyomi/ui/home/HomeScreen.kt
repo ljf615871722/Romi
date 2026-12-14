@@ -574,6 +574,8 @@ private fun GlassBottomBar(
     // V4.6.15：拖动中手指所在的 tab 位置（可分数），null = 没在拖；
     // 松手后清 null，LiquidIndicator 的 effect 把指示器弹到选中 tab。
     var dragPosition by remember { mutableStateOf<Float?>(null) }
+    // p57: 拖动结束时刻,抑制松手后 item clickable 穿透切页。
+    var lastDragEndMs by remember { mutableStateOf(0L) }
     // V4.6.16：每个 tab 一个 interactionSource（在父级创建，传给 item）——
     // item 用自己的按压态做图标+文字的按压缩放（BiliPai tab 按压 +0.2，
     // 这里取 1.1）；父级把 4 个按压态 OR 起来，仍得到 tabPressed（给
@@ -859,7 +861,7 @@ private fun GlassBottomBar(
                     // 自动 consume，点按随之取消。不要手写 awaitFirstDown +
                     // awaitHorizontalDragOrCancellation——后者在新版 Compose
                     // 里没有带 lambda 的重载（见 NOTES.md），写出来编不过。
-                    .pointerInput(TABS.size, rowPaddingPx, barWidthPx) {
+                    .pointerInput(TABS.size, rowPaddingPx) { // p57: barWidthPx 不作 key,宽度抖动不重启检测器取消拖动
                         // Row 局部坐标 x → tab 位置（可分数）；和 LiquidIndicator
                         // 用同一套几何（胶囊宽 barWidthPx、两侧 6dp 内边距），
                         // 指示器才跟得准。位置 p 的底衬中心在 (p + 0.5) 槽位，
@@ -896,6 +898,7 @@ private fun GlassBottomBar(
                             val drag = dragPosition
                             if (drag != null) {
                                 dragPosition = null
+                                lastDragEndMs = System.currentTimeMillis()
                                 val nearest = drag.roundToInt().coerceIn(0, TABS.size - 1)
                                 Log.d("FengmanBottomBar", "dragEnd pos=$drag nearest=$nearest selected=${selectedIndexState.value}")
                                 if (TABS[nearest] != tabNavigator.current) {
@@ -903,12 +906,12 @@ private fun GlassBottomBar(
                                 }
                             }
                         }
-                        // p55: 官方 DampedDragAnimation onDragCancel 同样走
-                        // onDragStopped 切页;此前取消只回弹,真机拖动被
-                        // 系统/父级取消时松手不切页(Boss 4.6.92 录屏)。
+                        // p57: 取消只回弹不切页。p55 改成取消也切页后,
+                        // 手势被父级/系统打断会在拖动中途切页(Boss 4.6.94
+                        // 录屏连续切页);vivo 是拖过预览、松手才定。
                         fun cancelDrag() {
                             Log.d("FengmanBottomBar", "dragCancel pos=$dragPosition selected=${selectedIndexState.value}")
-                            endDrag()
+                            clearDrag()
                         }
                         try {
                             detectDragGestures(
@@ -989,6 +992,10 @@ private fun GlassBottomBar(
                         dragPosition = dragPosition,
                         tabIndex = index,
                         trueRefraction = useMiuix,
+                        suppressClick = {
+                            dragPosition != null ||
+                                System.currentTimeMillis() - lastDragEndMs < 350L
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -1038,6 +1045,8 @@ private fun GlassBottomBarItem(
     tabIndex: Int = 0,
     // p53：指示器真折射时关掉 p52 的图标假放大，避免双重放大。
     trueRefraction: Boolean = false,
+    // p57: 拖动中/刚松手时忽略 item 点击,防穿透切页。
+    suppressClick: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val resultEventBus = LocalResultEventBus.current
@@ -1115,7 +1124,9 @@ private fun GlassBottomBarItem(
                 interactionSource = interactionSource,
                 indication = null,
             ) {
-                if (!selected) {
+                if (suppressClick()) {
+                    // p57: 拖动松手穿透的点击,忽略。
+                } else if (!selected) {
                     tabNavigator.replaceAll(tab)
                 } else {
                     resultEventBus.sendResult(

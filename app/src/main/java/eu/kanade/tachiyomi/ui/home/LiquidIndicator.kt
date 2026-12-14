@@ -117,7 +117,7 @@ private val LiquidIndicatorHeight = GlassTokens.BottomBarIndicatorHeight
  * 整体压回，鼓起时才真正超出栏高。占位高度不变（仍按壳高预留），
  * 指示器无手势处理，溢出区不挡内容点击。
  */
-private val LiquidIndicatorOverflowHeight = 76.dp
+private val LiquidIndicatorOverflowHeight = 88.dp
 
 /** 指示器宽度占一个 tab 槽位的比例（Bilibili 的选中底衬约占槽位 0.92）。 */
 private const val LiquidIndicatorWidthRatio = 0.92f
@@ -253,6 +253,9 @@ fun LiquidIndicator(
     // dragPosition 数值重启(此前每移动一帧重启并取消 animateTo,
     // 弹簧攒不起速度,泡滞后于高亮/lens,看着分离)。
     val dragPositionState = rememberUpdatedState(dragPosition)
+    // p57: bloom effect 不以 selectedIndex 为 key(切页重启取消鼓起动画,
+    // 泡鼓不起来看着被限制在框内),目标改读 UpdatedState。
+    val selectedIndexState = rememberUpdatedState(selectedIndex)
     // 位置弹簧：BiliPai positionSpec，临界阻尼（不过冲）+ 高刚度（快）。
     val positionSpring = spring<Float>(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
     // 归一化 range：slots/sec ÷ range，和 BiliPai 的
@@ -275,7 +278,7 @@ fun LiquidIndicator(
                 return@LaunchedEffect
             }
             stretchAnim.snapTo(0f)
-            // p55: 帧循环跟手——每帧向最新拖动目标靠拢 45%,泡与
+            // p55: 帧循环跟手——每帧向最新拖动目标靠拢 30%（p57 Dinggao 对照：k=16 约23%/帧，取30%更液态又不滞后）,泡与
             // lens/高亮同帧同位,不再弹簧 retarget 滞后分离;
             // 速度按帧位移估算供拉伸形变与松手携带。
             var lastFrameNs = 0L
@@ -286,12 +289,12 @@ fun LiquidIndicator(
                         else ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                     lastFrameNs = frameNs
                     val current = positionAnim.value
-                    val next = current + (target - current) * 0.45f
+                    val next = current + (target - current) * 0.30f
                     velocityCarry[0] = (next - current) / dt
                 }
                 val targetNow = dragPositionState.value ?: break
                 val current = positionAnim.value
-                positionAnim.snapTo(current + (targetNow - current) * 0.45f)
+                positionAnim.snapTo(current + (targetNow - current) * 0.30f)
             }
             return@LaunchedEffect
         }
@@ -351,7 +354,7 @@ fun LiquidIndicator(
     // 选中被别处（返回键/搜索跳转）改掉时 effect 重启，等待改到新目标，
     // 否则位置弹簧已奔向新 tab，bloom 还在等旧目标，first 永远等不到、
     // 鼓起卡在 1.393× 直到下次按压。
-    LaunchedEffect(pressed, selectedIndex, dragPosition != null, reduceMotion) {
+    LaunchedEffect(pressed, dragPosition != null, reduceMotion) {
         if (reduceMotion) {
             bloomXAnim.snapTo(1f)
             bloomYAnim.snapTo(1f)
@@ -367,7 +370,7 @@ fun LiquidIndicator(
             // p56：纵向拖动鼓起再加一档（1.68），泡高约 71dp、上下
             // 各溢出壳约 6.5dp，像 vivo 露珠浮在栏上；横向不变，
             // 慢拖时 scaleY 上限 1.60 兜底（76.8dp）防过高。
-            val bloomTargetY = if (dragPosition != null) 1.68f else bloomTarget
+            val bloomTargetY = if (dragPosition != null) 1.78f else bloomTarget
             launch {
                 bloomXAnim.animateTo(
                     bloomTarget,
@@ -388,7 +391,7 @@ fun LiquidIndicator(
             withFrameNanos { }
             // 位置已在目标 2.5% 内时 first 立即返回；位置弹簧被新点按取消时，
             // pressed 会再次变 true、effect 重启，这里的等待随之取消，不会卡死。
-            val target = selectedIndex.toFloat()
+            val target = selectedIndexState.value.toFloat()
             snapshotFlow { abs(positionAnim.value - target) }
                 .first { it <= range * LiquidLandingFraction }
             launch {
@@ -440,7 +443,7 @@ fun LiquidIndicator(
                     // 让图层每帧失效重算，velocity 也就每帧重读）。
                     val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                     val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                    val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
+                    val velScaleY = 1f - (speed / 10f * 0.07f).coerceIn(-0.07f, 0.07f) // p57 Dinggao: 纵压上限-7%
                     // 贴边位移（BiliPai liquidWobbleEdgeTranslationPx）：端点附近
                     // 按回弹拉伸 + 按压鼓起把指示器往壳内挪；stretch = 0 时返回 0。
                     val edgeShift = edgeTranslationPx(
@@ -460,10 +463,9 @@ fun LiquidIndicator(
                     // 总缩放限幅:拖动鼓起1.52×速度拉伸1.25=1.9 跨槽分裂感,
                     // 限到 1.65/1.60。
                     if (kyantBackdrop == null) {
-                        this.scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
-                            .coerceAtMost(1.65f)
-                        this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                            .coerceAtMost(1.60f) * baseScaleY
+                        this.scaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
+                        this.scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
+                            .coerceAtMost(1.72f) * baseScaleY
                     }
                 }
                 .then(
@@ -515,11 +517,10 @@ fun LiquidIndicator(
                                     .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
                                 val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                                 val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                                val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
-                                scaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
-                                    .coerceAtMost(1.65f)
-                                scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                                    .coerceAtMost(1.60f) * baseScaleY
+                                val velScaleY = 1f - (speed / 10f * 0.07f).coerceIn(-0.07f, 0.07f) // p57 Dinggao: 纵压上限-7%
+                                scaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
+                                scaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
+                                    .coerceAtMost(1.72f) * baseScaleY
                             },
                             onDrawSurface = {
                                 // 玫瑰雾底随按压变透，真折射内容透出来。
@@ -533,7 +534,7 @@ fun LiquidIndicator(
                                             GlassTokens.BottomBarIndicatorAlphaLight
                                         } else {
                                             GlassTokens.BottomBarIndicatorAlphaDark
-                                        }) * 0.85f * (1f - 0.5f * progress),
+                                        }) * 1.0f * (1f - 0.25f * progress),
                                     ),
                                 )
                             },
@@ -553,11 +554,10 @@ fun LiquidIndicator(
                             .coerceIn(-LiquidWobbleStretchLimit, LiquidWobbleStretchLimit)
                         val speed = (if (dragPosition != null) velocityCarry[0] else positionAnim.velocity) / range
                         val velScaleX = 1f / (1f - (speed / 10f * 0.75f).coerceIn(-0.2f, 0.2f))
-                        val velScaleY = 1f - (speed / 10f * 0.12f).coerceIn(-0.12f, 0.12f) // p56: 横拖压扁减半,泡保持露珠圆鼓
-                        kyantScaleX = (bloomXAnim.value * velScaleX * (1f + stretch))
-                            .coerceAtMost(1.65f)
-                        kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 1.4f))
-                            .coerceAtMost(1.60f) * baseScaleY
+                        val velScaleY = 1f - (speed / 10f * 0.07f).coerceIn(-0.07f, 0.07f) // p57 Dinggao: 纵压上限-7%
+                        kyantScaleX = (bloomXAnim.value * (velScaleX * (1f + stretch)).coerceAtMost(1.22f))
+                        kyantScaleY = (bloomYAnim.value * velScaleY * (1f - stretch * 0.7f))
+                            .coerceAtMost(1.72f) * baseScaleY
                     } else {
                         kyantScaleX = 1f
                         kyantScaleY = 1f
@@ -572,7 +572,7 @@ fun LiquidIndicator(
                                 GlassTokens.BottomBarIndicatorAlphaLight
                             } else {
                                 GlassTokens.BottomBarIndicatorAlphaDark
-                            }) * if (kyantBackdrop != null) 0.40f else 1f,
+                            }) * if (kyantBackdrop != null) 0.55f else 1f,
                         ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),
@@ -617,17 +617,27 @@ fun LiquidIndicator(
                         )
                         // 亮边：1dp，上亮下暗的渐变描边（BiliPai 简版高光边是亮边，
                         // 不是深色描边——V4.6.15 拿掉的深紫描边不要加回来）。
+                        // p57: 浅栏白亮边压白内容看不见,改玫瑰深边;
+                        // 泡浮出栏外时轮廓必须一眼可见。
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.65f * opticalProgress),
-                                    Color.White.copy(alpha = 0.06f * opticalProgress),
-                                    Color.White.copy(alpha = 0.14f * opticalProgress),
-                                ),
+                                colors = if (isLightBar) {
+                                    listOf(
+                                        GlassTokens.RoseIconLight.copy(alpha = 0.55f * opticalProgress),
+                                        GlassTokens.RoseIconLight.copy(alpha = 0.18f * opticalProgress),
+                                        GlassTokens.RoseIconLight.copy(alpha = 0.40f * opticalProgress),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.65f * opticalProgress),
+                                        Color.White.copy(alpha = 0.06f * opticalProgress),
+                                        Color.White.copy(alpha = 0.14f * opticalProgress),
+                                    )
+                                },
                             ),
                             size = size,
                             cornerRadius = CornerRadius(size.height / 2),
-                            style = Stroke(width = 1.dp.toPx()),
+                            style = Stroke(width = 1.5.dp.toPx()),
                         )
                     }
                     }
