@@ -67,7 +67,6 @@ import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.library.LibraryOpenCategoryEvent
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTagGroupEvent
-import dev.chrisbanes.haze.hazeSource
 // p59（B 方案）：底栏单 Kyant 引擎，Miuix 壳路删除，别名不再需要。
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -293,13 +292,10 @@ fun HomeScreen() {
         )
     }
 
-    // Fork (personal use, V3): one Haze state for the whole home
-    // screen; top bars blur the tab content through it. The bottom
-    // bar itself moved to Kyant in p59 (see LiquidGlassBottomBar).
-    val glassHazeState = rememberGlassHazeState()
-    // p59（B 方案）：底栏单 Kyant 引擎，内容层只录一份 backdrop
-    // 给官方 LiquidBottomTabs 采样（壳/副本/指示器同源）。
-    // Haze 状态保留：顶栏等玻璃面还在用 LocalGlassHazeState。
+    // p60（整站改版第二块）：顶栏+底栏单 Kyant 引擎，内容层
+    // 只录一份 backdrop 共用采样（规范 §4.5 一屏一个采样源）。
+    // p59 底栏已换官方组件，本块顶栏经 LocalGlassBackdrop 读
+    // 同一份；主页 Haze 采样源删除，不再叠采（三引擎教训）。
     val contentBackdrop = rememberLayerBackdrop()
 
     if (tabletUi) {
@@ -315,14 +311,13 @@ fun HomeScreen() {
                 TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, NavigationSuiteType.NavigationRail) }
             },
         ) {
-            // Fork V4.7 (4.6.34): tablet content is a hazeSource too,
-            // so the tablet top bar gets real blur, not just fallback tint.
+            // p60：平板同样录一份 backdrop，顶栏玻璃同手机口径。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(glassHazeState),
+                    .layerBackdrop(contentBackdrop),
             ) {
-                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
+                CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
                     tabContent()
                 }
             }
@@ -344,11 +339,10 @@ fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(glassHazeState)
                     .layerBackdrop(contentBackdrop)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
-                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
+                CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
                     tabContent()
                 }
             }

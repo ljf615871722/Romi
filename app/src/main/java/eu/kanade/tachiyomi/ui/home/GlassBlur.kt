@@ -28,6 +28,12 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import eu.kanade.presentation.theme.GlassTokens
 
 /**
  * Fork (personal use, V3/V3.4): real backdrop blur + liquid glass for the bottom bar.
@@ -59,6 +65,72 @@ fun rememberGlassHazeState(): HazeState = rememberHazeState()
  */
 val LocalGlassHazeState: ProvidableCompositionLocal<HazeState?> =
     compositionLocalOf { null }
+
+/**
+ * p60（整站改版第二块，Boss 批准）：玻璃顶栏换 Kyant 单引擎。
+ * HomeScreen 内容层只录一份 layerBackdrop，底栏（p59 官方组件）
+ * 与顶栏共用同一采样源（规范 §4.5 一屏一个采样源），不再叠
+ * Haze 采样——三引擎教训（2026-12-15）。Default null = 无采样，
+ * AppBar 回落 Haze 旧路（详情/图源等未迁屏）或实色。
+ */
+val LocalGlassBackdrop: ProvidableCompositionLocal<Backdrop?> =
+    compositionLocalOf { null }
+
+/**
+ * p60 玻璃顶栏（Kyant）：磨砂主导（blur 20dp）+ 轻折射
+ * （lens 12dp）+ vibrancy，滚动时封面从栏后滑过被模糊折射。
+ * 渐进过渡（vivo 思路）：栏面 tint 自上而下渐淡，底边融进
+ * 内容不硬切；底边一线雾玫瑰作点缀。tint 浅 0.55 / 深 0.70，
+ * 极端封面（纯黑/纯白）下标题对比度 ≥4.5（verify 镜像测算）。
+ * SDK < 33 无 RuntimeShader：静态半透明面（同底栏降级口径）。
+ */
+fun Modifier.glassTopBar(
+    backdrop: Backdrop,
+    tint: Color,
+    isLightTheme: Boolean,
+): Modifier {
+    val tintAlpha = if (isLightTheme) {
+        GlassTokens.TopBarTintAlphaLight
+    } else {
+        GlassTokens.TopBarTintAlphaDark
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return this.background(tint.copy(alpha = 0.85f))
+    }
+    val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
+    return this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { RoundedCornerShape(0.dp) },
+        effects = {
+            vibrancy()
+            blur(GlassTokens.TopBarBlur.toPx())
+            lens(GlassTokens.TopBarLens.toPx(), GlassTokens.TopBarLens.toPx())
+        },
+        onDrawSurface = {
+            drawRect(tint.copy(alpha = tintAlpha))
+            // 渐进：顶部多压一层 tint 向下渐淡，底边融进内容。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to tint.copy(alpha = 0.25f),
+                    1f to Color.Transparent,
+                ),
+            )
+            // 顶部高光（frostedTopHighlight 同配方，白 @0.10 渐隐）。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.10f),
+                    0.35f to Color.Transparent,
+                ),
+            )
+            // 雾玫瑰底边线（点缀，只这一处）。
+            drawRect(
+                color = rose.copy(alpha = GlassTokens.TopBarRoseHairlineAlpha),
+                topLeft = Offset(0f, size.height - 1.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+            )
+        },
+    )
+}
 
 /**
  * V3 frosted-glass blur (kept as fallback and for non-liquid surfaces).

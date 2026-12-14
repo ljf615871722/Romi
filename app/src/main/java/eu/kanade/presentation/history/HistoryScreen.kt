@@ -13,8 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -26,7 +24,6 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import kotlinx.datetime.LocalDate
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -52,15 +49,14 @@ fun HistoryScreen(
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
 ) {
-    // Fork V3.9: glass top bar — the history list below is the Haze blur source.
-    val glassHazeState = rememberGlassHazeState()
+    // p60：顶栏玻璃走 HomeScreen 的 Kyant backdrop（LocalGlassBackdrop），
+    // 本屏不再自录 Haze 采样源。
     Scaffold(
         topBar = { scrollBehavior ->
             SearchToolbar(
                 titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                 searchQuery = state.searchQuery,
                 onChangeSearchQuery = onSearchQueryChange,
-                hazeState = glassHazeState,
                 actions = {
                     AppBarActions(
                         listOf(
@@ -96,7 +92,6 @@ fun HistoryScreen(
                 HistoryScreenContent(
                     history = it,
                     contentPadding = contentPadding,
-                    hazeState = glassHazeState,
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryViewModel.Dialog.Delete(item)) },
@@ -111,7 +106,6 @@ fun HistoryScreen(
 private fun HistoryScreenContent(
     history: List<HistoryUiModel>,
     contentPadding: PaddingValues,
-    hazeState: HazeState,
     onClickCover: (HistoryWithRelations) -> Unit,
     onClickResume: (HistoryWithRelations) -> Unit,
     onClickDelete: (HistoryWithRelations) -> Unit,
@@ -126,7 +120,6 @@ private fun HistoryScreenContent(
     }
 
     FastScrollLazyColumn(
-        modifier = Modifier.hazeSource(hazeState),
         contentPadding = contentPadding + PaddingValues(bottom = BottomBarReservePadding),
     ) {
         items(

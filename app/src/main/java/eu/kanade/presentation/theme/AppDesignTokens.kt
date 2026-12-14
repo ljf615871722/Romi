@@ -111,6 +111,17 @@ internal object GlassTokens {
     val BottomBarBottomMargin = 12.dp
     val BottomBarIndicatorHeight = 50.dp
 
+    // p60（整站改版第二块）：玻璃顶栏，Kyant 单引擎，与底栏
+    // 共用 HomeScreen 一份内容采样。磨砂主导保标题可读
+    // （规范 §4.2：模糊 20-24 / 折射 8-16 / tint 0.55 起点；
+    // 深色 tint 提到 0.70，纯白封面下文字对比度才过 4.5）。
+    val TopBarBlur = 20.dp
+    val TopBarLens = 12.dp
+    val TopBarTintAlphaLight = 0.55f
+    val TopBarTintAlphaDark = 0.70f
+    // 雾玫瑰点缀：顶栏底边一线玫瑰（≤5% 面积，只这一处）。
+    val TopBarRoseHairlineAlpha = 0.30f
+
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)
     val RosePrimaryDark = Color(0xFFE3B7BC)

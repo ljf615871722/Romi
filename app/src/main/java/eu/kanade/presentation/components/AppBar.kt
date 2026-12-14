@@ -56,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.graphics.luminance
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
@@ -151,14 +153,26 @@ fun AppBar(
     // fallbackColorEffect covers the V4.1 "content showing through" concern);
     // without one it keeps the V4.1 opaque surfaceContainerLow bar. The overflow
     // menu stays opaque (V4.6.20 decision, untouched).
+    // p60：顶栏单引擎 Kyant——HomeScreen 提供 LocalGlassBackdrop 时
+    // 优先走 Kyant 玻璃（与底栏共用一份内容采样）；没有才回落
+    // Haze 旧路（详情/图源/设置等未迁屏，各自 hazeState），
+    // 再没有就实色。同一栏面只采一种，不叠采样。
+    val glassBackdrop = LocalGlassBackdrop.current
     val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val hasGlass = glassBackdrop != null || effectiveHazeState != null
     Column(
         modifier = modifier.then(
-            if (effectiveHazeState != null) {
-                Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
-            } else {
-                Modifier.background(surfaceColor)
+            when {
+                glassBackdrop != null -> Modifier.glassTopBar(
+                    glassBackdrop,
+                    tint = surfaceColor,
+                    isLightTheme = isLightBar,
+                )
+                effectiveHazeState != null ->
+                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
+                else -> Modifier.background(surfaceColor)
             },
         ),
     ) {
@@ -181,7 +195,7 @@ fun AppBar(
             },
             title = titleContent,
             actions = actions,
-            colors = if (effectiveHazeState != null) {
+            colors = if (hasGlass) {
                 // BiliPai AdaptiveChrome pattern: with a state, both container
                 // colors go transparent so the glass shows through.
                 TopAppBarDefaults.topAppBarColors(
