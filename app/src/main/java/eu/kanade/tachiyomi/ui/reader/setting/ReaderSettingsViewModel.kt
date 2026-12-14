@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.reader.translate.BubbleRenderStyle
 import eu.kanade.tachiyomi.ui.reader.translate.CompositeTranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.MangaPageTranslator
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationEngine
 import eu.kanade.tachiyomi.ui.reader.viewer.LongStripSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.NavigationSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.PagedSettings
@@ -57,6 +58,39 @@ class ReaderSettingsViewModel(
     fun setTranslationEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         mangaPageTranslator.setEngineChoice(choice)
         mutableEngineChoice.value = choice
+        refreshTranslationSetupHint()
+    }
+
+    // p50 选了引擎但还没配好（Sakura 未下模型/自定义联网
+    // 未填 Key）时给直达提示，阅读设置里出跳转按钮去全局
+    // 「数据与存储 → 日漫翻译」，不再只有文字指路。
+    private val mutableTranslationSetupHint = MutableStateFlow<String?>(null)
+    val translationSetupHint: StateFlow<String?> = mutableTranslationSetupHint
+
+    init {
+        refreshTranslationSetupHint()
+    }
+
+    fun refreshTranslationSetupHint() {
+        viewModelScope.launch {
+            mutableTranslationSetupHint.value = when (mutableEngineChoice.value) {
+                CompositeTranslationEngine.EngineChoice.Sakura ->
+                    if (mangaPageTranslator.modelState() ==
+                        TranslationEngine.ModelState.Downloaded
+                    ) {
+                        null
+                    } else {
+                        "Sakura 模型还没下载（约 1.26GB，仅 Wi-Fi）"
+                    }
+                CompositeTranslationEngine.EngineChoice.CustomOnline ->
+                    if (mangaPageTranslator.onlineApiKey.isBlank()) {
+                        "自定义联网还没填 API Key"
+                    } else {
+                        null
+                    }
+                else -> null
+            }
+        }
     }
 
     // p19 气泡渲染方式：白框盖字（默认）/ 去字修复贴原气泡。

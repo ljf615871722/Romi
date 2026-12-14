@@ -1,6 +1,7 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -18,6 +19,7 @@ fun AdaptiveSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     enableImplicitDismiss: Boolean = true,
+    containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val isTabletUi = isTabletUi()
@@ -31,6 +33,7 @@ fun AdaptiveSheet(
             enableImplicitDismiss = enableImplicitDismiss,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
+            containerColor = containerColor,
         ) {
             content()
         }

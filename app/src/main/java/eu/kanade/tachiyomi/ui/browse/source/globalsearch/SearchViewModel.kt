@@ -449,6 +449,15 @@ abstract class SearchViewModel(
         val pinnedSourceIds: Set<String> = emptySet(),
         val keywordBlock: KeywordBlockState = KeywordBlockState(),
     ) {
+        // p50 屏蔽状态可见：本次搜索被关键词屏蔽过滤掉的条数。
+        val keywordBlockedCount: Int = if (
+            keywordBlock.enabled && keywordBlock.rules.isNotEmpty()
+        ) {
+            items.values.filterIsInstance<SearchItemResult.Success>()
+                .sumOf { result -> result.result.count { keywordBlock.isBlocked(it) } }
+        } else {
+            0
+        }
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
 

@@ -58,6 +58,10 @@ fun AdaptiveSheet(
     enableImplicitDismiss: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    // p50 长文本设置面（如阅读设置）传实色不透明，
+    // 漫画不透出来字才看得清；null 保持玻璃半透明，
+    // 只给顶栏/底栏/短弹窗。Boss 2026-12-14 定。
+    containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -99,7 +103,8 @@ fun AdaptiveSheet(
                     .padding(vertical = 16.dp)
                     .then(modifier),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                color = containerColor
+                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
@@ -110,13 +115,17 @@ fun AdaptiveSheet(
                     // covered by its background color; SectionCard's note). Same
                     // white @ 0.10 -> transparent recipe as the bookshelf cards.
                     Box(
-                        modifier = Modifier.drawBehind {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.White.copy(alpha = 0.10f),
-                                    0.35f to Color.Transparent,
-                                ),
-                            )
+                        modifier = if (containerColor == null) {
+                            Modifier.drawBehind {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = 0.10f),
+                                        0.35f to Color.Transparent,
+                                    ),
+                                )
+                            }
+                        } else {
+                            Modifier
                         },
                     ) {
                         content()
@@ -199,7 +208,8 @@ fun AdaptiveSheet(
                     .navigationBarsPadding()
                     .statusBarsPadding(),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                color = containerColor
+                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && anchoredDraggableState.targetValue == 0,
@@ -208,13 +218,17 @@ fun AdaptiveSheet(
                     // Fork V4.7 (4.6.34): frosted sheet — top highlight on a Box
                     // inside the Surface (see tablet branch note above).
                     Box(
-                        modifier = Modifier.drawBehind {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.White.copy(alpha = 0.10f),
-                                    0.35f to Color.Transparent,
-                                ),
-                            )
+                        modifier = if (containerColor == null) {
+                            Modifier.drawBehind {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = 0.10f),
+                                        0.35f to Color.Transparent,
+                                    ),
+                                )
+                            }
+                        } else {
+                            Modifier
                         },
                     ) {
                         content()

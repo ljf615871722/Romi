@@ -169,7 +169,7 @@ fun MangaToolbar(
                     if (onClickClearTranslation != null) {
                         add(
                             AppBar.OverflowAction(
-                                title = clearTranslationTitle ?: "清除翻译版本",
+                                title = clearTranslationTitle ?: "清除本书译文缓存",
                                 onClick = onClickClearTranslation,
                             ),
                         )

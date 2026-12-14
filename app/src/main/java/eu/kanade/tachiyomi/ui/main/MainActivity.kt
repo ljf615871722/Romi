@@ -78,6 +78,7 @@ import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
+import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
@@ -629,6 +630,16 @@ class MainActivity : BaseActivity() {
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()
                 navigator.openSettings(twoPane = resources.configuration.isTabletUi())
+                null
+            }
+            // p50 阅读设置直达：打开全局「数据与存储」
+            // （日漫翻译模型下载/Key 填写在此页分组内）。
+            "eu.kanade.tachiyomi.TRANSLATION_SETTINGS" -> {
+                navigator.popToRoot()
+                navigator.openSettings(
+                    SettingsDataScreen,
+                    resources.configuration.isTabletUi(),
+                )
                 null
             }
             Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {

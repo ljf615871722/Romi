@@ -22,6 +22,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -30,6 +35,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,6 +170,8 @@ class ReaderActivity : BaseActivity() {
     // 当中心点按 toggleMenu。记录控件点击时刻，300ms 内
     // 的 viewer 点按视为同一次穿透，忽略。
     private var lastOverlayControlTapMs = 0L
+    // p50 覆盖层控件是否真可见（淡出后 false），顶部抑制据此开关。
+    private var overlayControlsVisible = false
     private var readingModeToast: Toast? = null
     private val displayRefreshHost = DisplayRefreshHost()
     private val navigationOverlayState = ReaderNavigationOverlayState()
@@ -320,51 +329,6 @@ class ReaderActivity : BaseActivity() {
                         viewModel.consumeTranslationError()
                     }
                 }
-                translationErrorDetail?.let { detail ->
-                    // p36 信息层级：先只给结论+重试，完整原因
-                    // 点「查看原因」才展开，不一上来堆满屏。
-                    var showErrorDetail by remember(detail) { mutableStateOf(false) }
-                    AlertDialog(
-                        onDismissRequest = { translationErrorDetail = null },
-                        title = { Text("翻译失败") },
-                        text = {
-                            androidx.compose.foundation.layout.Column {
-                                Text("这一页没翻出来，可以重试；原图不受影响。")
-                                TextButton(
-                                    onClick = { showErrorDetail = !showErrorDetail },
-                                ) {
-                                    Text(if (showErrorDetail) "收起原因" else "查看原因")
-                                }
-                                if (showErrorDetail) {
-                                    SelectionContainer(
-                                        Modifier.verticalScroll(rememberScrollState()),
-                                    ) {
-                                        Text(detail)
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            // p23 失败对话框直接给重试入口，不靠
-                            // 关掉后再点底栏翻译（曾被状态机吞）。
-                            TextButton(
-                                onClick = {
-                                    translationErrorDetail = null
-                                    viewModel.retryTranslateCurrentPage()
-                                },
-                            ) {
-                                Text("重试")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = { translationErrorDetail = null },
-                            ) {
-                                Text("关闭")
-                            }
-                        },
-                    )
-                }
                 val overlayReadingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
                 // p13 实时进度+引擎徽标：翻译中取 Translating 的
                 // 进度，流式上屏取 Showing 带的进度，终版只留徽标。
@@ -398,6 +362,9 @@ class ReaderActivity : BaseActivity() {
                     menuVisible = state.menuVisible,
                     onControlTap = {
                         lastOverlayControlTapMs = System.currentTimeMillis()
+                    },
+                    onControlsVisibleChanged = { visible ->
+                        overlayControlsVisible = visible
                     },
                     // p39 译图与原图同尺寸：缩放档/裁边跟
                     // 阅读器设置（分页/条漫各取其裁边开关），
@@ -451,6 +418,70 @@ class ReaderActivity : BaseActivity() {
                 // 覆盖层透明，菜单才露出来。现移到覆盖层
                 // 之后，译图/原图点中心都能唤出菜单。
                 AppBars(state = state)
+                // p50 失败小条盖在覆盖层与顶/底栏之上，按钮可点。
+                translationErrorDetail?.let { detail ->
+                    // p50 失败改非模态小条：贴底部不挡阅读，
+                    // 可继续翻页；重试/查看原因/关闭都在条上，
+                    // 完整原因展开在条内滚动看。
+                    var showErrorDetail by remember(detail) { mutableStateOf(false) }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 88.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(
+                                horizontal = 16.dp,
+                                vertical = 10.dp,
+                            ),
+                        ) {
+                            Text(
+                                "翻译失败：这一页没翻出来，可以重试；原图不受影响。",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (showErrorDetail) {
+                                SelectionContainer(
+                                    Modifier
+                                        .heightIn(max = 220.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    Text(
+                                        detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.End,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                TextButton(
+                                    onClick = { showErrorDetail = !showErrorDetail },
+                                ) {
+                                    Text(if (showErrorDetail) "收起原因" else "查看原因")
+                                }
+                                TextButton(
+                                    onClick = { translationErrorDetail = null },
+                                ) {
+                                    Text("关闭")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        translationErrorDetail = null
+                                        viewModel.retryTranslateCurrentPage()
+                                    },
+                                ) {
+                                    Text("重试")
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (state.isLoadingAdjacentChapter) {
@@ -732,7 +763,14 @@ class ReaderActivity : BaseActivity() {
         val inControlBand = pos.y < 0.14f && (pos.x < 0.25f || pos.x > 0.65f)
         val recentControlTap =
             System.currentTimeMillis() - lastOverlayControlTapMs < 300L
-        if (overlayActive && (inControlBand || recentControlTap)) {
+        // p50 控件淡出且菜单没开时顶部带不抑制，点按正常
+        // 唤菜单/翻页；只在控件可见或刚点过控件（防穿透
+        // 300ms）时才吞。
+        val controlsShowing = overlayControlsVisible ||
+            viewModel.state.value.menuVisible
+        if (overlayActive &&
+            ((inControlBand && controlsShowing) || recentControlTap)
+        ) {
             viewModel.logReaderUi(
                 "点按穿透抑制",
                 "x=${"%.2f".format(pos.x)} y=${"%.2f".format(pos.y)}" +

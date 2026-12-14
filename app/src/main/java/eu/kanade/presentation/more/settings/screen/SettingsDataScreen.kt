@@ -120,7 +120,7 @@ data object SettingsDataScreen : SearchableSettings {
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
             getDataGroup(),
             getExportGroup(),
-            getTranslationGroup(),
+            *getTranslationGroups().toTypedArray(),
         )
     }
 
@@ -367,7 +367,7 @@ data object SettingsDataScreen : SearchableSettings {
     // 是管理类功能，放全局设置「数据与存储」；阅读设置只留引擎切换。
     // 按本单独删除以书籍详情页溢出菜单为主入口，此处列表删除作辅助。
     @Composable
-    private fun getTranslationGroup(): Preference.PreferenceGroup {
+    private fun getTranslationGroups(): List<Preference.PreferenceGroup> {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val translator = remember { context.appGraph.mangaPageTranslator }
@@ -546,8 +546,83 @@ data object SettingsDataScreen : SearchableSettings {
                 },
             )
         }
-        val items = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
-        items += Preference.PreferenceItem.TextPreference(
+        // p50 清除译文缓存统一叫法+二次确认，防与章节
+        // 图片缓存混淆点错（只删译图，不删章节缓存）。
+        var confirmClearAllCache by remember { mutableStateOf(false) }
+        var confirmClearMangaCache by remember {
+            mutableStateOf<TranslationCacheItem?>(null)
+        }
+        if (confirmClearAllCache) {
+            AlertDialog(
+                onDismissRequest = { confirmClearAllCache = false },
+                title = { Text("清除全部译文缓存？") },
+                text = {
+                    Text(
+                        "删掉所有书翻译好的图片，下次看重新翻译。" +
+                            "不影响章节图片缓存和下载内容。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmClearAllCache = false
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    translator.clearTranslationCache()
+                                }
+                                context.toast("已清除全部译文缓存")
+                                refreshKey++
+                            }
+                        },
+                    ) { Text("清除") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearAllCache = false }) {
+                        Text("取消")
+                    }
+                },
+            )
+        }
+        confirmClearMangaCache?.let { item ->
+            AlertDialog(
+                onDismissRequest = { confirmClearMangaCache = null },
+                title = { Text("清除本书译文缓存？") },
+                text = {
+                    Text(
+                        "删掉《${item.title}》翻译好的图片，下次看重新翻译。" +
+                            "不影响章节图片缓存和下载内容。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmClearMangaCache = null
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    translator.clearTranslationCacheForManga(
+                                        item.mangaId,
+                                    )
+                                }
+                                context.toast("已清除《${item.title}》的译文缓存")
+                                refreshKey++
+                            }
+                        },
+                    ) { Text("清除") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearMangaCache = null }) {
+                        Text("取消")
+                    }
+                },
+            )
+        }
+        // p50 11 项按用途分组：模型 / 联网接口 / 译文缓存 / 日志，
+        // 不再一长串平铺找不到。
+        val modelItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
+        val onlineItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
+        val cacheItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
+        val logItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
+        modelItems += Preference.PreferenceItem.TextPreference(
             title = "Sakura 翻译模型",
             subtitle = when {
                 sakuraProgress >= 0f ->
@@ -574,7 +649,7 @@ data object SettingsDataScreen : SearchableSettings {
                 }
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        modelItems += Preference.PreferenceItem.TextPreference(
             title = "神经修复模型",
             subtitle = when {
                 neuralProgress >= 0f ->
@@ -595,7 +670,7 @@ data object SettingsDataScreen : SearchableSettings {
                 }
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        modelItems += Preference.PreferenceItem.TextPreference(
             title = "气泡门控模型",
             subtitle = when {
                 gateProgress >= 0f ->
@@ -616,7 +691,7 @@ data object SettingsDataScreen : SearchableSettings {
                 }
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        onlineItems += Preference.PreferenceItem.TextPreference(
             title = "联网接口地址",
             subtitle = translator.onlineBaseUrl.ifBlank { "未填写" } +
                 "（OpenAI 兼容，如智谱 GLM）",
@@ -625,7 +700,7 @@ data object SettingsDataScreen : SearchableSettings {
                 editField = "联网接口地址"
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        onlineItems += Preference.PreferenceItem.TextPreference(
             title = "联网 API Key",
             subtitle = if (translator.onlineApiKey.isBlank()) {
                 "未填写（只存本机）"
@@ -637,7 +712,7 @@ data object SettingsDataScreen : SearchableSettings {
                 editField = "联网 API Key"
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        onlineItems += Preference.PreferenceItem.TextPreference(
             title = "联网模型名",
             subtitle = translator.onlineModel.ifBlank { "未填写" },
             onClick = {
@@ -645,7 +720,7 @@ data object SettingsDataScreen : SearchableSettings {
                 editField = "联网模型名"
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        logItems += Preference.PreferenceItem.TextPreference(
             title = "翻译操作日志",
             subtitle = "点翻译/切引擎/每页结果都有记录，点按查看复制（不含 Key 与原文）",
             onClick = {
@@ -657,55 +732,55 @@ data object SettingsDataScreen : SearchableSettings {
                 }
             },
         )
-        items += Preference.PreferenceItem.TextPreference(
+        cacheItems += Preference.PreferenceItem.TextPreference(
             title = "译文缓存占用",
             subtitle = (cacheSize?.let { formatTranslationBytes(it) } ?: "统计中…") +
                 "（上限 ${translator.translationCacheLimitGb()}GB，" +
                 "超限自动清理最旧的）",
         )
-        items += Preference.PreferenceItem.TextPreference(
+        cacheItems += Preference.PreferenceItem.TextPreference(
             title = "译文缓存上限",
             subtitle = "当前 ${translator.translationCacheLimitGb()}GB，" +
                 "可选 2/5/10/20GB（整章预译一章约百 MB）",
             onClick = { showCacheLimit = true },
         )
-        items += Preference.PreferenceItem.TextPreference(
-            title = "清空全部译文缓存",
-            subtitle = "删掉所有书的翻译版本，下次看重新翻译",
-            onClick = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { translator.clearTranslationCache() }
-                    context.toast("译文缓存已清空")
-                    refreshKey++
-                }
-            },
+        cacheItems += Preference.PreferenceItem.TextPreference(
+            title = "清除全部译文缓存",
+            subtitle = "删掉所有书翻译好的图片，下次看重新翻译（不删章节图片缓存）",
+            onClick = { confirmClearAllCache = true },
         )
         if (cacheByManga.isEmpty()) {
-            items += Preference.PreferenceItem.InfoPreference(
+            cacheItems += Preference.PreferenceItem.InfoPreference(
                 "暂无译文缓存，翻译过的页会自动存到这里；" +
-                    "单独删某一本可在该书详情页右上角菜单「清除翻译版本」",
+                    "单独删某一本可在该书详情页右上角菜单「清除本书译文缓存」",
             )
         }
         cacheByManga.forEach { item ->
-            items += Preference.PreferenceItem.TextPreference(
+            cacheItems += Preference.PreferenceItem.TextPreference(
                 title = item.title,
                 subtitle = "${item.pages} 页 · ${formatTranslationBytes(item.bytes)}" +
-                    "（点按删除这本的翻译版本）",
-                onClick = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            translator.clearTranslationCacheForManga(item.mangaId)
-                        }
-                        context.toast("已清除《${item.title}》的翻译版本")
-                        refreshKey++
-                    }
-                },
+                    "（点按清除本书译文缓存）",
+                onClick = { confirmClearMangaCache = item },
             )
         }
 
-        return Preference.PreferenceGroup(
-            title = "日漫翻译",
-            preferenceItems = items,
+        return listOf(
+            Preference.PreferenceGroup(
+                title = "日漫翻译 · 模型",
+                preferenceItems = modelItems,
+            ),
+            Preference.PreferenceGroup(
+                title = "日漫翻译 · 联网接口",
+                preferenceItems = onlineItems,
+            ),
+            Preference.PreferenceGroup(
+                title = "日漫翻译 · 译文缓存",
+                preferenceItems = cacheItems,
+            ),
+            Preference.PreferenceGroup(
+                title = "日漫翻译 · 日志",
+                preferenceItems = logItems,
+            ),
         )
     }
 

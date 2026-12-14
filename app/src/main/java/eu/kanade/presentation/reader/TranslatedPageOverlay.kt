@@ -301,6 +301,9 @@ fun TranslatedPageOverlay(
     // 控件点击回调给 Activity 做点按穿透抑制（见下）。
     menuVisible: Boolean = false,
     onControlTap: () -> Unit = {},
+    // p50 控件实际可见状态上报：Activity 的顶部点按抑制
+    // 只在控件真可见时生效，淡出后不再吞点按（像断触）。
+    onControlsVisibleChanged: (Boolean) -> Unit = {},
     // p39 与原图同尺寸：缩放档/裁边跟阅读器设置，边距
     // 由调用方按 viewer 同款 insets 给 imageModifier。
     imageScaleTypeValue: Int = 1,
@@ -364,6 +367,9 @@ fun TranslatedPageOverlay(
         animationSpec = tween(200),
         label = "overlayControlsAlpha",
     )
+    LaunchedEffect(controlsVisible, menuVisible, detailExpanded) {
+        onControlsVisibleChanged(controlsVisible || menuVisible || detailExpanded)
+    }
     LaunchedEffect(controlsVisible, menuVisible, detailExpanded, isTranslating, bitmap) {
         if (controlsVisible && !menuVisible && !detailExpanded && !isTranslating) {
             delay(3_500L)

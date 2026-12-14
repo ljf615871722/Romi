@@ -104,6 +104,9 @@ fun GlobalSearchScreen(
             // V4.6.21：取源范围开关
             onlySearchPinned = state.onlySearchPinned,
             onToggleOnlySearchPinned = onToggleOnlySearchPinned,
+            keywordBlockedCount = state.keywordBlockedCount,
+            keywordBlockActive = state.keywordBlock.enabled &&
+                state.keywordBlock.rules.isNotEmpty(),
         )
     }
 }
@@ -160,12 +163,26 @@ internal fun GlobalSearchContent(
     // V4.6.21：取源范围开关
     onlySearchPinned: Boolean = false,
     onToggleOnlySearchPinned: () -> Unit = {},
+    // p50 屏蔽状态可见：开启中且过滤掉条目时顶部提示，
+    // 免得搜不到以为搜索坏了。
+    keywordBlockedCount: Int = 0,
+    keywordBlockActive: Boolean = false,
 ) {
     LazyColumn(
         contentPadding = contentPadding,
     ) {
         // V4.6.21：取源范围开关（真·只搜置顶源）。常驻在快捷筛选条上方，合并视图里也可见；
         // 它决定搜哪些源，和下面按源筛选的 SourceQuickChips（只过滤显示）不是一回事。
+        if (keywordBlockActive && keywordBlockedCount > 0) {
+            item(key = "keyword_block_notice") {
+                Text(
+                    text = "关键词屏蔽开启中，已过滤 $keywordBlockedCount 条结果",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
         item(key = "only_pinned_scope") {
             Row(
                 modifier = Modifier

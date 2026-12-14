@@ -236,6 +236,12 @@ class ReaderViewModel(
     // 开启期间滑动翻页自动翻译新页（引擎熔断/tryLock 保证不排队卡死，
     // 上一页推理未结束时新页直接走 ML Kit 兜底）。
     private var translationModeActive = false
+    // p50 原图模式暂停后台预翻（Boss 2026-12-14 确认）：
+    // 切原图后翻页不再自动翻译、预翻/后台重译停、整章
+    // 预译等在当前页之后；正在翻的那页翻完存缓存。切回
+    // 译图从当前页恢复。长按预览（peek）不算切换。
+    @Volatile
+    private var originalModePaused = false
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.
@@ -758,7 +764,11 @@ class ReaderViewModel(
         // 译图模式下翻页自动翻译新页；未开启则翻页退出译图
         // （同一页重复上报不算翻页）。
         if (translatedPageKey != null && translatedPageKey != pageKey(page)) {
-            if (translationModeActive) {
+            if (translationModeActive && originalModePaused) {
+                // p50 原图模式翻页不预翻，只记页码，切回
+                // 译图时从当前页翻。
+                translatedPageKey = pageKey(page)
+            } else if (translationModeActive) {
                 startTranslation(page)
             } else {
                 dismissTranslation()
@@ -1188,6 +1198,7 @@ class ReaderViewModel(
         translatedPageKey = null
         mutableTranslationState.value = PageTranslationState.Idle
         translationModeActive = true
+        originalModePaused = false
         mangaPageTranslator.logOperation("点翻译重试", "页=${page.index + 1}")
         // p44：重试命中低质量缓存强制前台重译，不再只显示
         // 低质量版让 Boss 反复点；高质量缓存行为不变。
@@ -1692,6 +1703,8 @@ class ReaderViewModel(
      * 管线忙跳过；失败静默，下次命中再试。
      */
     private fun backgroundRetranslateLowQuality(page: ReaderPage, cacheKey: String) {
+        // p50 原图模式不启动后台重译。
+        if (originalModePaused) return
         if (page.status != Page.State.Ready || page.stream == null) return
         // p15：只保留一个后台重译，旧的先取消防排队堆积；
         // 本页开始翻/关翻译时一并取消（见 start/dismiss）。
@@ -1758,7 +1771,7 @@ class ReaderViewModel(
      * 锁与预算兜底）。失败静默，翻到时正常实时翻。
      */
     private fun prefetchNextPageTranslation(page: ReaderPage) {
-        if (!translationModeActive) return
+        if (!translationModeActive || originalModePaused) return
         // p43 整章预译在跑时不再叠加预翻下一页，免重复抢锁。
         if (chapterPretranslateJob?.isActive == true) return
         prefetchTranslationJob?.cancel()
@@ -1781,7 +1794,7 @@ class ReaderViewModel(
                 2
             }
             for (offset in 1..prefetchPages) {
-                if (!translationModeActive) return@launch
+                if (!translationModeActive || originalModePaused) return@launch
                 if (translatedPageKey != pageKey(page)) return@launch
                 val next = page.chapter.pages?.getOrNull(page.index + offset)
                     ?: return@launch
@@ -1924,6 +1937,11 @@ class ReaderViewModel(
             var failed = 0
             try {
                 for (page in ordered) {
+                    // p50 原图模式暂停整章预译：当前页翻完
+                    // 后等在这里，切回译图自动继续。
+                    while (originalModePaused) {
+                        delay(1_000L)
+                    }
                     var attempts = 0
                     while (true) {
                         attempts++
@@ -2117,6 +2135,7 @@ class ReaderViewModel(
         // （取消回调/锁释放排队）才切状态，点看原图要等一拍。
         // p32：日志改异步且移到切换后，主线程零文件 IO。
         translationModeActive = false
+        originalModePaused = false
         translatedPageKey = null
         translationGeneration++
         mutableTranslationState.value = PageTranslationState.Idle
@@ -2142,8 +2161,25 @@ class ReaderViewModel(
     fun logOriginalToggle(original: Boolean, peek: Boolean) {
         mangaPageTranslator.logOperation(
             if (peek) "长按预览" else "原图译图切换",
-            "切到=${if (original) "原图" else "译图"}",
+            "切到=${if (original) "原图" else "译图"}" +
+                if (!peek && original) " 后台预翻暂停" else "",
         )
+        if (peek || !translationModeActive) return
+        if (original) {
+            // p50 暂停后台：预翻/后台重译停，当前页
+            // translationJob 不动，翻完存缓存；整章预译
+            // 在循环头等待。
+            originalModePaused = true
+            prefetchTranslationJob?.cancel()
+            backgroundRetranslateJob?.cancel()
+        } else if (originalModePaused) {
+            // 切回译图：从当前页恢复翻译。
+            originalModePaused = false
+            val chapter = state.value.currentChapter ?: return
+            val page = chapter.pages
+                ?.getOrNull(state.value.currentPage - 1) ?: return
+            startTranslation(page)
+        }
     }
 
     private var lastStallLogMs = 0L

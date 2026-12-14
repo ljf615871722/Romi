@@ -1,6 +1,7 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,10 @@ fun ReaderSettingsDialog(
             },
             tabTitles = tabTitles,
             pagerState = pagerState,
+            // p50 阅读设置长文本面实色不透明（奶油/深色
+            // 实底跟主题），不改透明；玻璃只给顶栏底栏
+            // 短弹窗。Boss 2026-12-14 截图反馈。
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) { page ->
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
 

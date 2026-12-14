@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,8 +83,6 @@ fun KeywordBlockSheet(
         } else {
             KeywordBlockManage(
                 state = state,
-                onEnabledChange = onEnabledChange,
-                onAiBlockChange = onAiBlockChange,
                 onAddKeyword = onAddKeyword,
                 onRemoveKeyword = onRemoveKeyword,
                 onToggleExact = onToggleExact,
@@ -126,7 +125,7 @@ private fun KeywordBlockMenu(
 
         SheetRow(
             icon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
-            title = "关键词过滤管理",
+            title = "关键词屏蔽管理",
             trailing = {
                 Icon(
                     MaterialSymbols.Rounded.KeyboardArrowRight,
@@ -155,7 +154,7 @@ private fun KeywordBlockMenu(
         )
         SheetRow(
             icon = { Icon(MaterialSymbols.Rounded.FilterList, contentDescription = null) },
-            title = "启用关键词过滤",
+            title = "启用关键词屏蔽",
             trailing = {
                 Text(
                     text = if (state.enabled) "已开启" else "未开启",
@@ -177,8 +176,6 @@ private fun KeywordBlockMenu(
 @Composable
 private fun KeywordBlockManage(
     state: KeywordBlockState,
-    onEnabledChange: (Boolean) -> Unit,
-    onAiBlockChange: (Boolean) -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (KeywordRule) -> Unit,
     onToggleExact: (KeywordRule) -> Unit,
@@ -209,28 +206,25 @@ private fun KeywordBlockManage(
                 }
             }
             Spacer(Modifier.height(16.dp))
+            // p50 开关只留一级菜单一处，管理页不再重复
+            // 同两个开关；命名统一「关键词屏蔽/屏蔽 AI
+            // 生成内容」，此处只显示当前状态。
             Text(
-                text = "过滤设置",
+                text = "屏蔽状态",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
-            SwitchRow(
-                title = "启用关键词过滤",
-                subtitle = if (state.enabled) "过滤功能已开启" else "过滤功能已关闭",
-                checked = state.enabled,
-                onCheckedChange = onEnabledChange,
+            Text(
+                text = "关键词屏蔽" +
+                    (if (state.enabled) "已开启" else "未开启") +
+                    " · 屏蔽 AI 生成内容" +
+                    (if (state.aiBlockEnabled) "已开启" else "未开启") +
+                    "（开关在上一级菜单）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
             )
             HorizontalDivider()
-            SwitchRow(
-                title = "AI 内容屏蔽",
-                subtitle = if (state.aiBlockEnabled) {
-                    "已屏蔽 AI 生成内容\n与浏览页快捷开关同步"
-                } else {
-                    "未屏蔽 AI 生成内容\n与浏览页快捷开关同步"
-                },
-                checked = state.aiBlockEnabled,
-                onCheckedChange = onAiBlockChange,
-            )
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "添加关键词",
@@ -366,23 +360,31 @@ private fun KeywordChip(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            // p50 触摸区扩到 48dp：整 chip 高至少 48，
+            // × 用 48dp IconButton 包 20dp 图标。
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(start = 12.dp, end = 0.dp),
         ) {
             Text(
                 text = if (rule.exact) "${rule.text} ·精确" else rule.text,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (rule.exact) colors.onPrimary else colors.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = onToggleExact),
-            )
-            Icon(
-                MaterialSymbols.Rounded.Close,
-                contentDescription = "删除 ${rule.text}",
-                tint = if (rule.exact) colors.onPrimary else colors.onSurfaceVariant,
                 modifier = Modifier
-                    .size(20.dp)
-                    .clickable(onClick = onRemove)
-                    .padding(2.dp),
+                    .clickable(onClick = onToggleExact)
+                    .padding(vertical = 12.dp),
             )
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    MaterialSymbols.Rounded.Close,
+                    contentDescription = "删除 ${rule.text}",
+                    tint = if (rule.exact) colors.onPrimary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -412,27 +414,3 @@ private fun SheetRow(
     }
 }
 
-@Composable
-private fun SwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}

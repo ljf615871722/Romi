@@ -4,6 +4,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import android.content.Intent
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -18,6 +21,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translate.BubbleRenderStyle
 import eu.kanade.tachiyomi.ui.reader.translate.CompositeTranslationEngine
+import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -238,6 +242,33 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             },
             label = { Text("联网自定义") },
         )
+    }
+    // p50 未配好时直达全局日漫翻译设置（下模型/填 Key），
+    // 经 MainActivity 的专用 action 打开数据与存储页。
+    val setupHint by viewModel.translationSetupHint.collectFlowAsState()
+    // 从全局设置回来重开阅读设置时刷新提示（下好/填好即消失）。
+    LaunchedEffect(Unit) { viewModel.refreshTranslationSetupHint() }
+    val activity = LocalActivity.current
+    if (setupHint != null) {
+        Text(
+            text = setupHint.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        )
+        Button(
+            onClick = {
+                activity?.startActivity(
+                    Intent(activity, MainActivity::class.java).apply {
+                        action = "eu.kanade.tachiyomi.TRANSLATION_SETTINGS"
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    },
+                )
+            },
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        ) {
+            Text("去下载模型 / 填写 Key")
+        }
     }
     // p19 气泡渲染方式（Boss 自己选，默认白框盖字）。
     val bubbleRenderStyle by viewModel.bubbleRenderStyle.collectFlowAsState()

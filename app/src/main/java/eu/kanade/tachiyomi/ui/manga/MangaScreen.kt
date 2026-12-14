@@ -523,7 +523,7 @@ fun MangaScreen(
                         context.appGraph.mangaPageTranslator
                             .clearTranslationCacheForManga(successState.manga.id)
                     }
-                    context.toast("已清除这本的翻译版本")
+                    context.toast("已清除本书译文缓存")
                     translationCacheRefresh++
                 }
             }
