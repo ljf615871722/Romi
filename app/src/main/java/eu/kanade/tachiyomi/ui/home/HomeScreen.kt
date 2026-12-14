@@ -67,6 +67,7 @@ import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.library.LibraryOpenCategoryEvent
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTagGroupEvent
+import dev.chrisbanes.haze.hazeSource
 // p59（B 方案）：底栏单 Kyant 引擎，Miuix 壳路删除，别名不再需要。
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -292,10 +293,13 @@ fun HomeScreen() {
         )
     }
 
-    // p60（整站改版第二块）：顶栏+底栏单 Kyant 引擎，内容层
-    // 只录一份 backdrop 共用采样（规范 §4.5 一屏一个采样源）。
-    // p59 底栏已换官方组件，本块顶栏经 LocalGlassBackdrop 读
-    // 同一份；主页 Haze 采样源删除，不再叠采（三引擎教训）。
+    // p61 紧急修 4.6.98 打开闪退：p60 让顶栏经 LocalGlassBackdrop
+    // drawBackdrop 采 contentBackdrop，但顶栏在 tabContent 内、即在
+    // layerBackdrop 记录层内部，等于采样自己——自引用递归绘制崩。
+    // 底栏在记录层外（兄弟节点）所以没事。顶栏恢复 p59 已验证的
+    // Haze 路（hazeSource+hazeBlur 本就设计为源/效同树）；Kyant
+    // 顶栏须等顶栏移到记录层外（overlay 化）再接，勿再 provide。
+    val glassHazeState = rememberGlassHazeState()
     val contentBackdrop = rememberLayerBackdrop()
 
     if (tabletUi) {
@@ -311,13 +315,12 @@ fun HomeScreen() {
                 TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, NavigationSuiteType.NavigationRail) }
             },
         ) {
-            // p60：平板同样录一份 backdrop，顶栏玻璃同手机口径。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(contentBackdrop),
+                    .hazeSource(glassHazeState),
             ) {
-                CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
                     tabContent()
                 }
             }
@@ -339,10 +342,11 @@ fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .hazeSource(glassHazeState)
                     .layerBackdrop(contentBackdrop)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
-                CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
                     tabContent()
                 }
             }

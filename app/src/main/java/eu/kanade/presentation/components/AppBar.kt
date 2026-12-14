@@ -56,8 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
-import androidx.compose.ui.graphics.luminance
-import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
@@ -153,23 +151,16 @@ fun AppBar(
     // fallbackColorEffect covers the V4.1 "content showing through" concern);
     // without one it keeps the V4.1 opaque surfaceContainerLow bar. The overflow
     // menu stays opaque (V4.6.20 decision, untouched).
-    // p60：顶栏单引擎 Kyant——HomeScreen 提供 LocalGlassBackdrop 时
-    // 优先走 Kyant 玻璃（与底栏共用一份内容采样）；没有才回落
-    // Haze 旧路（详情/图源/设置等未迁屏，各自 hazeState），
-    // 再没有就实色。同一栏面只采一种，不叠采样。
-    val glassBackdrop = LocalGlassBackdrop.current
+    // p61：p60 Kyant 顶栏路已撤——AppBar 在 HomeScreen 的
+    // layerBackdrop 记录层内部，drawBackdrop 采同一层是自引用
+    // 递归，4.6.98 打开即闪退。顶栏走 Haze（源/效同树为其
+    // 设计用法，p59 及以前已验证）；Kyant 顶栏等 overlay 化再接。
     val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
-    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val hasGlass = glassBackdrop != null || effectiveHazeState != null
+    val hasGlass = effectiveHazeState != null
     Column(
         modifier = modifier.then(
             when {
-                glassBackdrop != null -> Modifier.glassTopBar(
-                    glassBackdrop,
-                    tint = surfaceColor,
-                    isLightTheme = isLightBar,
-                )
                 effectiveHazeState != null ->
                     Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)

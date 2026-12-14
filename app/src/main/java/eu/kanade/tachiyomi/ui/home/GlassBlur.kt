@@ -67,11 +67,11 @@ val LocalGlassHazeState: ProvidableCompositionLocal<HazeState?> =
     compositionLocalOf { null }
 
 /**
- * p60（整站改版第二块，Boss 批准）：玻璃顶栏换 Kyant 单引擎。
- * HomeScreen 内容层只录一份 layerBackdrop，底栏（p59 官方组件）
- * 与顶栏共用同一采样源（规范 §4.5 一屏一个采样源），不再叠
- * Haze 采样——三引擎教训（2026-12-15）。Default null = 无采样，
- * AppBar 回落 Haze 旧路（详情/图源等未迁屏）或实色。
+ * p60 曾用此把 Kyant backdrop 提供给顶栏，4.6.98 打开闪退：
+ * 顶栏在 layerBackdrop 记录层内 drawBackdrop 采同一层 = 自引用
+ * 递归。p61 已撤 provide 与 AppBar Kyant 分支；此 local 与下方
+ * Kyant glassTopBar 仅留作顶栏 overlay 化（移到记录层外）后
+ * 再接，禁止在记录层子树内 provide/使用。
  */
 val LocalGlassBackdrop: ProvidableCompositionLocal<Backdrop?> =
     compositionLocalOf { null }
