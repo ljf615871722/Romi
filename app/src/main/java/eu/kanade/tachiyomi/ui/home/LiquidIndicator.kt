@@ -83,6 +83,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.presentation.theme.GlassTokens
+// p53：Kyant 真折射（指示器采样 combined backdrop）。
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kyant.backdrop.Backdrop as KyantBackdrop
+import com.kyant.backdrop.drawBackdrop as kyantDrawBackdrop
+import com.kyant.backdrop.effects.lens as kyantLens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -184,6 +192,9 @@ private fun edgeTranslationPx(
  */
 @Composable
 fun LiquidIndicator(
+    // p53：非 null 时指示器接 Kyant 真折射（SDK≥33 由父级保证），
+    // 采样内容层+隐形 tab 层的 combined backdrop，泡下图标真放大。
+    kyantBackdrop: KyantBackdrop? = null,
     selectedIndex: Int,
     itemCount: Int,
     barWidthPx: Float,
@@ -411,15 +422,66 @@ fun LiquidIndicator(
                     this.scaleX = bloomXAnim.value * velScaleX * (1f + stretch)
                     this.scaleY = bloomYAnim.value * velScaleY * (1f - stretch * 1.4f)
                 }
+                .then(
+                    if (kyantBackdrop != null) {
+                        Modifier.kyantDrawBackdrop(
+                            backdrop = kyantBackdrop,
+                            shape = { RoundedCornerShape(percent = 50) },
+                            effects = {
+                                // 光学进度与下面 drawBehind 同口径（静止保底 0.5）。
+                                val progress = maxOf(
+                                    0.5f,
+                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
+                                        .coerceIn(0f, 1f),
+                                )
+                                kyantLens(
+                                    12.dp.toPx() * progress,
+                                    16.dp.toPx() * progress,
+                                    chromaticAberration = true,
+                                )
+                            },
+                            highlight = {
+                                val progress = maxOf(
+                                    0.5f,
+                                    ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
+                                        .coerceIn(0f, 1f),
+                                )
+                                Highlight.Default.copy(alpha = progress)
+                            },
+                            shadow = { Shadow(alpha = 0.5f) },
+                            innerShadow = {
+                                InnerShadow(radius = 8.dp, alpha = 0.5f)
+                            },
+                            onDrawSurface = {
+                                // 玫瑰雾底随按压变透，真折射内容透出来。
+                                val progress = ((bloomXAnim.value - 1f) / (LiquidPressedScale - 1f))
+                                    .coerceIn(0f, 1f)
+                                drawRect(
+                                    pillColor.copy(
+                                        alpha = (if (isLightBar) {
+                                            GlassTokens.BottomBarIndicatorAlphaLight
+                                        } else {
+                                            GlassTokens.BottomBarIndicatorAlphaDark
+                                        }) * (1f - 0.7f * progress),
+                                    ),
+                                )
+                            },
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .drawBehind {
                     // 底衬：V4.6.13 的 primaryContainer @ 0.55 不动。
                     drawRoundRect(
                         color = pillColor.copy(
-                            alpha = if (isLightBar) {
+                            // p53：Kyant 路底面已由 onDrawSurface 提供，这里只留
+                            // 35% 补色防双层叠奶；非 Kyant 路保持原值。
+                            alpha = (if (isLightBar) {
                                 GlassTokens.BottomBarIndicatorAlphaLight
                             } else {
                                 GlassTokens.BottomBarIndicatorAlphaDark
-                            },
+                            }) * if (kyantBackdrop != null) 0.35f else 1f,
                         ),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2),

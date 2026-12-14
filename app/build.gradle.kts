@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 132
-        versionName = "4.6.90"
+        versionCode = 133
+        versionName = "4.6.91"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -333,6 +333,10 @@ dependencies {
     // Release/RC versions are on Maven Central (Apache-2.0, no auth);
     // only -SNAPSHOT builds live on GitHub Packages, which we don't use.
     implementation(libs.miuix.blur)
+    // p53 试点：Kyant backdrop 2.0.2（Apache-2.0，Maven Central）——
+    // 只给底栏指示器做真放大折射（combined backdrop 采样内容层+
+    // 隐形染色 tab 层），壳仍走 Miuix，Haze 兜底不变。AAR 约 128KB。
+    implementation(libs.kyant.backdrop)
     // Fork V4: Material filled/outlined icons for the BiliPai-style bottom bar.
     implementation(libs.androidx.compose.materialIconsExtended)
 

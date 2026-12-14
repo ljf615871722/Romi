@@ -60,6 +60,7 @@ material = "1.14.0"
 materialKolor = "5.0.1"
 metro = "1.4.5"
 miuix-blur = "0.9.5-rc01"
+kyant-backdrop = "2.0.2"
 mlkit-text-recognition-japanese = "16.0.1"
 mlkit-translate = "17.0.3"
 mockk = "1.14.11"
@@ -183,6 +184,7 @@ metro-runtime = { module = "dev.zacsweers.metro:runtime", version.ref = "metro" 
 metrox-viewmodel = { module = "dev.zacsweers.metro:metrox-viewmodel", version.ref = "metro" }
 metrox-viewmodel-compose = { module = "dev.zacsweers.metro:metrox-viewmodel-compose", version.ref = "metro" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur-android", version.ref = "miuix-blur" }
+kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "kyant-backdrop" }
 mlkit-text-recognition-japanese = { module = "com.google.mlkit:text-recognition-japanese", version.ref = "mlkit-text-recognition-japanese" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }

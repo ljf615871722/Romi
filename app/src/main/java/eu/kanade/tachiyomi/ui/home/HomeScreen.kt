@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
 import android.os.Build
+import android.util.Log
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +107,13 @@ import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+// p53：Kyant backdrop（与 Miuix 同名 API，全部别名引入防冲突）。
+import com.kyant.backdrop.Backdrop as KyantBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
@@ -337,6 +346,9 @@ fun HomeScreen() {
     // layerBackdrop，把书架内容录进这一层，底栏的 drawBackdrop
     // 再从这里取模糊（和 Haze 的 hazeSource 是同一块内容）。
     val barBackdrop = rememberLayerBackdrop()
+    // p53：Kyant 内容层录制（同一块内容再录一份给指示器真折射采样；
+    // 与 Miuix/Haze 并存，试点只换指示器，不动壳）。
+    val kyantContentBackdrop = rememberKyantLayerBackdrop()
 
     if (tabletUi) {
         NavigationSuiteScaffold(
@@ -382,6 +394,7 @@ fun HomeScreen() {
                     .fillMaxSize()
                     .hazeSource(glassHazeState)
                     .layerBackdrop(barBackdrop)
+                    .kyantLayerBackdrop(kyantContentBackdrop)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
                 CompositionLocalProvider(LocalGlassHazeState provides glassHazeState) {
@@ -399,7 +412,7 @@ fun HomeScreen() {
                     .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
                     .padding(bottom = BottomBarBottomMargin),
             ) {
-                GlassBottomBar(glassHazeState, barBackdrop, tabNavigator)
+                GlassBottomBar(glassHazeState, barBackdrop, kyantContentBackdrop, tabNavigator)
             }
         }
     }
@@ -522,8 +535,14 @@ private fun NavigationSuiteItem(
 private fun GlassBottomBar(
     hazeState: dev.chrisbanes.haze.HazeState,
     backdrop: Backdrop,
+    kyantContentBackdrop: KyantBackdrop,
     tabNavigator: Navigator,
 ) {
+    // p53：隐形染色 tab 层录制 + 合并 backdrop（Kyant 官方
+    // LiquidBottomTabs 同款：指示器采样内容层+tab 层，泡下图标
+    // 才有真放大折射；只录图标+文字，不录角标）。
+    val kyantTabsBackdrop = rememberKyantLayerBackdrop()
+    val kyantIndicatorBackdrop = rememberCombinedBackdrop(kyantContentBackdrop, kyantTabsBackdrop)
     val capsuleHeight = BottomBarCapsuleHeight
     val capsuleShape = RoundedCornerShape(capsuleHeight / 2)
     // Miuix drawBackdrop 内部走 RuntimeShader，Android 13 以下不可用。
@@ -561,6 +580,9 @@ private fun GlassBottomBar(
     val tabPressed = tabPressedStates.any { it.value }
     val pressed = tabPressed || dragPosition != null
     val selectedIndex = TABS.indexOf(tabNavigator.current).coerceAtLeast(0)
+    // p53拖动bug: pointerInput闭包捕获的selectedIndex是旧值(非key),切tab后
+    // 下一次拖动起点仍是旧选中槽,指示器跳回/落点错位。用UpdatedState读最新。
+    val selectedIndexState = rememberUpdatedState(selectedIndex)
     val rimStrokePx = with(LocalDensity.current) { 1.dp.toPx() }
     // V4.6.16：壳按压鼓起 9.6dp（BiliPai：16dp × 0.6 增益），见下面壳的 graphicsLayer。
     val pressBloomPx = with(LocalDensity.current) { 9.6.dp.toPx() }
@@ -743,7 +765,53 @@ private fun GlassBottomBar(
             }
             // V4.6.14：共享液态指示器——一个底衬在 4 个 tab 之间滑动，
             // 画在玻璃上面、tab 图标下面；位置弹簧 + 落点回弹见 LiquidIndicator.kt。
+            // p53：隐形染色 tab 副本（alpha 0 只录制不显示、不进无障碍树），
+            // 几何与真 Row 一致，指示器折射采到的就是这层放大后的图标。
+            if (useMiuix) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clearAndSetSemantics {}
+                        .alpha(0f)
+                        .kyantLayerBackdrop(kyantTabsBackdrop)
+                        .padding(horizontal = tabRowHorizontalPadding),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TABS.fastForEach { tab ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    val s = 1f + 0.2f * pressProgressAnim.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = tabIcon(tab, tabNavigator.current == tab),
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                                tint = if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = tab.options(tabNavigator.current == tab).title,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark,
+                            )
+                        }
+                    }
+                }
+            }
             LiquidIndicator(
+                kyantBackdrop = if (useMiuix) kyantIndicatorBackdrop else null,
                 selectedIndex = selectedIndex,
                 itemCount = TABS.size,
                 barWidthPx = barWidthPx,
@@ -803,23 +871,46 @@ private fun GlassBottomBar(
                             if (drag != null) {
                                 dragPosition = null
                                 val nearest = drag.roundToInt().coerceIn(0, TABS.size - 1)
+                                Log.d("FengmanBottomBar", "dragEnd pos=$drag nearest=$nearest selected=${selectedIndexState.value}")
                                 if (TABS[nearest] != tabNavigator.current) {
                                     tabNavigator.replaceAll(TABS[nearest])
                                 }
                             }
                         }
+                        // p53拖动bug: 取消(系统手势打断/检测器重启)不切tab,只回弹。
+                        fun cancelDrag() {
+                            Log.d("FengmanBottomBar", "dragCancel pos=$dragPosition selected=${selectedIndexState.value}")
+                            dragPosition = null
+                        }
                         try {
                             detectHorizontalDragGestures(
                                 onDragStart = { offset ->
                                     dragStartX = offset.x
-                                    dragStartPos = selectedIndex.toFloat()
+                                    val slotWidth = (barWidthPx - rowPaddingPx * 2f) / TABS.size
+                                    val fingerPos = if (slotWidth > 0f) {
+                                        ((offset.x - rowPaddingPx) / slotWidth - 0.5f)
+                                            .coerceIn(0f, (TABS.size - 1).toFloat())
+                                    } else {
+                                        selectedIndexState.value.toFloat()
+                                    }
+                                    // p53拖动bug: 抓住指示器(离选中槽<=0.5)相对拖;
+                                    // 从别的tab起拖则以手指位置为起点,指示器滑到
+                                    // 手指处再跟手,不再相对旧槽错位一截。
+                                    dragStartPos = if (
+                                        kotlin.math.abs(fingerPos - selectedIndexState.value) <= 0.5f
+                                    ) {
+                                        selectedIndexState.value.toFloat()
+                                    } else {
+                                        fingerPos
+                                    }
                                     val pos = dragStartPos
+                                    Log.d("FengmanBottomBar", "dragStart finger=$fingerPos start=$pos selected=${selectedIndexState.value}")
                                     dragPosition = pos
                                     lastHapticSlot = pos.roundToInt()
                                     lastHapticMs = 0L
                                 },
                                 onDragEnd = { endDrag() },
-                                onDragCancel = { endDrag() },
+                                onDragCancel = { cancelDrag() },
                                 onHorizontalDrag = { change, _ ->
                                     // 读手指绝对位置，不累加 dragAmount——第一次
                                     // onDrag 带的 overSlop 和 onDragStart 是同一
@@ -853,6 +944,7 @@ private fun GlassBottomBar(
                         reduceMotion = reduceMotion,
                         dragPosition = dragPosition,
                         tabIndex = index,
+                        trueRefraction = useMiuix,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -888,6 +980,8 @@ private fun GlassBottomBarItem(
     // p52：拖动中指示器位置（可分数），图标按距离放大/变色，vivo 式。
     dragPosition: Float? = null,
     tabIndex: Int = 0,
+    // p53：指示器真折射时关掉 p52 的图标假放大，避免双重放大。
+    trueRefraction: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val resultEventBus = LocalResultEventBus.current
@@ -901,7 +995,8 @@ private fun GlassBottomBarItem(
     // p52：拖动时离指示器最近的 tab 视为「将选中」，图标先变彩色。
     val dragNearest = dragPosition != null &&
         kotlin.math.abs(dragPosition - tabIndex) < 0.5f
-    val highlighted = selected || dragNearest
+    // p53拖动bug: 拖动中只亮最近槽,旧选中不再同时变色(双选中感)。
+    val highlighted = if (dragPosition != null) dragNearest else selected
     // 选中图标彩色玫瑰（vivo 选中变黄的对应做法），文字深玫瑰保对比；
     // 未选中中性灰 alpha 0.72，层级拉开（p51 未选中 0.90 几乎和选中一样重）。
     val iconColor = if (highlighted) {
@@ -921,7 +1016,7 @@ private fun GlassBottomBarItem(
     // 不缩放（BiliPai 拖动时的标签缩放是按指示器距离算的另一套机制，不移植）。
     val itemPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (itemPressed && !reduceMotion) 1.1f else 1f,
+        targetValue = if (itemPressed && !reduceMotion && !trueRefraction) 1.1f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
         label = "tabPressScale",
     )
@@ -934,7 +1029,7 @@ private fun GlassBottomBarItem(
         0f
     }
     val dragScale by animateFloatAsState(
-        targetValue = 1f + 0.22f * dragProximity,
+        targetValue = if (trueRefraction) 1f else 1f + 0.22f * dragProximity,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
         label = "tabDragScale",
     )
@@ -990,7 +1085,7 @@ private fun GlassBottomBarItem(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = tabIcon(tab, selected),
+                    imageVector = tabIcon(tab, highlighted),
                     contentDescription = tab.options(selected).title,
                     modifier = Modifier.size(26.dp),
                     tint = iconColor,
