@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.FengmanGlassIconButton
+import eu.kanade.presentation.components.FengmanRoseIconButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -40,8 +40,8 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
  *
  * - 实色吸顶条，不做玻璃；去掉 4.7.7 留下的假玻璃高光（frostedTopHighlight）。
  * - 箭头钮 / 组名点一下都是折叠展开；长按组名仍是改名。
- * - 玻璃面只给真正的按钮（箭头钮，走静态 roseLiquidGlass，内容层内不能真采样）；
- *   数量胶囊和「动态」标签是实色/描边，不包玻璃。
+ * - 箭头钮是淡雾玫瑰实色圆钮（内容层内不做仿玻璃，玻璃只给记录层外真采样）；
+ *   数量胶囊和「动态」标签同样是实色/描边。
  * （Boss 2026-12-05：右侧排序 / 刷新两个按钮删了——刷新只是重排不是检查更新，
  * 排序是唯一单组排序入口但只存内存、重启就没；两个都用不上。）
  *
@@ -71,9 +71,9 @@ fun GroupHeaderRow(
             .background(colors.surfaceContainerLow)
             .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // 折叠箭头：淡雾玫瑰液态玻璃圆钮（30dp），点按区 ≥44dp 高。
-        // 走设计系统 FengmanGlassIconButton（静态玻璃 + 44dp 触控区 + 语义）。
-        FengmanGlassIconButton(
+        // 折叠箭头：淡雾玫瑰实色圆钮（30dp），点按区 ≥44dp 高。
+        // 走设计系统 FengmanRoseIconButton（实色 + 44dp 触控区 + 语义）。
+        FengmanRoseIconButton(
             onClick = onToggleCollapse,
             contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label",
             minTouchWidth = 40.dp,

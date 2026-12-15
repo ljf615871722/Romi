@@ -208,14 +208,6 @@ internal object GlassTokens {
     val RoseIconLight = FengmanTokens.RoseIconLight
     val RoseIconDark = FengmanTokens.RoseIconDark
 
-    // 内容层内按钮用静态雾玫瑰液态玻璃面（记录层内不能真采样，4.6.98 教训）：
-    // 雾玫瑰容器色半透渐变 + 顶部高光 + 底部玫瑰雾 + 玻璃 rim 细边。
-    // 只给真正的按钮用（分组头箭头钮、详情页开始钮），角标/卡片不用。
-    val RoseGlassAlphaLight = FengmanTokens.RoseGlassAlphaLight
-    val RoseGlassAlphaDark = FengmanTokens.RoseGlassAlphaDark
-    val RoseGlassHighlightAlphaLight = FengmanTokens.RoseGlassHighlightAlphaLight
-    val RoseGlassHighlightAlphaDark = FengmanTokens.RoseGlassHighlightAlphaDark
-    val RoseGlassMistAlpha = FengmanTokens.RoseGlassMistAlpha
 }
 
 /**

@@ -22,11 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.FengmanChip
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -65,13 +63,11 @@ fun ReaderQuickSettings(
 
     var showPanel by remember { mutableStateOf(false) }
 
-    // 枫漫规范 v1：悬浮快调入口 = 静态雾玫瑰液态玻璃圆角钮（滚动内容/页面上不真采样）。
-    val fabShape = MaterialTheme.shapes.large
+    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，快调入口回雾玫瑰实色 FAB。
     FloatingActionButton(
         onClick = { showPanel = true },
-        modifier = modifier.roseLiquidGlass(shape = fabShape),
-        shape = fabShape,
-        containerColor = Color.Transparent,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Icon(imageVector = MaterialSymbols.Rounded.Settings, contentDescription = "阅读快调")

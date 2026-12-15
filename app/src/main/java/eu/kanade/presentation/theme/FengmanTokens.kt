@@ -77,12 +77,7 @@ object FengmanTokens {
     val RoseIconLight = Color(0xFF8C4653)
     val RoseIconDark = Color(0xFFE3B7BC)
 
-    // ── 玻璃配方透明度 ──
-    const val RoseGlassAlphaLight = 0.85f
-    const val RoseGlassAlphaDark = 0.88f
-    const val RoseGlassHighlightAlphaLight = 0.38f
-    const val RoseGlassHighlightAlphaDark = 0.22f
-    const val RoseGlassMistAlpha = 0.18f
+    // ── 交互反馈透明度 ──
     const val PressAlpha = 0.10f
 
     // ── 品牌与功能色（只有 token 层允许出现固定色值） ──

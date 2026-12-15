@@ -1,16 +1,15 @@
 package eu.kanade.presentation.reader.appbars
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Bookmark
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
@@ -29,22 +28,24 @@ fun ReaderTopBar(
     onShare: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范 v1：阅读器悬浮顶栏 = 静态雾玫瑰液态玻璃（内容层内不真采样），
-    // 半透雾玫瑰底 + 顶部高光 + 细边，与详情/底栏同一套玻璃语言；文字保持 onSurface 可读。
-    val shape = MaterialTheme.shapes.large
+    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，阅读器栏回半透明
+    // surface 实色底 + 淡描边平铺卡（玻璃只留给记录层外真采样）。
+    val readerBarColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     val activeColor = MaterialTheme.colorScheme.primary
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .roseLiquidGlass(shape = shape),
-        shape = shape,
-        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = readerBarColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        ),
     ) {
         AppBar(
             modifier = Modifier.padding(horizontal = 4.dp),
-            backgroundColor = Color.Transparent,
+            backgroundColor = readerBarColor,
             title = mangaTitle,
             subtitle = chapterTitle,
             navigateUp = navigateUp,

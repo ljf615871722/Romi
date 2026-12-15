@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.FengmanTokens
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 
 /**
  * 枫漫设计系统 v2：雾玫瑰实色胶囊按钮（如来源页「最新」）。
@@ -55,12 +54,12 @@ fun FengmanPillButton(
 }
 
 /**
- * 枫漫设计系统 v2：内容层内按钮的静态雾玫瑰玻璃面（roseLiquidGlass）。
- * 外圈保证 ≥44dp 触控区（可调），内圈是视觉玻璃圆钮；
- * 只给真正的按钮用，卡片/标签/角标不要用。
+ * 枫漫设计系统 v2：雾玫瑰实色圆钮（如书架分组折叠箭头）。
+ * 外圈保证 ≥44dp 触控区（可调），内圈是 visualSize 的视觉圆钮；
+ * 内容层内不使用仿玻璃面——玻璃只走记录层外真采样。
  */
 @Composable
-fun FengmanGlassIconButton(
+fun FengmanRoseIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
@@ -70,6 +69,7 @@ fun FengmanGlassIconButton(
     shape: Shape = FengmanTokens.Radius.CircleShape,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -85,7 +85,8 @@ fun FengmanGlassIconButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(visualSize)
-                .roseLiquidGlass(shape),
+                .clip(shape)
+                .background(colors.primaryContainer, shape),
         ) {
             content()
         }

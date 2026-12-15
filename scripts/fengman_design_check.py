@@ -8,6 +8,8 @@
 4. 禁止在代码里用 FontFamily.Serif（统一系统无衬线）。
 5. 禁止 literal tonalElevation/shadowElevation > 0（拖动/阅读器两处存量白名单除外）。
 6. 主题对比度：检查默认雾玫瑰亮/暗色板关键前景-背景对 WCAG 对比度 >= 4.5:1。
+7. 禁止静态仿玻璃 roseLiquidGlass / RoseGlass* 令牌（Boss 2026-12-15 21:09 否决）：
+   玻璃只认真采样（记录层外 Kyant backdrop），内容层内按钮一律实色。
 
 用法：python3 scripts/fengman_design_check.py
 """
@@ -88,6 +90,11 @@ def check_rules() -> None:
             for lineno, line in enumerate(code_lines, 1):
                 if re.search(r"\b(?:tonalElevation|shadowElevation)\s*=\s*[1-9]", line):
                     violations.append(f"{rel}:{lineno}: 禁止非零 tonal/shadow elevation，改用实色表面与细描边")
+
+        # 7. static fake glass banned
+        for lineno, line in enumerate(code_lines, 1):
+            if "roseLiquidGlass" in line or "RoseGlass" in line:
+                violations.append(f"{rel}:{lineno}: 禁止静态仿玻璃 roseLiquidGlass/RoseGlass，玻璃只认真采样")
 
 
 def rel_luminance(hex6: str) -> float:
@@ -189,7 +196,7 @@ def main() -> int:
         for v in violations:
             print("  - " + v)
         return 1
-    print("✓ 枫漫设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影，主题对比度达标")
+    print("✓ 枫漫设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影 / 静态仿玻璃，主题对比度达标")
     return 0
 
 
