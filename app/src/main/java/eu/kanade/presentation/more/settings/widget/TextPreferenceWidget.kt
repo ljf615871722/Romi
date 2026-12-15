@@ -11,13 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Preview
-import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
 fun TextPreferenceWidget(
@@ -39,9 +37,8 @@ fun TextPreferenceWidget(
                     text = subtitle,
                     modifier = Modifier
                         .padding(horizontal = PrefsHorizontalPadding)
-                        // 墨卷：副标题用次要色，不再靠整体透明度压暗
-                        .secondaryItemAlpha(),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif),
+                    // 枫漫规范 v1：副标题统一 bodyMedium 无衬线（去掉残留宋体），用次要色降级
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 10,
                 )

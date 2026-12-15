@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,7 +85,7 @@ fun GlobalSearchToolbar(
         ) {
             if (!hideSourceFilter) {
                 // V4.5：点击只切换显示范围，立即过滤已有结果，不再重搜
-                FilterChip(
+                FengmanFilterChip(
                     selected = sourceFilter == SourceFilter.PinnedOnly,
                     onClick = { onChangeSearchFilter(SourceFilter.PinnedOnly) },
                     leadingIcon = {
@@ -100,7 +99,7 @@ fun GlobalSearchToolbar(
                         Text(text = stringResource(MR.strings.pinned_sources))
                     },
                 )
-                FilterChip(
+                FengmanFilterChip(
                     selected = sourceFilter == SourceFilter.All,
                     onClick = { onChangeSearchFilter(SourceFilter.All) },
                     leadingIcon = {
@@ -118,7 +117,7 @@ fun GlobalSearchToolbar(
                 VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
 
                 // V4.5：排序循环切换（默认 → 结果数 → 源名）
-                FilterChip(
+                FengmanFilterChip(
                     selected = sortMode != 0,
                     onClick = onCycleSortMode,
                     leadingIcon = {
@@ -140,7 +139,7 @@ fun GlobalSearchToolbar(
                 )
 
                 // V4.5：跨源合并去重开关
-                FilterChip(
+                FengmanFilterChip(
                     selected = groupByTitle,
                     onClick = onToggleGroupByTitle,
                     leadingIcon = {
@@ -156,7 +155,7 @@ fun GlobalSearchToolbar(
                 VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
             }
 
-            FilterChip(
+            FengmanFilterChip(
                 selected = onlyShowHasResults,
                 onClick = { onToggleResults() },
                 leadingIcon = {
@@ -187,13 +186,13 @@ fun GlobalSearchToolbar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 history.forEach { query ->
-                    FilterChip(
+                    FengmanFilterChip(
                         selected = false,
                         onClick = { onSelectHistory(query) },
                         label = { Text(query, maxLines = 1) },
                     )
                 }
-                FilterChip(
+                FengmanFilterChip(
                     selected = false,
                     onClick = onClearHistory,
                     label = { Text("清除") },

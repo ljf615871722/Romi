@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import eu.kanade.presentation.browse.components.FengmanFilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -129,14 +129,14 @@ private fun SourceQuickChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "all_sources") {
-            FilterChip(
+            FengmanFilterChip(
                 selected = selectedSourceId == null,
                 onClick = { onSelect(null) },
                 label = { Text(stringResource(MR.strings.all)) },
             )
         }
         items(items = sources, key = { it.id }) { source ->
-            FilterChip(
+            FengmanFilterChip(
                 selected = selectedSourceId == source.id,
                 onClick = { onSelect(source) },
                 label = { Text(source.name) },
@@ -190,7 +190,7 @@ internal fun GlobalSearchContent(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                FengmanFilterChip(
                     selected = onlySearchPinned,
                     onClick = onToggleOnlySearchPinned,
                     label = { Text(stringResource(MR.strings.label_global_search_pinned_only)) },
@@ -332,7 +332,7 @@ private fun MergedResultItem(
             modifier = Modifier.horizontalScrollForMerged(),
         ) {
             merged.sources.forEach { source ->
-                FilterChip(
+                FengmanFilterChip(
                     selected = false,
                     onClick = { onClickSource(source) },
                     label = { Text(source.name, maxLines = 1) },

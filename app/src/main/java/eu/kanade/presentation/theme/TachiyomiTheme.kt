@@ -1,10 +1,14 @@
 package eu.kanade.presentation.theme
 
 import android.content.Context
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
@@ -56,20 +60,31 @@ private fun BaseTachiyomiTheme(
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
+    val colorScheme = remember(appTheme, isDark, isAmoled) {
+        getThemeColorScheme(
+            context = context,
+            appTheme = appTheme,
+            isDark = isDark,
+            isAmoled = isAmoled,
+        )
+    }
+    // 枫漫规范 v1 §5：全局轻雾玫瑰按压反馈，替代 Foundation/Material 默认灰 ripple。
+    val pressColor = colorScheme.primary.copy(alpha = 0.10f)
+    val indication = remember(pressColor) { RosePressIndication(pressColor) }
+    val rippleConfiguration = remember(pressColor) { RippleConfiguration(color = pressColor) }
     MaterialExpressiveTheme(
-        colorScheme = remember(appTheme, isDark, isAmoled) {
-            getThemeColorScheme(
-                context = context,
-                appTheme = appTheme,
-                isDark = isDark,
-                isAmoled = isAmoled,
-            )
-        },
+        colorScheme = colorScheme,
         // Fork V4: inject modern shape + type scale (stock M3 defaults felt dated).
         shapes = AppShapes,
         typography = AppTypography,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(
+            LocalIndication provides indication,
+            LocalRippleConfiguration provides rippleConfiguration,
+        ) {
+            content()
+        }
+    }
 }
 
 private fun getThemeColorScheme(

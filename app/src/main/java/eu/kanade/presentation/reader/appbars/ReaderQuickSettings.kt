@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import eu.kanade.presentation.browse.components.FengmanFilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,8 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -63,10 +65,13 @@ fun ReaderQuickSettings(
 
     var showPanel by remember { mutableStateOf(false) }
 
+    // 枫漫规范 v1：悬浮快调入口 = 静态雾玫瑰液态玻璃圆角钮（滚动内容/页面上不真采样）。
+    val fabShape = MaterialTheme.shapes.large
     FloatingActionButton(
         onClick = { showPanel = true },
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        modifier = modifier.roseLiquidGlass(shape = fabShape),
+        shape = fabShape,
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Icon(imageVector = MaterialSymbols.Rounded.Settings, contentDescription = "阅读快调")
@@ -127,7 +132,7 @@ fun ReaderQuickSettings(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     quickSettingsThemes.forEach { (label, value) ->
-                        FilterChip(
+                        FengmanFilterChip(
                             selected = readerTheme == value,
                             onClick = {
                                 readerPreferences.readerTheme.set(value)

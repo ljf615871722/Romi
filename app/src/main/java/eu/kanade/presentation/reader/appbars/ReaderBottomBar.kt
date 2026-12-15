@@ -1,6 +1,5 @@
 package eu.kanade.presentation.reader.appbars
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
@@ -40,22 +41,19 @@ fun ReaderBottomBar(
     onClickTranslate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫 V4.1：半透明 surface 底 + 淡描边平铺卡；图标统一用实色 onSurfaceVariant，
-    // 关闭裁边时不再用弱化的 tint 表达，保证工具栏图标清晰可读。
-    val readerBarColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    // 枫漫规范 v1：阅读器悬浮底栏 = 静态雾玫瑰液态玻璃（与顶栏同一套），
+    // 图标统一用实色 onSurfaceVariant，保证在玻璃面上清晰可读。
+    val shape = MaterialTheme.shapes.large
     val iconColor = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .roseLiquidGlass(shape = shape)
             .pointerInput(Unit) {},
-        shape = MaterialTheme.shapes.large,
-        color = readerBarColor,
+        shape = shape,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 4.dp),

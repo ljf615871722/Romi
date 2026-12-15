@@ -1,6 +1,5 @@
 package eu.kanade.presentation.reader
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -9,9 +8,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 
 @Composable
 fun ReaderPageIndicator(
@@ -23,26 +24,23 @@ fun ReaderPageIndicator(
 
     val text = "$currentPage / $totalPages"
 
-    // 墨卷：页码改为方角平铺小牌，底色与文字取 colorScheme 派生，发丝线描边；去掉描边字。
+    // 枫漫规范 v1：悬浮页码 = 静态雾玫瑰液态玻璃胶囊（小面积玻璃，文字用深玫瑰保证可读）。
+    val shape = MaterialTheme.shapes.large
     Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.roseLiquidGlass(shape = shape),
+        shape = shape,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
     }
