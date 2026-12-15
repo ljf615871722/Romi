@@ -207,6 +207,15 @@ internal object GlassTokens {
     // 选中图标彩色（vivo 选中变彩色）：浅色用深一档玫瑰保对比，深色用浅玫瑰。
     val RoseIconLight = Color(0xFF8C4653)
     val RoseIconDark = Color(0xFFE3B7BC)
+
+    // 内容层内按钮用静态雾玫瑰液态玻璃面（记录层内不能真采样，4.6.98 教训）：
+    // 雾玫瑰容器色半透渐变 + 顶部高光 + 底部玫瑰雾 + 玻璃 rim 细边。
+    // 只给真正的按钮用（分组头箭头钮、详情页开始钮），角标/卡片不用。
+    val RoseGlassAlphaLight = 0.85f
+    val RoseGlassAlphaDark = 0.88f
+    val RoseGlassHighlightAlphaLight = 0.38f
+    val RoseGlassHighlightAlphaDark = 0.22f
+    val RoseGlassMistAlpha = 0.18f
 }
 
 /**

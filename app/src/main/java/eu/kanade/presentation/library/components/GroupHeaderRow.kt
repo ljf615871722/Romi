@@ -30,17 +30,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 
 /**
- * 分组吸顶标题行（书架 v3 方案 B，Boss 2026-12-15 18:12 定）：
- * 左侧淡雾玫瑰圆形组标（分组首字）+ 折叠箭头 + 组名 + 数量胶囊 +「动态」描边标签。
+ * 分组吸顶标题行（书架 v3，Boss 2026-12-15 18:48 修正）：
+ * 折叠箭头做成淡雾玫瑰液态玻璃圆钮 + 组名 + 数量胶囊 +「动态」描边标签。
+ * （Boss 否决了箭头前的汉字小圆，已去掉，只保留箭头玻璃钮。）
  *
  * - 实色吸顶条，不做玻璃；去掉 4.7.7 留下的假玻璃高光（frostedTopHighlight）。
- * - 组标 / 箭头 / 组名点一下都是折叠展开；长按组名仍是改名。
- * - 玫瑰只用在 24dp 组标和数量胶囊上，小面积点缀；「动态」改成细描边标签。
+ * - 箭头钮 / 组名点一下都是折叠展开；长按组名仍是改名。
+ * - 玻璃面只给真正的按钮（箭头钮，走静态 roseLiquidGlass，内容层内不能真采样）；
+ *   数量胶囊和「动态」标签是实色/描边，不包玻璃。
  * （Boss 2026-12-05：右侧排序 / 刷新两个按钮删了——刷新只是重排不是检查更新，
  * 排序是唯一单组排序入口但只存内存、重启就没；两个都用不上。）
  *
@@ -80,47 +83,35 @@ fun GroupHeaderRow(
             }
             .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // 组标 + 折叠箭头：同一个点击区（至少 44dp 高），点组标或箭头都折叠/展开。
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // 折叠箭头：淡雾玫瑰液态玻璃圆钮（30dp），点按区 ≥44dp 高。
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                .defaultMinSize(minWidth = 40.dp, minHeight = 44.dp)
                 .clip(shapes.small)
                 .clickable(onClick = onToggleCollapse)
                 .semantics(mergeDescendants = true) {
                     contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label"
                     role = Role.Button
-                }
-                .padding(end = 6.dp),
+                },
         ) {
-            // 24dp 淡雾玫瑰圆形组标：分组名第一个字（中文备注名优先）。
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .roseLiquidGlass(CircleShape),
             ) {
-                Text(
-                    text = label.firstOrNull()?.toString().orEmpty(),
-                    style = typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
-                    maxLines = 1,
+                Icon(
+                    imageVector = if (collapsed) {
+                        MaterialSymbols.Rounded.KeyboardArrowRight
+                    } else {
+                        MaterialSymbols.Rounded.KeyboardArrowDown
+                    },
+                    contentDescription = null,
+                    tint = colors.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            Icon(
-                imageVector = if (collapsed) {
-                    MaterialSymbols.Rounded.KeyboardArrowRight
-                } else {
-                    MaterialSymbols.Rounded.KeyboardArrowDown
-                },
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 2.dp)
-                    .size(18.dp),
-            )
         }
 
         Text(

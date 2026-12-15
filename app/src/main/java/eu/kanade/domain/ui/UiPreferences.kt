@@ -8,8 +8,6 @@ import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.TimeFormat
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import logcat.LogPriority
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -28,14 +26,27 @@ class UiPreferences(
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
 
+    // 枫漫 v3（2026-12-15）：雾玫瑰是枫漫配色，默认主题固定为 DEFAULT（雾玫瑰色板）。
+    // 之前 Android 12+ 默认给 MONET（跟壁纸取色），Boss 手机壁纸取出来是紫色，
+    // 导致默认色板换了雾玫瑰但手机上完全没生效（书架/详情仍是紫）。
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum(
         "pref_app_theme",
-        if (DeviceUtil.isDynamicColorAvailable) {
-            AppTheme.MONET
-        } else {
-            AppTheme.DEFAULT
-        },
+        AppTheme.DEFAULT,
     )
+
+    // 老用户（含 Boss）手机里可能已经存了旧的默认 MONET：一次性迁回 DEFAULT（雾玫瑰）。
+    // 之后用户在设置里主动选 Monet 不会被反复覆盖。
+    private val themeRoseMigrated: Preference<Boolean> =
+        preferenceStore.getBoolean("pref_theme_rose_migrated_v1", false)
+
+    init {
+        if (!themeRoseMigrated.get()) {
+            if (appTheme.get() == AppTheme.MONET) {
+                appTheme.set(AppTheme.DEFAULT)
+            }
+            themeRoseMigrated.set(true)
+        }
+    }
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
