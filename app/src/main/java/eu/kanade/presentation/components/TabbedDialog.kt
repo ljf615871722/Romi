@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import eu.kanade.presentation.theme.GlassTokens
-import eu.kanade.tachiyomi.ui.home.PopupBlurBehind
 import androidx.compose.ui.graphics.luminance
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TabText
@@ -109,8 +107,8 @@ private fun MoreMenu(
                 contentDescription = stringResource(MR.strings.label_more),
             )
         }
-        // p63 vivo 玻璃菜单：大圆角 + 强透 tint + rim 描边
-        // （Popup 独立窗口降级面，同 AppBar 菜单口径）。
+        // p64 单层菜单，同 AppBar 口径：容器一层画，
+        // 不挂 modifier.border、不开窗口级模糊。
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
@@ -118,13 +116,7 @@ private fun MoreMenu(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
-            modifier = Modifier.border(
-                1.dp,
-                Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
-                RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            ),
         ) {
-            PopupBlurBehind()
             content { expanded = false }
         }
     }

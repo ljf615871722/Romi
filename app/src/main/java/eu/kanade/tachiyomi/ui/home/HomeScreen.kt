@@ -299,6 +299,8 @@ fun HomeScreen() {
     // LocalGlassBackdrop 只在各屏 topBar 槽内 provide（见
     // GlassBlur.GlassTopBarBackdrop），content 内读不到。
     val contentBackdrop = rememberLayerBackdrop()
+    // p65 菜单 overlay 宿主：根层渲染、记录层外采 contentBackdrop。
+    val glassMenuHost = rememberGlassMenuHost()
 
     if (tabletUi) {
         NavigationSuiteScaffold(
@@ -316,9 +318,11 @@ fun HomeScreen() {
             Box(modifier = Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
+                    LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()
                 }
+                GlassMenuOverlay(glassMenuHost, contentBackdrop)
             }
         }
     } else {
@@ -342,6 +346,7 @@ fun HomeScreen() {
             ) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
+                    LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()
                 }
@@ -361,6 +366,8 @@ fun HomeScreen() {
             ) {
                 LiquidGlassBottomBar(contentBackdrop, tabNavigator)
             }
+            // p65 菜单 overlay 在根层最上（底栏之上、记录层外）。
+            GlassMenuOverlay(glassMenuHost, contentBackdrop)
         }
     }
     ResultEffect<TabEvent> {

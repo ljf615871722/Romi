@@ -136,16 +136,22 @@ internal object GlassTokens {
     // 不读本组（Boss 2026-12-14 定）。
     val DialogBlur = 20.dp
     val DialogLens = 16.dp
-    val DialogTintAlphaLight = 0.68f
-    val DialogTintAlphaDark = 0.78f
+    val DialogTintAlphaLight = 0.85f
+    val DialogTintAlphaDark = 0.88f
     // 菜单面积小、压锐利内容，tint 再实一档保字。
-    val MenuTintAlpha = 0.70f
+    val MenuTintAlpha = 0.88f
+    // p65 菜单 overlay 化同窗 Kyant 真采样（blur20 透色不透形）：
+    // 有真模糊压形，tint 回到 vivo 强透档；无 host 的屏仍走
+    // 上面 0.88 降级面。菜单宽 264dp（vivo 大菜单感）。
+    val MenuGlassTintAlphaLight = 0.68f
+    val MenuGlassTintAlphaDark = 0.78f
+    val MenuWidth = 264.dp
     val DialogCornerRadius = 28.dp
-    // 窗口跨窗模糊半径（Boss：模糊要够，透色不透形）。
-    // AOSP 口径背景模糊 80px 为磨砂感；32dp 在 Boss 机
-    // 约 88px，底图只剩色块认不出形。设备不支持跨窗
-    // 模糊时系统自动忽略，tint 仍保字。
-    val DialogWindowBlur = 32.dp
+    // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
+    // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），
+    // 裁不到菜单形状。无模糊时 tint 提到 0.85-0.88 透色
+    // 不透形、字压得住；真局部模糊须菜单 overlay 化进
+    // 同窗采 Kyant backdrop（glassDialogSurface 已备）。
     val DialogRimAlphaLight = 0.45f
     val DialogRimAlphaDark = 0.22f
     val DialogRoseHairlineAlpha = 0.35f

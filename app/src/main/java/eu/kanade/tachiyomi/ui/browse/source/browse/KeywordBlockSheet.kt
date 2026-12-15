@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import eu.kanade.presentation.theme.GlassTokens
-import eu.kanade.tachiyomi.ui.home.DialogBlurBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -88,7 +87,6 @@ fun KeywordBlockSheet(
             },
         ),
     ) {
-        DialogBlurBehind()
         if (!showManage) {
             KeywordBlockMenu(
                 state = state,

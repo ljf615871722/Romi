@@ -2,7 +2,6 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,7 +48,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.presentation.theme.GlassTokens
-import eu.kanade.tachiyomi.ui.home.PopupBlurBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -60,7 +58,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import eu.kanade.tachiyomi.ui.home.GlassMenuItem
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.LocalGlassMenuHost
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
@@ -279,6 +282,10 @@ fun AppBarActions(
     }
 
     val overflowActions = actions.filterIsInstance<AppBar.OverflowAction>()
+    // p65：主页内菜单走同窗 overlay 真玻璃（host 在 HomeScreen
+    // 根层渲染、记录层外采 backdrop）；无 host 回落 DropdownMenu。
+    val glassMenuHost = LocalGlassMenuHost.current
+    var menuAnchor by remember { mutableStateOf(Rect.Zero) }
     if (overflowActions.isNotEmpty()) {
         TooltipBox(
             positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -291,7 +298,26 @@ fun AppBarActions(
             focusable = false,
         ) {
             IconButton(
-                onClick = { showMenu = !showMenu },
+                onClick = {
+                    if (glassMenuHost != null) {
+                        glassMenuHost.show(
+                            overflowActions.map { action ->
+                                GlassMenuItem(
+                                    title = action.title,
+                                    icon = action.icon,
+                                    dividerBefore = action.dividerBefore,
+                                    onClick = action.onClick,
+                                )
+                            },
+                            menuAnchor,
+                        )
+                    } else {
+                        showMenu = !showMenu
+                    }
+                },
+                modifier = Modifier.onGloballyPositioned {
+                    menuAnchor = it.boundsInWindow()
+                },
             ) {
                 Icon(
                     MaterialSymbols.Rounded.MoreVert,
@@ -300,11 +326,12 @@ fun AppBarActions(
             }
         }
 
-        // p63 vivo 相册菜单感觉（Boss 参考图）：大圆角玻璃菜单、
-        // 透出底图、发丝分隔线、字清晰。Popup 独立窗口不采
-        // Kyant backdrop（跨窗坐标抛错），走降级玻璃面：
-        // MenuTintAlpha 强透白 + rim 描边；真模糊采样等菜单
-        // overlay 化。dividerBefore 的项前加发丝分隔线。
+        // p64 单层菜单（Boss 4.7 截图双层+全屏糊，三方会诊）：
+        // 只靠 M3 容器 shape+containerColor 一层画。modifier
+        // 落点是内容 Column 不是容器面，border 挂上去与容器
+        // 错位成双层，删；PopupBlurBehind 的 FLAG_BLUR_BEHIND
+        // 是窗口级模糊，Boss 机整屏糊，删。无模糊靠 tint
+        // 0.88 透色不透形。dividerBefore 项前发丝分隔线。
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
@@ -312,13 +339,7 @@ fun AppBarActions(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
-            modifier = Modifier.border(
-                1.dp,
-                Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
-                RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            ),
         ) {
-            PopupBlurBehind()
             overflowActions.forEach { action ->
                 if (action.dividerBefore) {
                     // vivo 发丝分隔线：通栏细线低 alpha。

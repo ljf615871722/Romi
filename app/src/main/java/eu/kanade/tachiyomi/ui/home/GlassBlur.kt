@@ -1,15 +1,35 @@
 package eu.kanade.tachiyomi.ui.home
 
-import android.content.Context
 import android.os.Build
-import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
@@ -18,13 +38,25 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -187,8 +219,9 @@ fun Modifier.glassDialogSurface(
     tint: Color,
     isLightTheme: Boolean,
     shape: Shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+    tintAlphaOverride: Float? = null,
 ): Modifier {
-    val tintAlpha = if (isLightTheme) {
+    val tintAlpha = tintAlphaOverride ?: if (isLightTheme) {
         GlassTokens.DialogTintAlphaLight
     } else {
         GlassTokens.DialogTintAlphaDark
@@ -246,47 +279,146 @@ fun Modifier.glassDialogSurface(
 }
 
 /**
- * p63 窗口跨窗模糊（Boss：vivo 菜单透底带模糊，不是清透；
- * 模糊要够，透色不透形，字压得住）。Dialog/Popup 独立
- * 窗口采不了 Kyant backdrop，改用系统 cross-window blur
- * （API 31+ FLAG_BLUR_BEHIND + blurBehindRadius，AOSP
- * 磨砂口径约 80px）：系统把窗口后面的画面糊掉，玻璃面
- * tint 只透色。设备不支持/省电模式时系统自动忽略，
- * tint alpha 仍按极端底对比度 ≥4.5 定，不靠模糊保字。
- * 长文本/阅读设置实色面不调用（滤镜页要看清漫画）。
+ * p64：Dialog/Popup 窗口级模糊（FLAG_BLUR_BEHIND）已删。
+ * Boss 4.7 真机：菜单打开整屏糊、双层错位。三方会诊
+ * （Rumi+Gemini+DeepSeek）一致：该 flag 是窗口级，裁不到
+ * 菜单/弹窗形状，vivo 上整屏糊。独立窗口又采不了 Kyant
+ * backdrop，故弹窗/菜单走单层 tint 降级面（0.85-0.88
+ * 透色不透形）；真局部模糊等 overlay 化进同窗再接
+ * glassDialogSurface。禁止把 contentBackdrop 传进
+ * Dialog/Popup（跨窗坐标抛错，4.6.98 教训）。
  */
-@Composable
-fun DialogBlurBehind(enabled: Boolean = true) {
-    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
-    val radiusPx = with(LocalDensity.current) { GlassTokens.DialogWindowBlur.roundToPx() }
-    SideEffect {
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        window.attributes = window.attributes.apply {
-            blurBehindRadius = radiusPx
-        }
+
+/**
+ * p65 菜单 overlay 化（Boss 要求一起做、不留下一工程）：
+ * 溢出菜单不再走 DropdownMenu 独立 Popup 窗，改由 HomeScreen
+ * 根层同窗 overlay 渲染（同底栏结构：记录层外、采同一份
+ * contentBackdrop、单 Kyant 引擎），真透底模糊（blur20，
+ * 透色不透形，vivo 相册菜单参考）。菜单在顶栏内渲染会被
+ * TopAppBar 的 Surface clip 裁掉，故状态上提到主页根层，
+ * AppBarActions 只报锚点矩形 + 菜单项。无 host 的屏
+ * （详情/图源等）回落 p64 单层 DropdownMenu 降级面。
+ * 防自采样：overlay 挂主页根 Box，content 记录层在各 tab
+ * content 区内，菜单永远在记录层外（4.6.98 教训封死）。
+ */
+data class GlassMenuItem(
+    val title: String,
+    val icon: ImageVector? = null,
+    val dividerBefore: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+class GlassMenuHostState {
+    var items by mutableStateOf<List<GlassMenuItem>?>(null)
+        private set
+    var anchor by mutableStateOf(Rect.Zero)
+        private set
+
+    fun show(items: List<GlassMenuItem>, anchor: Rect) {
+        this.items = items
+        this.anchor = anchor
+    }
+
+    fun dismiss() {
+        items = null
     }
 }
 
-/** Popup（DropdownMenu）版：无 Window，改根 View 的 LayoutParams。 */
+val LocalGlassMenuHost: ProvidableCompositionLocal<GlassMenuHostState?> =
+    compositionLocalOf { null }
+
 @Composable
-fun PopupBlurBehind() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val view = LocalView.current
-    val radiusPx = with(LocalDensity.current) { GlassTokens.DialogWindowBlur.roundToPx() }
-    SideEffect {
-        runCatching {
-            val root = view.rootView
-            val params = root.layoutParams as? WindowManager.LayoutParams
-                ?: return@runCatching
-            if (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND == 0 ||
-                params.blurBehindRadius != radiusPx
+fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState() }
+
+/** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
+@Composable
+fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
+    val items = host.items ?: return
+    val density = LocalDensity.current
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    BackHandler { host.dismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootPos = it.positionInWindow() },
+    ) {
+        // 点外关闭（透明 scrim，不糊背景、不压暗，同 vivo 菜单）。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { host.dismiss() },
+        )
+        val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
+        val marginPx = with(density) { 8.dp.toPx() }
+        val x = (host.anchor.right - rootPos.x - menuWidthPx)
+            .coerceAtLeast(marginPx)
+        val y = host.anchor.bottom - rootPos.y + with(density) { 4.dp.toPx() }
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn() + scaleIn(
+                initialScale = 0.92f,
+                transformOrigin = TransformOrigin(1f, 0f),
+            ),
+            exit = fadeOut() + scaleOut(
+                targetScale = 0.92f,
+                transformOrigin = TransformOrigin(1f, 0f),
+            ),
+            modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) },
+        ) {
+            val shape = RoundedCornerShape(GlassTokens.DialogCornerRadius)
+            Column(
+                modifier = Modifier
+                    .width(GlassTokens.MenuWidth)
+                    .shadow(16.dp, shape)
+                    .glassDialogSurface(
+                        backdrop = backdrop,
+                        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        isLightTheme = isLightTheme,
+                        shape = shape,
+                        tintAlphaOverride = if (isLightTheme) {
+                            GlassTokens.MenuGlassTintAlphaLight
+                        } else {
+                            GlassTokens.MenuGlassTintAlphaDark
+                        },
+                    )
+                    .padding(vertical = 8.dp),
             ) {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                params.blurBehindRadius = radiusPx
-                val windowManager = view.context
-                    .getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                windowManager.updateViewLayout(root, params)
+                items.forEach { item ->
+                    if (item.dividerBefore) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                                .copy(alpha = 0.35f),
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable {
+                                host.dismiss()
+                                item.onClick()
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    ) {
+                        item.icon?.let { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(16.dp))
+                        }
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
             }
         }
     }

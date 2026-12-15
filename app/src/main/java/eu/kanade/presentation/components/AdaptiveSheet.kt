@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.theme.GlassTokens
-import eu.kanade.tachiyomi.ui.home.DialogBlurBehind
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
 
@@ -63,7 +62,6 @@ fun AdaptiveSheet(
         properties = dialogProperties,
     ) {
         // p63 短弹窗玻璃面才模糊窗后画面；长文本实色不模糊。
-        DialogBlurBehind(enabled = isGlassSurface)
         AdaptiveSheetImpl(
             isTabletUi = isTabletUi,
             enableImplicitDismiss = enableImplicitDismiss,
