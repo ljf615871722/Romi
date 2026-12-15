@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +31,9 @@ import androidx.compose.ui.util.fastForEachIndexed
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.PopupBlurBehind
+import androidx.compose.ui.graphics.luminance
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
@@ -58,11 +62,17 @@ fun TabbedDialog(
 
         Column {
             Row {
-                // 墨卷：标签栏平铺于纸色底，选中指示走全局朱砂红令牌
+                // p63 标签栏透出玻璃弹窗面（不再实色条），
+                // 选中雾玫瑰，与顶底栏同一语言。
                 PrimaryTabRow(
                     modifier = Modifier.weight(1f),
                     selectedTabIndex = pagerState.currentPage,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color.Transparent,
+                    contentColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+                        GlassTokens.RosePrimary
+                    } else {
+                        GlassTokens.RosePrimaryDark
+                    },
                 ) {
                     tabTitles.fastForEachIndexed { index, tab ->
                         Tab(
@@ -99,13 +109,21 @@ private fun MoreMenu(
                 contentDescription = stringResource(MR.strings.label_more),
             )
         }
-        // 墨卷：菜单方角 + 发丝线描边（继承全局形状令牌）
+        // p63 vivo 玻璃菜单：大圆角 + 强透 tint + rim 描边
+        // （Popup 独立窗口降级面，同 AppBar 菜单口径）。
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = GlassTokens.MenuTintAlpha,
+            ),
+            border = BorderStroke(
+                1.dp,
+                Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
+            ),
         ) {
+            PopupBlurBehind()
             content { expanded = false }
         }
     }

@@ -38,6 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.DialogBlurBehind
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
@@ -68,10 +71,24 @@ fun KeywordBlockSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showManage by remember { mutableStateOf(false) }
 
+    // p63 玻璃底弹（短弹窗档）：大圆角 + Dialog tint 强透面；
+    // ModalBottomSheet 独立窗口走降级面，不采 Kyant backdrop。
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(
+            topStart = GlassTokens.DialogCornerRadius,
+            topEnd = GlassTokens.DialogCornerRadius,
+        ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+                GlassTokens.DialogTintAlphaLight
+            } else {
+                GlassTokens.DialogTintAlphaDark
+            },
+        ),
     ) {
+        DialogBlurBehind()
         if (!showManage) {
             KeywordBlockMenu(
                 state = state,

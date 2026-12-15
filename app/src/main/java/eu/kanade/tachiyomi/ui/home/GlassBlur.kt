@@ -1,11 +1,14 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.content.Context
 import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -18,7 +21,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -162,6 +168,128 @@ fun Modifier.glassTopBar(
             )
         },
     )
+}
+
+/**
+ * p63 玻璃弹窗面（规范 §4.2 弹窗档）：同窗浮层传 [backdrop]
+ * 走 Kyant 单引擎真采样（vibrancy + blur20 + lens16 + tint +
+ * 顶部高光 + rim 高光 + 雾玫瑰顶边发丝线）；[backdrop] 为
+ * null 或 SDK<33 走 §4.6 降级面（半透明 tint + 高光 + rim）。
+ *
+ * 禁止把 contentBackdrop 传进 Dialog/Popup 窗口内采样：
+ * 独立窗口坐标系不同，Kyant 按 LayoutCoordinates 对齐会
+ * 跨根抛错（对照实现需 try/catch 兜底才敢用），4.6.98
+ * 自采样闪退的教训同类——结构上不许。AdaptiveSheet 等
+ * Dialog 窗内只用降级面；真采样等弹窗 overlay 化再接。
+ */
+fun Modifier.glassDialogSurface(
+    backdrop: Backdrop?,
+    tint: Color,
+    isLightTheme: Boolean,
+    shape: Shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+): Modifier {
+    val tintAlpha = if (isLightTheme) {
+        GlassTokens.DialogTintAlphaLight
+    } else {
+        GlassTokens.DialogTintAlphaDark
+    }
+    val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
+    val rimAlpha = if (isLightTheme) {
+        GlassTokens.DialogRimAlphaLight
+    } else {
+        GlassTokens.DialogRimAlphaDark
+    }
+    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return this
+            .clip(shape)
+            .background(tint.copy(alpha = tintAlpha), shape)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.10f),
+                        0.35f to Color.Transparent,
+                    ),
+                )
+                drawRect(
+                    color = rose.copy(alpha = GlassTokens.DialogRoseHairlineAlpha),
+                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+                )
+            }
+    }
+    return this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(GlassTokens.DialogBlur.toPx())
+            lens(GlassTokens.DialogLens.toPx(), GlassTokens.DialogLens.toPx())
+        },
+        onDrawSurface = {
+            drawRect(tint.copy(alpha = tintAlpha))
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.10f),
+                    0.35f to Color.Transparent,
+                ),
+            )
+            drawRect(
+                color = Color.White.copy(alpha = rimAlpha),
+                size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+            )
+            drawRect(
+                color = rose.copy(alpha = GlassTokens.DialogRoseHairlineAlpha),
+                topLeft = Offset(0f, 1.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+            )
+        },
+    )
+}
+
+/**
+ * p63 窗口跨窗模糊（Boss：vivo 菜单透底带模糊，不是清透；
+ * 模糊要够，透色不透形，字压得住）。Dialog/Popup 独立
+ * 窗口采不了 Kyant backdrop，改用系统 cross-window blur
+ * （API 31+ FLAG_BLUR_BEHIND + blurBehindRadius，AOSP
+ * 磨砂口径约 80px）：系统把窗口后面的画面糊掉，玻璃面
+ * tint 只透色。设备不支持/省电模式时系统自动忽略，
+ * tint alpha 仍按极端底对比度 ≥4.5 定，不靠模糊保字。
+ * 长文本/阅读设置实色面不调用（滤镜页要看清漫画）。
+ */
+@Composable
+fun DialogBlurBehind(enabled: Boolean = true) {
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val radiusPx = with(LocalDensity.current) { GlassTokens.DialogWindowBlur.roundToPx() }
+    SideEffect {
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply {
+            blurBehindRadius = radiusPx
+        }
+    }
+}
+
+/** Popup（DropdownMenu）版：无 Window，改根 View 的 LayoutParams。 */
+@Composable
+fun PopupBlurBehind() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val view = LocalView.current
+    val radiusPx = with(LocalDensity.current) { GlassTokens.DialogWindowBlur.roundToPx() }
+    SideEffect {
+        runCatching {
+            val root = view.rootView
+            val params = root.layoutParams as? WindowManager.LayoutParams
+                ?: return@runCatching
+            if (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND == 0 ||
+                params.blurBehindRadius != radiusPx
+            ) {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                params.blurBehindRadius = radiusPx
+                val windowManager = view.context
+                    .getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                windowManager.updateViewLayout(root, params)
+            }
+        }
+    }
 }
 
 /**

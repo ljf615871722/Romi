@@ -47,6 +47,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.PopupBlurBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -297,19 +299,30 @@ fun AppBarActions(
             }
         }
 
-        // Fork：溢出菜单改成视频里那种小浮层 — 实色卡片（不透底、不磨砂）、
-        // 每项就是图标 + 文字（去掉 V4.6.17 的主色圆盘）；开关动画是 M3
-        // 默认的从锚点缩放淡入，实色后弹出时不再透出底下内容。
-        // dividerBefore 的项前加分隔线。
+        // p63 vivo 相册菜单感觉（Boss 参考图）：大圆角玻璃菜单、
+        // 透出底图、发丝分隔线、字清晰。Popup 独立窗口不采
+        // Kyant backdrop（跨窗坐标抛错），走降级玻璃面：
+        // MenuTintAlpha 强透白 + rim 描边；真模糊采样等菜单
+        // overlay 化。dividerBefore 的项前加发丝分隔线。
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = GlassTokens.MenuTintAlpha,
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
+            ),
         ) {
+            PopupBlurBehind()
             overflowActions.forEach { action ->
                 if (action.dividerBefore) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
+                    // vivo 发丝分隔线：通栏细线低 alpha。
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
                 }
                 DropdownMenuItem(
                     onClick = {
@@ -325,7 +338,7 @@ fun AppBarActions(
                         }
                     },
                     text = { Text(action.title, fontWeight = FontWeight.Normal) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
         }

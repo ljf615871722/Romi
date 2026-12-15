@@ -122,6 +122,34 @@ internal object GlassTokens {
     // 雾玫瑰点缀：顶栏底边一线玫瑰（≤5% 面积，只这一处）。
     val TopBarRoseHairlineAlpha = 0.30f
 
+    // p63（整站改版第三块）：玻璃弹窗/菜单。规范 §4.2 弹窗
+    // 模糊 16-24 / 折射 12-20 / tint 0.55-0.70 指同窗采样面；
+    // Dialog/Popup 是独立窗口，跨窗采 contentBackdrop 坐标
+    // 不成立（localPositionOf 跨根抛错，对照实现需 try/catch
+    // 兜底），强采有闪退风险。故弹窗窗内走 §4.6 降级面：
+    // tint 0.68/0.78 压在窗口模糊上（透色不透形）（无模糊采样时低
+    // alpha 会透出锐利内容吃字），rim 高光 + 顶部高光 +
+    // 雾玫瑰发丝线给玻璃感（vivo 相册菜单参考：大圆角
+    // 强透白、发丝分隔线、字清晰，Boss 2026-12-15 图）；
+    // 同窗浮层走 glassDialogSurface
+    // Kyant 真采样（blur/lens 下值）。长文本/阅读设置实色，
+    // 不读本组（Boss 2026-12-14 定）。
+    val DialogBlur = 20.dp
+    val DialogLens = 16.dp
+    val DialogTintAlphaLight = 0.68f
+    val DialogTintAlphaDark = 0.78f
+    // 菜单面积小、压锐利内容，tint 再实一档保字。
+    val MenuTintAlpha = 0.70f
+    val DialogCornerRadius = 28.dp
+    // 窗口跨窗模糊半径（Boss：模糊要够，透色不透形）。
+    // AOSP 口径背景模糊 80px 为磨砂感；32dp 在 Boss 机
+    // 约 88px，底图只剩色块认不出形。设备不支持跨窗
+    // 模糊时系统自动忽略，tint 仍保字。
+    val DialogWindowBlur = 32.dp
+    val DialogRimAlphaLight = 0.45f
+    val DialogRimAlphaDark = 0.22f
+    val DialogRoseHairlineAlpha = 0.35f
+
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)
     val RosePrimaryDark = Color(0xFFE3B7BC)

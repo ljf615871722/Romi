@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -62,6 +63,14 @@ fun AdaptiveSheet(
     // 漫画不透出来字才看得清；null 保持玻璃半透明，
     // 只给顶栏/底栏/短弹窗。Boss 2026-12-14 定。
     containerColor: Color? = null,
+    // p63 玻璃弹窗面：app 层按 GlassTokens 算好 tint/rim/
+    // 雾玫瑰发丝线传入（本模块读不到 app token）。长文本
+    // 实色面 isGlassSurface=false，不画高光/rim/发丝线。
+    // Dialog 独立窗口不采 Kyant backdrop（跨窗坐标抛错，
+    // 见 GlassBlur.glassDialogSurface 注释），窗内降级面。
+    isGlassSurface: Boolean = containerColor == null,
+    rimColor: Color = Color.White.copy(alpha = 0.45f),
+    hairlineColor: Color = Color.Transparent,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -102,7 +111,8 @@ fun AdaptiveSheet(
                     .systemBarsPadding()
                     .padding(vertical = 16.dp)
                     .then(modifier),
-                shape = MaterialTheme.shapes.extraLarge,
+                // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
+                shape = RoundedCornerShape(28.dp),
                 color = containerColor
                     ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 content = {
@@ -115,13 +125,24 @@ fun AdaptiveSheet(
                     // covered by its background color; SectionCard's note). Same
                     // white @ 0.10 -> transparent recipe as the bookshelf cards.
                     Box(
-                        modifier = if (containerColor == null) {
+                        modifier = if (isGlassSurface) {
                             Modifier.drawBehind {
+                                // 顶部高光（白 @0.10 渐隐，玻璃配方）。
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0f to Color.White.copy(alpha = 0.10f),
                                         0.35f to Color.Transparent,
                                     ),
+                                )
+                                // rim 高光顶边 + 雾玫瑰发丝线（p63）。
+                                drawRect(
+                                    color = rimColor,
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+                                )
+                                drawRect(
+                                    color = hairlineColor,
+                                    topLeft = Offset(0f, 1.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                                 )
                             }
                         } else {
@@ -207,7 +228,8 @@ fun AdaptiveSheet(
                     )
                     .navigationBarsPadding()
                     .statusBarsPadding(),
-                shape = MaterialTheme.shapes.extraLarge,
+                // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
+                shape = RoundedCornerShape(28.dp),
                 color = containerColor
                     ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 content = {
@@ -218,13 +240,24 @@ fun AdaptiveSheet(
                     // Fork V4.7 (4.6.34): frosted sheet — top highlight on a Box
                     // inside the Surface (see tablet branch note above).
                     Box(
-                        modifier = if (containerColor == null) {
+                        modifier = if (isGlassSurface) {
                             Modifier.drawBehind {
+                                // 顶部高光（白 @0.10 渐隐，玻璃配方）。
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0f to Color.White.copy(alpha = 0.10f),
                                         0.35f to Color.Transparent,
                                     ),
+                                )
+                                // rim 高光顶边 + 雾玫瑰发丝线（p63）。
+                                drawRect(
+                                    color = rimColor,
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+                                )
+                                drawRect(
+                                    color = hairlineColor,
+                                    topLeft = Offset(0f, 1.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                                 )
                             }
                         } else {
