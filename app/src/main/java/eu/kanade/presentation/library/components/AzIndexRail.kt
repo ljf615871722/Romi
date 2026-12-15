@@ -45,8 +45,8 @@ data class AzRailEntry(
  * Surface + RoundedCornerShape(24.dp) + surfaceContainerHigh @ 0.92f；字只用
  * labelSmall（11/14，App 字阶里“徽章数字、极小标注”那级）；颜色只用主题色——
  * 当前字母 primary、平时 onSurface、没有的字母 onSurface 低透明度置灰、
- * 本数 onSurfaceVariant。不写死任何 hex（主题的 primary 就是主紫
- * #6D41C8 / #C9B8F0）。没有新颜色、新圆角、新字号。
+ * 本数 onSurfaceVariant。不写死任何 hex（主题的 primary 现在就是雾玫瑰
+ * #9E5563 / #E3B7BC）。没有新颜色、新圆角、新字号。
  *
  * 手势：点按 + 按住拖动都跳；字母变化时给一次轻震动（TextHandleMove）。
  * 触点纵坐标按实测高度换算成字母序号，屏高变化不用改代码。

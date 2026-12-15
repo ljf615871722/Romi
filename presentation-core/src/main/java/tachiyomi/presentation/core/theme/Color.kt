@@ -1,19 +1,15 @@
 package tachiyomi.presentation.core.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
 /**
- * 枫漫 V4.7：强调色统一到品牌紫。
+ * 枫漫 v3（2026-12-15 书架重做）：强调色统一到雾玫瑰。
  *
- * 原来是琥珀黄（#FFC107 / #FFEB3B），是全 App 里唯一一个不在紫色体系里的强调色，
- * 视觉上跟紫底图标、紫色选中态打架。这里换成与主色同源的紫：
- * 浅色主题用深紫 #6D41C8（够深，能当文字/图标色），深色主题用浅紫 #C9B8F0。
+ * 旧版 V4.7 把这里写死成品牌紫（浅 #6D41C8 / 深 #C9B8F0），默认色板换雾玫瑰后
+ * 这批硬编码没跟着走，书架筛选激活等地方还是紫的。现在直接取主题主色 primary，
+ * 默认色板下就是雾玫瑰（浅 #9E5563 / 深 #E3B7BC），其他可选主题也自动跟随主色。
  */
 val ColorScheme.active: Color
     @Composable
-    get() {
-        return if (isSystemInDarkTheme()) Color(0xFFC9B8F0) else Color(0xFF6D41C8)
-    }
+    get() = primary
