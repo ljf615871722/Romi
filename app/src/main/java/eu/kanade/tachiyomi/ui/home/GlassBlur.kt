@@ -154,7 +154,8 @@ fun GlassTopBarBackdrop(content: @Composable () -> Unit) {
  * p62 玻璃顶栏（Kyant，p60 配方）：磨砂主导（blur 20dp）+ 轻折射
  * （lens 12dp）+ vibrancy，滚动时封面从栏后滑过被模糊折射。
  * 渐进过渡（vivo 思路）：栏面 tint 自上而下渐淡，底边融进
- * 内容不硬切；底边一线雾玫瑰作点缀。tint 浅 0.55 / 深 0.70，
+ * 内容不硬切。p72d：底边雾玫瑰发丝线已按 Boss 要求删除，
+ * 顶栏只留玻璃自身中性高光。tint 浅 0.55 / 深 0.70，
  * 极端封面（纯黑/纯白）下标题对比度 ≥4.5（verify 镜像测算）。
  * SDK < 33 无 RuntimeShader：静态半透明面（同底栏降级口径）。
  */
@@ -171,7 +172,6 @@ fun Modifier.glassTopBar(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return this.background(tint.copy(alpha = 0.85f))
     }
-    val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
     return this.drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(0.dp) },
@@ -195,12 +195,6 @@ fun Modifier.glassTopBar(
                     0f to Color.White.copy(alpha = 0.10f),
                     0.35f to Color.Transparent,
                 ),
-            )
-            // 雾玫瑰底边线（点缀，只这一处）。
-            drawRect(
-                color = rose.copy(alpha = GlassTokens.TopBarRoseHairlineAlpha),
-                topLeft = Offset(0f, size.height - 1.dp.toPx()),
-                size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
             )
         },
     )
@@ -316,10 +310,11 @@ fun Modifier.glassDialogSurface(
     // 可见形只由外层 clip(InsetRoundedShape) 决定，
     // 两形同心、玻璃面铺满裁剪形（含底弧）。
     backdropShape: Shape = shape,
-    // p70 overscan 菜单全周描边：onDrawSurface 的顶边
-    // rim/玫瑰线画在元素 y=0，被内缩 clip 裁掉，底弧
-    // 更无描边，看着没铺满。传内缩量后按裁剪形同心
-    // 画一圈 stroke（含底弧），随 reveal 形变走。
+    // p70 overscan 菜单中性细边：onDrawSurface 的顶边
+    // rim 画在元素 y=0，被内缩 clip 裁掉，底弧更无描边，
+    // 看着没铺满。传内缩量后按裁剪形同心画一圈中性
+    // white 细边（含底弧），随 reveal 形变走；p72d 起
+    // 不再画雾玫瑰发丝线。
     outlineInsetPx: Float? = null,
     outlineCornerPx: Float = 0f,
     outlineRevealLeftPx: Float = 0f,
@@ -349,10 +344,6 @@ fun Modifier.glassDialogSurface(
                         0f to Color.White.copy(alpha = 0.10f),
                         0.35f to Color.Transparent,
                     ),
-                )
-                drawRect(
-                    color = rose.copy(alpha = GlassTokens.DialogRoseHairlineAlpha),
-                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                 )
             }
     }
@@ -396,13 +387,8 @@ fun Modifier.glassDialogSurface(
                 color = Color.White.copy(alpha = rimAlpha),
                 size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
             )
-            drawRect(
-                color = rose.copy(alpha = GlassTokens.DialogRoseHairlineAlpha),
-                topLeft = Offset(0f, 1.dp.toPx()),
-                size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
-            )
-            // p70 全周描边与裁剪形同心同形（含底弧铺满），
-            // 雾玫瑰发丝线，随 reveal 形变。
+            // p72c：菜单边缘只留玻璃自身的中性高光细边（与底栏一致），
+            // 不再画全周雾玫瑰描边；雾玫瑰只留图标/分隔线/克制面雾。
             if (outlineInsetPx != null) {
                 val strokePx = 1.dp.toPx()
                 val left = outlineInsetPx + outlineRevealLeftPx + strokePx / 2f
@@ -412,12 +398,9 @@ fun Modifier.glassDialogSurface(
                     outlineRevealBottomPx - strokePx / 2f
                 if (right > left && bottom > top) {
                     drawRoundRect(
-                        color = rose.copy(
-                            alpha = if (isLightTheme) {
-                                GlassTokens.MenuRoseOutlineAlphaLight
-                            } else {
-                                GlassTokens.MenuRoseOutlineAlphaDark
-                            },
+                        brush = Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = rimAlpha * 0.55f),
+                            1f to Color.White.copy(alpha = rimAlpha * 0.18f),
                         ),
                         topLeft = Offset(left, top),
                         size = androidx.compose.ui.geometry.Size(

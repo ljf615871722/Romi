@@ -120,8 +120,8 @@ internal object GlassTokens {
     val TopBarLens = 12.dp
     val TopBarTintAlphaLight = 0.55f
     val TopBarTintAlphaDark = 0.70f
-    // 雾玫瑰点缀：顶栏底边一线玫瑰（≤5% 面积，只这一处）。
-    val TopBarRoseHairlineAlpha = 0.30f
+    // p72d：顶栏底边雾玫瑰发丝线已按 Boss 要求删除，
+    // 顶栏只留玻璃自身中性高光。
     // p71（Boss：右上按钮改 vivo 相册式玻璃胶囊组，尺寸
     // 适合枫漫不照搬相册大胶囊）：胶囊高 48 与 IconButton
     // 触摸区同高、图标 24 不放大。
@@ -192,13 +192,10 @@ internal object GlassTokens {
     val DialogRimAlphaLight = 0.45f
     val DialogRimAlphaDark = 0.22f
     val DialogRoseHairlineAlpha = 0.35f
-    // p70（Boss：不是粉么，菜单里看不出雾玫瑰）：菜单面
-    // 叠一层玫瑰雾 + 全周雾玫瑰描边 + 图标雾玫瑰，可见
-    // 但克制（面雾 ≤0.12，不艳俗、字对比度不受影响）。
+    // p70/p72c：菜单只留克制玫瑰面雾；全周雾玫瑰描边已按
+    // Boss 4.7.5 反馈删除，边缘改中性玻璃高光细边（底栏同款）。
     val MenuRoseMistAlphaLight = 0.10f
     val MenuRoseMistAlphaDark = 0.12f
-    val MenuRoseOutlineAlphaLight = 0.50f
-    val MenuRoseOutlineAlphaDark = 0.45f
 
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)

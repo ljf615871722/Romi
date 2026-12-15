@@ -1,15 +1,20 @@
 package eu.kanade.presentation.components
 
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -41,6 +46,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,6 +56,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,11 +67,22 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeState
 import eu.kanade.tachiyomi.ui.home.GlassMenuItem
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
@@ -87,6 +105,13 @@ import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import tachiyomi.presentation.core.util.showSoftKeyboard
+
+/**
+ * p72c：胶囊按钮按下气泡的采样源（contentBackdrop + 胶囊玻璃层），
+ * 与底栏指示器的 combinedBackdrop 同构。由 AppBar 在胶囊处 provide；
+ * 无胶囊/非玻璃屏为 null，按钮回落普通 IconButton。
+ */
+private val LocalCapsuleBubbleBackdrop = compositionLocalOf<Backdrop?> { null }
 
 @Composable
 fun AppBar(
@@ -222,29 +247,49 @@ fun AppBar(
                 // 屏（详情/图源未迁）保持原样不套胶囊。高 48
                 // 与触摸区同高，尺寸适合枫漫不照搬相册。
                 if (glassBackdrop != null && glassCapsuleActions) {
-                    Row(
+                    // p72c：胶囊玻璃单独一层并录进 capsuleBackdrop；
+                    // 胶囊内按钮气泡采 content + 胶囊玻璃，与底栏
+                    // 指示器的 combinedBackdrop 同构（单 Kyant 引擎，
+                    // 气泡层在记录层外，不在层内采自己）。
+                    val capsuleBackdrop = rememberLayerBackdrop()
+                    val bubbleBackdrop = rememberCombinedBackdrop(
+                        glassBackdrop,
+                        capsuleBackdrop,
+                    )
+                    Box(
                         modifier = Modifier
                             .padding(end = 8.dp)
-                            .height(GlassTokens.TopBarCapsuleHeight)
-                            .glassActionCapsule(
-                                glassBackdrop,
-                                isLightTheme = isLightTheme,
-                            )
-                            .padding(horizontal = 2.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            .height(GlassTokens.TopBarCapsuleHeight),
                     ) {
-                        // p72 与底栏选中态同一雾玫瑰：胶囊内图标统一
-                        // RoseIcon 浅/深，克制不艳俗（filter 激活色仍优先）。
-                        CompositionLocalProvider(
-                            LocalContentColor provides (
-                                if (isLightTheme) {
-                                    GlassTokens.RoseIconLight
-                                } else {
-                                    GlassTokens.RoseIconDark
-                                }
-                            ),
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .layerBackdrop(capsuleBackdrop)
+                                .glassActionCapsule(
+                                    glassBackdrop,
+                                    isLightTheme = isLightTheme,
+                                ),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            actions()
+                            // p72 与底栏选中态同一雾玫瑰：胶囊内图标统一
+                            // RoseIcon 浅/深，克制不艳俗（filter 激活色仍优先）。
+                            CompositionLocalProvider(
+                                LocalContentColor provides (
+                                    if (isLightTheme) {
+                                        GlassTokens.RoseIconLight
+                                    } else {
+                                        GlassTokens.RoseIconDark
+                                    }
+                                ),
+                                LocalCapsuleBubbleBackdrop provides bubbleBackdrop,
+                            ) {
+                                actions()
+                            }
                         }
                     }
                 } else {
@@ -303,7 +348,6 @@ fun AppBarActions(
     actions: List<AppBar.AppBarAction>,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
     actions.filterIsInstance<AppBar.Action>().map {
         TooltipBox(
@@ -316,16 +360,13 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
+            CapsuleActionIcon(
+                icon = it.icon,
+                contentDescription = it.title,
                 onClick = it.onClick,
                 enabled = it.enabled,
-            ) {
-                Icon(
-                    imageVector = it.icon,
-                    tint = it.iconTint ?: LocalContentColor.current,
-                    contentDescription = it.title,
-                )
-            }
+                tint = it.iconTint ?: LocalContentColor.current,
+            )
         }
     }
 
@@ -335,11 +376,6 @@ fun AppBarActions(
     val glassMenuHost = LocalGlassMenuHost.current
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
     val menuOpen = glassMenuHost?.items != null || showMenu
-    val buttonScale by animateFloatAsState(
-        targetValue = if (menuOpen) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "menuButtonScale",
-    )
     if (overflowActions.isNotEmpty()) {
         TooltipBox(
             positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -351,7 +387,9 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
+            CapsuleActionIcon(
+                icon = MaterialSymbols.Rounded.MoreVert,
+                contentDescription = stringResource(MR.strings.action_menu_overflow_description),
                 onClick = {
                     if (glassMenuHost != null) {
                         glassMenuHost.show(
@@ -369,38 +407,11 @@ fun AppBarActions(
                         showMenu = !showMenu
                     }
                 },
-                modifier = Modifier
-                    .onGloballyPositioned {
-                        menuAnchor = it.boundsInWindow()
-                    }
-                    // p67 vivo：菜单按钮本身是玻璃泡，菜单展开
-                    // 时泡面亮起、图标微胀，随菜单形变呼应。
-                    .graphicsLayer {
-                        val s = buttonScale
-                        scaleX = s
-                        scaleY = s
-                    }
-                    .background(
-                        // p72 与底栏按下态同一高光口径（浅黑/深白 0.10），
-                        // 不再用 M3 surfaceContainerHigh 圆片，免得胶囊里
-                        // 出现一块不同质感的实色。
-                        color = if (menuOpen) {
-                            if (isLightTheme) {
-                                Color.Black.copy(alpha = 0.10f)
-                            } else {
-                                Color.White.copy(alpha = 0.10f)
-                            }
-                        } else {
-                            Color.Transparent
-                        },
-                        shape = CircleShape,
-                    ),
-            ) {
-                Icon(
-                    MaterialSymbols.Rounded.MoreVert,
-                    contentDescription = stringResource(MR.strings.action_menu_overflow_description),
-                )
-            }
+                modifier = Modifier.onGloballyPositioned {
+                    menuAnchor = it.boundsInWindow()
+                },
+                selected = menuOpen,
+            )
         }
 
         // p64 单层菜单（Boss 4.7 截图双层+全屏糊，三方会诊）：
@@ -450,6 +461,133 @@ fun AppBarActions(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * p72c 胶囊按钮：按下/展开气泡与底栏 LiquidBottomTabs 指示器
+ * 同一套配方——同胶囊形、同黑/白 0.10 底、同 Highlight.Default、
+ * 同 lens(10dp/14dp, chromatic) + shadow + innerShadow、同 1.4
+ * 按下缩放；图标 1.2 缩放（同底栏 tab 内容）。选中态（菜单展开）
+ * 保持 0.10 底气泡，不再另画 M3 圆片。气泡采 combinedBackdrop
+ * （content + 胶囊玻璃层），与底栏指示器同源；无胶囊时回落
+ * 普通 IconButton。
+ */
+@Composable
+private fun CapsuleActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = LocalContentColor.current,
+    selected: Boolean = false,
+) {
+    val bubbleBackdrop = LocalCapsuleBubbleBackdrop.current
+    if (bubbleBackdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+            )
+        }
+        return
+    }
+
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val bubbleVisible by animateFloatAsState(
+        targetValue = if (selected || isPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "capsuleBubbleVisible",
+    )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "capsuleBubblePress",
+    )
+    Box(
+        modifier = modifier.size(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 不活跃时不组合气泡：drawBackdrop 即使填充透明也会把
+        // combined layer 再画一遍，静止态会出现一块重复玻璃。
+        if (bubbleVisible > 0.01f || pressProgress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .drawBackdrop(
+                        backdrop = bubbleBackdrop,
+                        shape = { RoundedCornerShape(percent = 50) },
+                        effects = {
+                            lens(
+                                10f.dp.toPx() * pressProgress,
+                                14f.dp.toPx() * pressProgress,
+                                chromaticAberration = true,
+                            )
+                        },
+                        highlight = {
+                            Highlight.Default.copy(alpha = pressProgress * bubbleVisible)
+                        },
+                        shadow = { Shadow(alpha = pressProgress * bubbleVisible) },
+                        innerShadow = {
+                            InnerShadow(
+                                radius = 8f.dp * pressProgress,
+                                alpha = pressProgress * bubbleVisible,
+                            )
+                        },
+                        layerBlock = {
+                            val bubbleScale = lerp(1f, 1.4f, pressProgress)
+                            scaleX = bubbleScale
+                            scaleY = bubbleScale
+                        },
+                        onDrawSurface = {
+                            drawRect(
+                                color = if (isLightTheme) {
+                                    Color.Black.copy(alpha = 0.10f)
+                                } else {
+                                    Color.White.copy(alpha = 0.10f)
+                                },
+                                alpha = bubbleVisible * (1f - pressProgress),
+                            )
+                            drawRect(
+                                color = Color.Black.copy(alpha = 0.03f),
+                                alpha = pressProgress * bubbleVisible,
+                            )
+                        },
+                    ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .graphicsLayer {
+                    val iconScale = lerp(1f, 1.2f, pressProgress)
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    alpha = if (enabled) 1f else 0.38f
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+            )
         }
     }
 }
