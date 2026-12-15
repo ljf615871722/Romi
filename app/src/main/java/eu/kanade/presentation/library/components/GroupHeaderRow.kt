@@ -21,8 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -71,16 +69,6 @@ fun GroupHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .background(colors.surfaceContainerLow)
-            .drawBehind {
-                // 吸顶条底部细分隔线，和下面卡片区分开。
-                val stroke = 1.dp.toPx()
-                drawLine(
-                    color = colors.outlineVariant.copy(alpha = 0.6f),
-                    start = Offset(0f, size.height - stroke / 2),
-                    end = Offset(size.width, size.height - stroke / 2),
-                    strokeWidth = stroke,
-                )
-            }
             .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
         // 折叠箭头：淡雾玫瑰液态玻璃圆钮（30dp），点按区 ≥44dp 高。
