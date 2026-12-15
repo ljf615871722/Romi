@@ -73,7 +73,6 @@ import eu.kanade.presentation.theme.GlassTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.sign
 
 @Composable
@@ -106,6 +105,9 @@ fun LiquidBottomTabs(
         val tabWidth = with(density) {
             (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
         }
+        // 高光层 Row 的绘制坐标从外框算起，内容区四周有 4dp padding，
+        // 计算高光圆心时要补回来（否则比选中格中心偏左 4dp）。
+        val edgePaddingPx = with(density) { 4.dp.toPx() }
 
         val offsetAnimation = remember { Animatable(0f) }
         val panelOffset by remember(density) {
@@ -159,7 +161,13 @@ fun LiquidBottomTabs(
         LaunchedEffect(selectedTabIndex) {
             snapshotFlow { selectedTabIndex() }
                 .collectLatest { index ->
-                    currentIndex = index
+                    // 外部切页（点 tab / 事件总线）且指示器还没到位时，才由这里
+                    // 同步并吸附；拖拽落点已在 onDragStopped 里设好 currentIndex
+                    // 并 animateToValue，避免同一次切换吸附两遍产生二次脉冲。
+                    if (currentIndex != index) {
+                        currentIndex = index
+                        dampedDragAnimation.animateToValue(index.toFloat())
+                    }
                 }
         }
 
@@ -167,18 +175,21 @@ fun LiquidBottomTabs(
             snapshotFlow { currentIndex }
                 .drop(1)
                 .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
                     onTabSelected(index)
                 }
         }
 
-        val interactiveHighlight = remember(animationScope) {
+        val interactiveHighlight = remember(animationScope, isLtr, tabWidth, edgePaddingPx) {
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, offset ->
+                    val raw = (dampedDragAnimation.value + 0.5f) * tabWidth
                     Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
+                        if (isLtr) {
+                            edgePaddingPx + raw + panelOffset
+                        } else {
+                            size.width - edgePaddingPx - raw + panelOffset
+                        },
                         size.height / 2f
                     )
                 }

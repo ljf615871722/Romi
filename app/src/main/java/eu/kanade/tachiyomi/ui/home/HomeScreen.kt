@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -333,7 +334,7 @@ fun HomeScreen() {
         // nothing to blur. The tab content fills the whole
         // window (inner screens handle their own status-bar
         // insets) and the glass bar floats over it: each inner
-        // list carries +BottomBarReservePadding (84dp) at the
+        // list carries +BottomBarReservePadding (78dp) at the
         // bottom, so the last row scrolls clear of the pill
         // while covers slide behind the glass; the bar still
         // hides while selecting, via the same showBottomNav
@@ -361,6 +362,10 @@ fun HomeScreen() {
                     .align(Alignment.BottomCenter)
                     // p56/p59：指示器鼓起溢出栏高，显隐动画层不裁剪。
                     .graphicsLayer { clip = false }
+                    // 2026-12-15 检查修复：底栏要避让系统导航栏/手势条再留 12dp。
+                    // 内屏列表的 Scaffold contentPadding 已含导航栏 inset，故
+                    // BottomBarReservePadding 只补底栏自身高度，不重复加 inset。
+                    .navigationBarsPadding()
                     .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
                     .padding(bottom = BottomBarBottomMargin),
             ) {
@@ -493,6 +498,7 @@ private fun LiquidGlassBottomBar(
             val selected = tabNavigator.current == tab
             val title = tab.options(selected).title
             LiquidBottomTab(
+                selected = selected,
                 onClick = {
                     if (!selected) {
                         tabNavigator.replaceAll(tab)

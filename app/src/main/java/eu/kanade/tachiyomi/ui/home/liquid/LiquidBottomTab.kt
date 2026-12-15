@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal val LocalLiquidBottomTabScale =
@@ -39,18 +41,22 @@ internal val LocalLiquidBottomTabShowsBadge =
 fun RowScope.LiquidBottomTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scale = LocalLiquidBottomTabScale.current
+    val isSelected = selected
     Column(
         modifier
             .clip(RoundedCornerShape(percent = 50))
+            // 2026-12-15 检查修复：不再 indication = null。未选中的 tab 命中不到
+            // 指示器手势，之前按下没有任何反馈；改走主题 LocalIndication（雾玫瑰
+            // 轻反馈，无灰波纹），同时补 selected 语义供 TalkBack 播报。
             .clickable(
-                interactionSource = null,
-                indication = null,
                 role = Role.Tab,
                 onClick = onClick
             )
+            .semantics { this.selected = isSelected }
             .fillMaxHeight()
             .weight(1f)
             .graphicsLayer {
