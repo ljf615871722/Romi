@@ -347,7 +347,7 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 
 ### 1. 单一 token 与组件入口
 
-- 新增 `presentation/theme/FengmanTokens.kt`：间距（4/8/12/16/24/32）、圆角（标签 8 / 输入 12 / 封面 12 / 卡片 16 / 弹窗 28 / 胶囊全圆）、尺寸（触控 44、芯片图标 18、芯片高 32）、动效（按压 90/140ms、反馈 120ms、Tab 200ms）、雾玫瑰色板与玻璃透明度、品牌/阅读器功能色。
+- 新增 `presentation/theme/FengmanTokens.kt`：间距（4/8/12/16/24/32）、圆角（标签 8 / 输入 12 / 封面 12 / 卡片 16 / 弹窗 28 / 胶囊全圆）、尺寸（触控 44、芯片图标 18、芯片高 32）、动效（三档 120/200/300ms；按压 90/140ms 为例外，底栏指示器保持 spring）、雾玫瑰色板与玻璃透明度、品牌/阅读器功能色。
 - `GlassTokens` / `BookshelfTokens` 的颜色、圆角、间距值全部改为引用 `FengmanTokens`（值不变，调用方零改动）；`AppShapes`、`RoseIndication`、`TachiyomiTheme` 的按压透明度与时长也改读 token。
 - 新增组件层 `presentation/components/`：
   - `FengmanCard`：奶油实色卡（surfaceContainerLow + 16dp + 0.5dp 淡描边），已替换 `CategoryListItem`、`MigrationConfigScreen`、`ExtensionStoresContent`、`SourcesScreen` 里的 `ElevatedCard`/手写卡片。
@@ -401,3 +401,24 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - 设计守门脚本新增规则：禁止 `roseLiquidGlass` / `RoseGlass` 出现，防止再引入。
   - 规范第 0/1/2 节同步改为“只有记录层外真采样玻璃，内容层内一律实色”。
 - 4.7.12 本地 7 个提交（含本次修正），未推未编译。
+
+---
+
+## 动效 token（M4，Boss 2026-12-15 21:14 定）
+
+### 三档固定时长（只给非按压的过渡）
+- `Motion.InstantMs = 120`：即时档，小状态切换（开关、芯片选中、图标态变化）。
+- `Motion.StandardMs = 200`：标准档，常规过渡（页签淡入淡出、列表/内容显隐）。
+- `Motion.EmphasizedMs = 300`：强调档，大过渡（弹窗、底部面板、列表展开）。
+
+### 例外：按压反馈不归入三档
+- `Motion.PressInMs = 90` / `Motion.PressOutMs = 140`，只由 `RosePressIndication` 使用。
+- 按压不是“即时档”，也不拿 `InstantMs` 去改按压；两者各管各的，避免打架。
+
+### 不动：底栏指示器
+- 底栏指示器（`DampedDragAnimation` / `LiquidBottomTabs`）是指针驱动的**弹簧回弹**，已验收通过。
+- **不映射到任何固定时长 token，不改成 tween**；本轮及后续动效整理都不动这块。
+
+### 未做 / 待定
+- 系统“减少动态效果”降级本轮未接入（Boss 未拍板降级方式）；后续要加时只影响上表三档固定时长与按压淡入淡出，底栏弹簧按原样保留。
+- 存量零散 `tween(200)` 等本地时长暂不逐处替换，后续改到对应页面时再换 `StandardMs`。

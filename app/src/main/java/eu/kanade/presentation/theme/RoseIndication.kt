@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
  * 枫漫规范 v1 §5：全局统一的轻按压反馈。
  *
  * 替换 Foundation 的默认灰 ripple（LocalIndication）：按下时在当前点击区叠一层
- * 很淡的雾玫瑰圆角色块（约 90ms 淡入、140ms 淡出），不扩散、不铺灰、不遮挡内容。
+ * 很淡的雾玫瑰圆角色块，不扩散、不铺灰、不遮挡内容。
+ * 时长：90ms 淡入 / 140ms 淡出——这是按压专用例外，不套用 Motion 的 120/200/300 三档。
  * Material3 组件内部显式调用的 ripple() 走 LocalRippleConfiguration（同色低透明度），
  * 两套反馈颜色一致。
  */

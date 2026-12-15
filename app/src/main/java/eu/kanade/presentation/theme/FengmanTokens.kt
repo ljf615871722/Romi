@@ -57,12 +57,29 @@ object FengmanTokens {
         const val OutlineAlpha = 0.5f
     }
 
+    /**
+     * 动效 token（M4，Boss 2026-12-15 21:14 定）：
+     *
+     * 一、三档固定时长——只给非按压的过渡用：
+     * - [InstantMs] 120ms：小状态切换（开关、芯片选中、小图标态变化）。
+     * - [StandardMs] 200ms：常规过渡（页签淡入淡出、列表/内容显隐）。
+     * - [EmphasizedMs] 300ms：大过渡（弹窗、底部面板、列表展开）。
+     *
+     * 二、按压反馈是明确例外，不归入上面三档：
+     * - [PressInMs] 90ms / [PressOutMs] 140ms 只由 `RosePressIndication` 使用；
+     *   别把它当“即时档”或拿去套别的过渡。
+     *
+     * 三、底栏指示器不是固定时长：`DampedDragAnimation` / `LiquidBottomTabs`
+     *    走弹簧回弹（spring），已验收，禁止为了套档位改成 tween。
+     */
     object Motion {
+        const val InstantMs = 120
+        const val StandardMs = 200
+        const val EmphasizedMs = 300
+
+        // 按压反馈专用（例外，不参与三档）
         const val PressInMs = 90
         const val PressOutMs = 140
-        const val FeedbackMs = 120
-        const val TabFadeMs = 200
-        const val StandardMs = 200
     }
 
     // ── 雾玫瑰色板（默认主题 TachiyomiColorScheme 同源） ──
