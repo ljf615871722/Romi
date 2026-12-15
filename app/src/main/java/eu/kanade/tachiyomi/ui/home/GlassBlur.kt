@@ -168,13 +168,7 @@ fun Modifier.glassTopBar(
         return this.background(tint.copy(alpha = 0.85f))
     }
     val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
-    // p66：玻璃面下垫全幅 tint。采样模糊在元素边缘约一个
-    // blur 半径内衰减，中心与边缘带明暗阶跃成一层内框
-    // （Boss 4.7.1 截图 inset≈20dp=旧 blur 半径）；垫底
-    // 填平边缘带，面层 tint 相应降档，中心总浓度不变。
-    return this
-        .background(tint.copy(alpha = tintAlpha * 0.6f), shape)
-        .drawBackdrop(
+    return this.drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(0.dp) },
         effects = {
@@ -183,7 +177,7 @@ fun Modifier.glassTopBar(
             lens(GlassTokens.TopBarLens.toPx(), GlassTokens.TopBarLens.toPx())
         },
         onDrawSurface = {
-            drawRect(tint.copy(alpha = tintAlpha * 0.55f))
+            drawRect(tint.copy(alpha = tintAlpha))
             // 渐进：顶部多压一层 tint 向下渐淡，底边融进内容。
             drawRect(
                 brush = Brush.verticalGradient(
