@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -18,7 +17,6 @@ import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +32,7 @@ import mihon.core.navigation.SupportUsRoute
 import mihon.presentation.core.util.isTabletUi
 
 @Composable
-fun MoreTab() {
+fun MoreRouteScreen() {
     val navigator = LocalNavigator.current
     val isTabletUi = isTabletUi()
     val viewModel = metroViewModel<MoreViewModel>()
@@ -54,11 +52,8 @@ fun MoreTab() {
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
+        onNavigateUp = navigator::pop,
     )
-
-    ResultEffect<Unit>(resultKey = TopLevelRoute.More.reselectEventKey) {
-        navigator.openSettings(twoPane = isTabletUi)
-    }
 }
 
 @Inject

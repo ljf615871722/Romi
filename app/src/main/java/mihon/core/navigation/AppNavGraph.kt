@@ -40,6 +40,7 @@ import eu.kanade.tachiyomi.ui.library.AuthorScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialog
+import eu.kanade.tachiyomi.ui.more.MoreRouteScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
@@ -52,6 +53,10 @@ import mihon.feature.upcoming.UpcomingScreen
 fun EntryProviderScope<NavKey>.appEntries() {
     entry<HomeRoute> {
         HomeScreen()
+    }
+    // 枫漫 4.7.12：更多页从顶层 Tab 改为普通二级页（根导航 push）。
+    entry<MoreRoute> {
+        MoreRouteScreen()
     }
     entry<DeepLinkRoute> { route ->
         DeepLinkScreen(route.query)

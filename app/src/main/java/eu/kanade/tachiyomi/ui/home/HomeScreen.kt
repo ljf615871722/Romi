@@ -77,7 +77,6 @@ import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabShowsBadge
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
-import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.Serializable
@@ -86,6 +85,7 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import mihon.core.navigation.MoreRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
@@ -164,19 +164,6 @@ sealed interface TopLevelRoute : NavKey {
             val exit = AnimatedImageVector.animatedVectorResource(R.drawable.animated_browse_exit)
             return TabOptions(
                 title = stringResource(MR.strings.browse),
-                icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
-            )
-        }
-    }
-
-    @Serializable
-    data object More : TopLevelRoute {
-        @Composable
-        override fun options(isSelected: Boolean): TabOptions {
-            val enter = AnimatedImageVector.animatedVectorResource(R.drawable.animated_more_enter)
-            val exit = AnimatedImageVector.animatedVectorResource(R.drawable.animated_more_exit)
-            return TabOptions(
-                title = stringResource(MR.strings.label_more),
                 icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
             )
         }
@@ -285,9 +272,6 @@ fun HomeScreen() {
                 entry<TopLevelRoute.Browse> {
                     BrowseTab()
                 }
-                entry<TopLevelRoute.More> {
-                    MoreTab()
-                }
             },
         )
     }
@@ -375,37 +359,44 @@ fun HomeScreen() {
             GlassMenuOverlay(glassMenuHost, contentBackdrop)
         }
     }
-    ResultEffect<TabEvent> {
-        val route = when (it) {
+    ResultEffect<TabEvent> { event ->
+        // 枫漫 4.7.12：更多页不再是顶层 Tab（原 TopLevelRoute.More），
+        // 改成根导航上的普通二级页 push；快捷方式「下载」保持
+        // 更多 → 下载队列 的返回栈，回退先回更多页再回当前 Tab。
+        if (event is TabEvent.More) {
+            navigator.push(MoreRoute)
+            if (event.toDownloads) {
+                navigator.push(DownloadQueueRoute)
+            }
+            return@ResultEffect
+        }
+        val route = when (event) {
             is TabEvent.Library -> {
-                if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
+                if (event.query != null) resultEventBus.sendResult(LibrarySearchEvent(event.query))
                 TopLevelRoute.Library
             }
             is TabEvent.LibraryTagGroup -> {
                 resultEventBus.sendResult(
-                    LibraryTagGroupEvent(it.tag, it.mangaId, it.mangaTitle, it.sourceId),
+                    LibraryTagGroupEvent(event.tag, event.mangaId, event.mangaTitle, event.sourceId),
                 )
                 TopLevelRoute.Library
             }
             is TabEvent.LibraryOpenCategory -> {
-                resultEventBus.sendResult(LibraryOpenCategoryEvent(it.categoryId))
+                resultEventBus.sendResult(LibraryOpenCategoryEvent(event.categoryId))
                 TopLevelRoute.Library
             }
             TabEvent.Updates -> TopLevelRoute.Updates
             TabEvent.History -> TopLevelRoute.History
             is TabEvent.Browse -> {
-                if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
+                if (event.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
                 TopLevelRoute.Browse
             }
-            is TabEvent.More -> TopLevelRoute.More
+            is TabEvent.More -> return@ResultEffect
         }
         tabNavigator.replaceAll(route)
 
-        if (it is TabEvent.Library && it.mangaIdToOpen != null) {
-            navigator.push(MangaRoute(it.mangaIdToOpen))
-        }
-        if (it is TabEvent.More && it.toDownloads) {
-            navigator.push(DownloadQueueRoute)
+        if (event is TabEvent.Library && event.mangaIdToOpen != null) {
+            navigator.push(MangaRoute(event.mangaIdToOpen))
         }
     }
 }
@@ -476,6 +467,8 @@ private fun LiquidGlassBottomBar(
     // lambda 固定身份：LiquidBottomTabs 以 selectedTabIndex 为
     // remember/LaunchedEffect 的 key，每次重组换新 lambda 会
     // 重置其内部 currentIndex。
+    // 枫漫 4.7.12：TopLevelRoute 只剩底栏这 4 个 Tab，TABS 全量覆盖，
+    // 正常运行下 indexOf 必命中；coerceAtLeast(0) 仅作越界防御。
     val selectedTabIndex = remember(tabNavigator) {
         { TABS.indexOf(tabNavigator.current).coerceAtLeast(0) }
     }
@@ -559,8 +552,6 @@ private fun tabIcon(tab: TopLevelRoute, selected: Boolean): androidx.compose.ui.
     TopLevelRoute.Updates -> if (selected) Icons.Filled.Notifications else Icons.Outlined.NotificationsNone
     TopLevelRoute.History -> if (selected) Icons.Filled.History else Icons.Outlined.History
     TopLevelRoute.Browse -> if (selected) Icons.Filled.TravelExplore else Icons.Outlined.TravelExplore
-
-    else -> if (selected) Icons.Filled.CollectionsBookmark else Icons.Outlined.CollectionsBookmark
 }
 
 @Composable
@@ -584,7 +575,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
                     .collectLatest { value = it }
             }
 
-            else -> value = 0
+            is TopLevelRoute.Library, is TopLevelRoute.History -> value = 0
         }
     }
     if (count <= 0) return null
@@ -606,7 +597,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
                     count,
                 )
 
-                else -> null
+                is TopLevelRoute.Library, is TopLevelRoute.History -> null
             }
             Text(
                 text = count.toString(),
@@ -655,8 +646,9 @@ private val spec = materialFadeThroughIn(
     durationMillis = TabFadeDuration,
 ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
 
-// 4 个 tab：Feed 已删，更多移到书架右上角 ⋮ 菜单（设置）；
-// MoreTab 不在底栏，只经 TabEvent.More（LibraryTab 设置入口 / 快捷方式）切入。
+// 4 个 tab：Feed 已删，「更多」4.7.12 起不再是顶层 Tab，改为根导航的
+// 普通二级页 MoreRoute（书架右上角 ⋮ 菜单 / 快捷方式 push 进来）。
+// TopLevelRoute 与 TABS 一一对应，底栏选中索引不会再有找不到的路由。
 private val TABS: List<TopLevelRoute> = listOf(
     TopLevelRoute.Library,
     TopLevelRoute.Updates,

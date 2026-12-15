@@ -22,9 +22,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
+import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
-import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
+import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
@@ -62,10 +64,14 @@ fun MoreScreen(
     onClickSettings: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
+    onNavigateUp: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var showQrCode by remember { mutableStateOf(false) }
+    // 枫漫 4.7.12：更多页改为普通二级页后需要返回箭头与玻璃顶栏；
+    // 列表仍是顶栏的模糊采样源（同 StatsScreen 的做法）。
+    val glassHazeState = rememberGlassHazeState()
 
     if (showQrCode) {
         val qrBitmap = remember {
@@ -104,9 +110,21 @@ fun MoreScreen(
         )
     }
 
-    Scaffold { contentPadding ->
-        // p62：More 无顶栏采样，只录 content 供底栏采样不 stale。
-        Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(
+                title = stringResource(MR.strings.label_more),
+                navigateUp = onNavigateUp,
+                scrollBehavior = scrollBehavior,
+                hazeState = glassHazeState,
+            )
+        },
+    ) { contentPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(glassHazeState),
+        ) {
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
                 LogoHeader(
