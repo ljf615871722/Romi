@@ -38,7 +38,7 @@ fun FengmanChip(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = colors.surfaceContainerLow,
             labelColor = colors.onSurfaceVariant,
-            leadingIconColor = colors.onSurfaceVariant,
+            iconColor = colors.onSurfaceVariant,
             selectedContainerColor = colors.primaryContainer,
             selectedLabelColor = colors.onPrimaryContainer,
             selectedLeadingIconColor = colors.onPrimaryContainer,

@@ -40,7 +40,7 @@ object FengmanTokens {
         val CoverShape = RoundedCornerShape(Cover)
         val DialogShape = RoundedCornerShape(Dialog)
         val PillShape = RoundedCornerShape(percent = 50)
-        val CircleShape = CircleShape
+        val CircleShape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.CircleShape
     }
 
     object Sizing {
