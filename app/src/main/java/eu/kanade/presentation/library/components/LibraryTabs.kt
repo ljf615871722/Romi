@@ -12,15 +12,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
@@ -71,7 +72,10 @@ internal fun LibraryTabs(
                 }
                 Column(
                     modifier = Modifier
-                        .clickable { onTabItemClick(index) }
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                        ) { onTabItemClick(index) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -96,8 +100,18 @@ internal fun LibraryTabs(
                 }
             }
         }
-        TextButton(onClick = onShowAllCategories) {
-            Text(text = "全部分组")
-        }
+        Text(
+            text = "全部分组",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClick = onShowAllCategories,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }

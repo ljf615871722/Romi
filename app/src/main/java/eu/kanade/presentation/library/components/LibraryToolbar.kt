@@ -1,6 +1,5 @@
 package eu.kanade.presentation.library.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -50,6 +49,7 @@ import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.clickableNoIndication
 import tachiyomi.presentation.core.theme.active
 
 @Composable
@@ -142,7 +142,7 @@ private fun LibraryRegularToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = if (onClickTitle != null) {
                     Modifier
-                        .clickable(onClick = onClickTitle)
+                        .clickableNoIndication(onClick = onClickTitle)
                         .semantics {
                             contentDescription = "选择分组"
                             role = Role.Button
