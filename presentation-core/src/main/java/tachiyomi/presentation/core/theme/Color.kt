@@ -2,6 +2,7 @@ package tachiyomi.presentation.core.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 
 /**
  * 枫漫 v3（2026-12-15 书架重做）：强调色统一到雾玫瑰。
