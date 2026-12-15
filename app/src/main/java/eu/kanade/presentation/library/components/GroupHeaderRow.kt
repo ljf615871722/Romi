@@ -60,7 +60,7 @@ fun GroupHeaderRow(
             // Fork V4.7 (4.6.34): frosted group header — surface 0.85 + top
             // highlight, same hand-drawn recipe as the bookshelf cards. No Haze:
             // headers are sticky and numerous; per-header blur would cost scrolling.
-            .background(colors.surfaceContainerLow.copy(alpha = 0.85f))
+            .background(colors.surfaceContainerLow)
             .frostedTopHighlight()
             .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     ) {

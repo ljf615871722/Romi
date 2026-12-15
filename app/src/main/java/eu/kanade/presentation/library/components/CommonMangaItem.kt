@@ -45,8 +45,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.BookshelfTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -56,8 +56,9 @@ import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
 object CommonMangaItemDefaults {
-    val GridHorizontalSpacer = 4.dp
-    val GridVerticalSpacer = 4.dp
+    // 书架块：间距单点走 BookshelfTokens（spacer 4 + 卡内 4 = 视觉 gutter 12）。
+    val GridHorizontalSpacer = BookshelfTokens.GridSpacer
+    val GridVerticalSpacer = BookshelfTokens.GridSpacer
 
     @Suppress("ConstPropertyName")
     const val BrowseFavoriteCoverAlpha = 0.34f
@@ -102,6 +103,7 @@ fun MangaCompactGridItem(
                         .fillMaxWidth()
                         .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                     data = coverData,
+                    shape = RoundedCornerShape(BookshelfTokens.CoverRadius),
                 )
             },
             badgesStart = coverBadgeStart,
@@ -137,7 +139,7 @@ private fun BoxScope.CoverTextOverlay(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(RoundedCornerShape(bottomStart = BookshelfTokens.CoverRadius, bottomEnd = BookshelfTokens.CoverRadius))
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
@@ -209,6 +211,7 @@ fun MangaComfortableGridItem(
                             .fillMaxWidth()
                             .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                         data = coverData,
+                        shape = RoundedCornerShape(BookshelfTokens.CoverRadius),
                     )
                 },
                 badgesStart = coverBadgeStart,
@@ -261,7 +264,7 @@ private fun MangaGridCover(
                     .padding(4.dp)
                     .align(Alignment.TopStart)
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(content = badgesStart)
@@ -274,7 +277,7 @@ private fun MangaGridCover(
                     .padding(4.dp)
                     .align(Alignment.TopEnd)
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(content = badgesEnd)
@@ -291,11 +294,11 @@ private fun GridItemTitle(
     modifier: Modifier = Modifier,
     maxLines: Int = 2,
 ) {
+    // 书架块：书名走 titleSmall（14/20 Medium，v3 规范卡片书名档），
+    // 不再硬编码 12sp 与字阶打架。
     Text(
         modifier = modifier,
         text = title,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
         minLines = minLines,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -328,35 +331,28 @@ private fun GridItemSelectable(
     Box(
         modifier = modifier
             .scale(scale)
-            // Fork V4.6.18：封面卡片 24dp -> 28dp，加 8dp 柔和阴影 + 1dp 细描边。
-            .shadow(8.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp))
-            // Fork V4.6.20：卡片加 surface 底色。之前卡片是透明的，阴影的灰色会从标题区
-            // 这种透明地方透出来，标题那条就显得像贴了个白块；有了底色整张卡片一个颜色。
-            // Fork V4.7：磨砂卡片 — 表面改半透明（0.85）+ 顶部高光（白 @ 0.10 向下淡出）。
-            // 不用 Haze：卡片随内容滚动，每张卡跑模糊会成倍增加采样成本，把 V3.7 修好
-            // 的滚动卡顿带回来（BiliPai 同款做法，GlassBlur.kt 的注释也这么说）。
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-            .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.10f),
-                        0.35f to Color.Transparent,
-                    ),
-                )
-            }
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+            // 书架块（v3）：卡片实色 surfaceContainerLow、圆角 16、轻阴影。
+            // 旧 28dp 大圆角 + 半透明磨砂 + 顶部高光是假玻璃，与「书架卡片
+            // 实色」定版冲突，删除；玻璃只给顶栏/底栏/弹窗导航层。
+            .shadow(BookshelfTokens.CardShadow, RoundedCornerShape(BookshelfTokens.CardRadius))
+            .clip(RoundedCornerShape(BookshelfTokens.CardRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(BookshelfTokens.CardRadius),
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
-            .padding(4.dp),
+            .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.primaryContainer)
+            .padding(BookshelfTokens.CardInnerPadding),
     ) {
         val contentColor = if (isSelected) {
-            MaterialTheme.colorScheme.onSecondary
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             LocalContentColor.current
         }
@@ -404,6 +400,7 @@ fun MangaListItem(
                 .fillMaxHeight()
                 .alpha(coverAlpha),
             data = coverData,
+            shape = RoundedCornerShape(BookshelfTokens.CoverRadius),
         )
         Text(
             text = title,
@@ -438,7 +435,7 @@ private fun ContinueReadingButton(
             onClick = onClick,
             shape = MaterialTheme.shapes.small,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = contentColorFor(MaterialTheme.colorScheme.primaryContainer),
             ),
             modifier = Modifier.size(size),

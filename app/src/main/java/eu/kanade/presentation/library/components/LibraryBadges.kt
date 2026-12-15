@@ -29,7 +29,7 @@ internal fun UnreadBadge(count: Long) {
     if (count > 0) {
         Badge(
             text = "$count",
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surfaceVariant,
             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
             shape = RoundedCornerShape(50),
         )

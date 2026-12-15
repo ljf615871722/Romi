@@ -208,3 +208,18 @@ internal object GlassTokens {
     val RoseIconLight = Color(0xFF8C4653)
     val RoseIconDark = Color(0xFFE3B7BC)
 }
+
+/**
+ * 书架块（2026-12-15，整站改版第四块）：卡片实色，不做玻璃
+ * （Boss 定；逐卡采样烧帧率且平面上折射不可见）。
+ * 数字出处 v3 规范：封面圆角 12、卡片圆角 16、间距只许
+ * 4/8/12/16/24/32、书名 14sp（titleSmall）≤2 行、手机 3 列封面 2:3。
+ * 网格 spacer 4 + 卡内 padding 4，视觉 gutter = 12，合规范。
+ */
+internal object BookshelfTokens {
+    val CoverRadius = 12.dp
+    val CardRadius = 16.dp
+    val CardInnerPadding = 4.dp
+    val GridSpacer = 4.dp
+    val CardShadow = 2.dp
+}

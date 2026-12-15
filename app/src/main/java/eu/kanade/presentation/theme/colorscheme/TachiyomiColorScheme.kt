@@ -5,48 +5,49 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Colors for Default theme — 枫漫 V4.7「品牌紫」版
+ * Colors for Default theme — 枫漫 v3「雾玫瑰」版（2026-12-15 书架块同步）
  *
- * 原默认主题是红色系（浅色 primary #C8231B / 深色 #F26B62），但底栏选中态又是浅紫，
- * 于是出现「红图标 + 紫选中 + 灰未选中」的混色。本版把默认主题整体换成紫色系，
- * 与 App 图标（深紫底 + 金色 H）的品牌色对齐：
+ * 旧品牌紫（浅 #6D41C8 / 深 #C9B8F0）按 v3 规范全面退役，默认色板
+ * 全角色换雾玫瑰（偏灰高级、不艳俗），与 GlassTokens.Rose* 同源；
+ * 中性奶油/深灰阶梯不变。Lavender 可选主题与 Monet 不动。
+ * 默认色板变更会让其他页面点缀色一并变玫瑰，布局不重构。
  *
- * Key colors（浅色）
- * Primary   #6D41C8  深紫，白字对比 6.4:1，在米色 #F4F1EA 上看得清
- * Secondary #6A3FB8  未读徽章
- * Tertiary  #B79BFF  已下载徽章（浅紫底 + 深紫字）
- * Neutral   #59544B  保持原米灰
- * Background #F4F1EA 米色，按要求保持不变
+ * Key colors（浅色，对比度实测）
+ * Primary   #9E5563  雾玫瑰，白字 5.34:1，奶油底 #F4F1EA 上 4.73:1
+ * Container #F3DEE0 + #5C2E36，8.60:1
+ * Secondary #8A6D6B  玫瑰灰褐，白字 4.69:1（未读/次要）
+ * Tertiary  #8C4653  深一档玫瑰，白字 6.74:1（已下载徽章）
+ * Background #F4F1EA 奶油米，不变
  *
  * Key colors（深色）
- * Primary   #C9B8F0  老板指定的浅紫，深色底上对比 ≈ 8:1
- * Secondary #D7C7FF  未读徽章
- * Tertiary  #CDBBFF  已下载徽章
- * Background #171512 保持不变
+ * Primary   #E3B7BC  雾粉，深底上 10.21:1，onPrimary #4A2129 7.64:1
+ * Container #6E3B44 + #F6E3E5，7.18:1
+ * Secondary #C9A9A4 / Tertiary #D8A7AD
+ * Background #171512 不变
  */
 internal object TachiyomiColorScheme : BaseColorScheme() {
 
     override val darkScheme = darkColorScheme(
-        primary = Color(0xFFC9B8F0),
-        onPrimary = Color(0xFF2A1160),
-        primaryContainer = Color(0xFF4A3585),
-        onPrimaryContainer = Color(0xFFEBE0FF),
-        inversePrimary = Color(0xFF6D41C8),
-        secondary = Color(0xFFD7C7FF), // Unread badge
-        onSecondary = Color(0xFF34128A), // Unread badge text
-        secondaryContainer = Color(0xFF4A2E9E), // Navigation bar selector pill & pro
-        onSecondaryContainer = Color(0xFFE9DDFF), // Navigation bar selector icon
-        tertiary = Color(0xFFCDBBFF), // Downloaded badge
-        onTertiary = Color(0xFF331080), // Downloaded badge text
-        tertiaryContainer = Color(0xFF4A2E9E),
-        onTertiaryContainer = Color(0xFFEDE4FF),
+        primary = Color(0xFFE3B7BC),
+        onPrimary = Color(0xFF4A2129),
+        primaryContainer = Color(0xFF6E3B44),
+        onPrimaryContainer = Color(0xFFF6E3E5),
+        inversePrimary = Color(0xFF9E5563),
+        secondary = Color(0xFFC9A9A4), // Unread badge
+        onSecondary = Color(0xFF3A2624), // Unread badge text
+        secondaryContainer = Color(0xFF4E3733), // Navigation bar selector pill & pro
+        onSecondaryContainer = Color(0xFFF0DDD9), // Navigation bar selector icon
+        tertiary = Color(0xFFD8A7AD), // Downloaded badge
+        onTertiary = Color(0xFF402228), // Downloaded badge text
+        tertiaryContainer = Color(0xFF5C323A),
+        onTertiaryContainer = Color(0xFFF6E3E5),
         background = Color(0xFF171512),
         onBackground = Color(0xFFEDE9E1),
         surface = Color(0xFF171512),
         onSurface = Color(0xFFEDE9E1),
         surfaceVariant = Color(0xFF2E2A25), // Navigation bar background (ThemePrefWidget)
         onSurfaceVariant = Color(0xFFBFB9AC),
-        surfaceTint = Color(0xFFC9B8F0),
+        surfaceTint = Color(0xFFE3B7BC),
         inverseSurface = Color(0xFFE3E2E6),
         inverseOnSurface = Color(0xFF1B1B1F),
         error = Color(0xFFFFB4AB),
@@ -63,26 +64,26 @@ internal object TachiyomiColorScheme : BaseColorScheme() {
     )
 
     override val lightScheme = lightColorScheme(
-        primary = Color(0xFF6D41C8),
+        primary = Color(0xFF9E5563),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFE9DEFF),
-        onPrimaryContainer = Color(0xFF2A1160),
-        inversePrimary = Color(0xFFC9B8F0),
-        secondary = Color(0xFF6A3FB8), // Unread badge
+        primaryContainer = Color(0xFFF3DEE0),
+        onPrimaryContainer = Color(0xFF5C2E36),
+        inversePrimary = Color(0xFFE3B7BC),
+        secondary = Color(0xFF8A6D6B), // Unread badge
         onSecondary = Color(0xFFFFFFFF), // Unread badge text
-        secondaryContainer = Color(0xFFE4D8FF), // Navigation bar selector pill & progress indicator (remaining)
-        onSecondaryContainer = Color(0xFF3B1D86), // Navigation bar selector icon
-        tertiary = Color(0xFFB79BFF), // Downloaded badge
-        onTertiary = Color(0xFF2A1160), // Downloaded badge text
-        tertiaryContainer = Color(0xFF6D41C8),
-        onTertiaryContainer = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFEFE0DC), // Navigation bar selector pill & progress indicator (remaining)
+        onSecondaryContainer = Color(0xFF4A3532), // Navigation bar selector icon
+        tertiary = Color(0xFF8C4653), // Downloaded badge
+        onTertiary = Color(0xFFFFFFFF), // Downloaded badge text
+        tertiaryContainer = Color(0xFFF3DEE0),
+        onTertiaryContainer = Color(0xFF5C2E36),
         background = Color(0xFFF4F1EA),
         onBackground = Color(0xFF111111),
         surface = Color(0xFFF4F1EA),
         onSurface = Color(0xFF111111),
         surfaceVariant = Color(0xFFE8E3D8), // Navigation bar background (ThemePrefWidget)
         onSurfaceVariant = Color(0xFF59544B),
-        surfaceTint = Color(0xFF6D41C8),
+        surfaceTint = Color(0xFF9E5563),
         inverseSurface = Color(0xFF303034),
         inverseOnSurface = Color(0xFFF2F0F4),
         error = Color(0xFFBA1A1A),
