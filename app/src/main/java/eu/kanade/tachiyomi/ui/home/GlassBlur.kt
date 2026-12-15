@@ -168,7 +168,13 @@ fun Modifier.glassTopBar(
         return this.background(tint.copy(alpha = 0.85f))
     }
     val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
-    return this.drawBackdrop(
+    // p66：玻璃面下垫全幅 tint。采样模糊在元素边缘约一个
+    // blur 半径内衰减，中心与边缘带明暗阶跃成一层内框
+    // （Boss 4.7.1 截图 inset≈20dp=旧 blur 半径）；垫底
+    // 填平边缘带，面层 tint 相应降档，中心总浓度不变。
+    return this
+        .background(tint.copy(alpha = tintAlpha * 0.6f), shape)
+        .drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(0.dp) },
         effects = {
@@ -177,7 +183,7 @@ fun Modifier.glassTopBar(
             lens(GlassTokens.TopBarLens.toPx(), GlassTokens.TopBarLens.toPx())
         },
         onDrawSurface = {
-            drawRect(tint.copy(alpha = tintAlpha))
+            drawRect(tint.copy(alpha = tintAlpha * 0.55f))
             // 渐进：顶部多压一层 tint 向下渐淡，底边融进内容。
             drawRect(
                 brush = Brush.verticalGradient(
@@ -249,7 +255,13 @@ fun Modifier.glassDialogSurface(
                 )
             }
     }
-    return this.drawBackdrop(
+    // p66：玻璃面下垫全幅 tint。采样模糊在元素边缘约一个
+    // blur 半径内衰减，中心与边缘带明暗阶跃成一层内框
+    // （Boss 4.7.1 截图 inset≈20dp=旧 blur 半径）；垫底
+    // 填平边缘带，面层 tint 相应降档，中心总浓度不变。
+    return this
+        .background(tint.copy(alpha = tintAlpha * 0.6f), shape)
+        .drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
@@ -258,7 +270,7 @@ fun Modifier.glassDialogSurface(
             lens(GlassTokens.DialogLens.toPx(), GlassTokens.DialogLens.toPx())
         },
         onDrawSurface = {
-            drawRect(tint.copy(alpha = tintAlpha))
+            drawRect(tint.copy(alpha = tintAlpha * 0.55f))
             drawRect(
                 brush = Brush.verticalGradient(
                     0f to Color.White.copy(alpha = 0.10f),
@@ -293,7 +305,7 @@ fun Modifier.glassDialogSurface(
  * p65 菜单 overlay 化（Boss 要求一起做、不留下一工程）：
  * 溢出菜单不再走 DropdownMenu 独立 Popup 窗，改由 HomeScreen
  * 根层同窗 overlay 渲染（同底栏结构：记录层外、采同一份
- * contentBackdrop、单 Kyant 引擎），真透底模糊（blur20，
+ * contentBackdrop、单 Kyant 引擎），真透底模糊（blur14，
  * 透色不透形，vivo 相册菜单参考）。菜单在顶栏内渲染会被
  * TopAppBar 的 Surface clip 裁掉，故状态上提到主页根层，
  * AppBarActions 只报锚点矩形 + 菜单项。无 host 的屏
@@ -369,11 +381,11 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
             ),
             modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) },
         ) {
-            val shape = RoundedCornerShape(GlassTokens.DialogCornerRadius)
+            val shape = RoundedCornerShape(GlassTokens.MenuCornerRadius)
             Column(
                 modifier = Modifier
                     .width(GlassTokens.MenuWidth)
-                    .shadow(16.dp, shape)
+                    .shadow(8.dp, shape)
                     .glassDialogSurface(
                         backdrop = backdrop,
                         tint = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -385,7 +397,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             GlassTokens.MenuGlassTintAlphaDark
                         },
                     )
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
             ) {
                 items.forEach { item ->
                     if (item.dividerBefore) {
@@ -398,20 +410,20 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
+                            .heightIn(min = GlassTokens.MenuRowHeight)
                             .clickable {
                                 host.dismiss()
                                 item.onClick()
                             }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         item.icon?.let { icon ->
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(12.dp))
                         }
                         Text(
                             text = item.title,

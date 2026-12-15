@@ -134,18 +134,28 @@ internal object GlassTokens {
     // 同窗浮层走 glassDialogSurface
     // Kyant 真采样（blur/lens 下值）。长文本/阅读设置实色，
     // 不读本组（Boss 2026-12-14 定）。
-    val DialogBlur = 20.dp
-    val DialogLens = 16.dp
+    val DialogBlur = 14.dp
+    val DialogLens = 8.dp
     val DialogTintAlphaLight = 0.85f
     val DialogTintAlphaDark = 0.88f
     // 菜单面积小、压锐利内容，tint 再实一档保字。
     val MenuTintAlpha = 0.88f
-    // p65 菜单 overlay 化同窗 Kyant 真采样（blur20 透色不透形）：
+    // p65 菜单 overlay 化同窗 Kyant 真采样（透色不透形）：
     // 有真模糊压形，tint 回到 vivo 强透档；无 host 的屏仍走
-    // 上面 0.88 降级面。菜单宽 264dp（vivo 大菜单感）。
+    // 上面 0.88 降级面。
+    // p66（Boss 4.7.1 截图）：菜单内有一层淡淡内框 + 弹窗
+    // 太大。内框 inset 与 blur 半径同宽——采样模糊在菜单
+    // 边缘约一个 blur 半径内衰减、lens 折射环再描一圈，
+    // 中心与边缘带明暗阶跃成框。故 blur 20→14、lens 16→8
+    // 收窄衰减带，玻璃面下另垫全幅 tint 填平（GlassBlur）。
+    // 尺寸收紧贴合内容：宽 264→216（最长项「随机打开作品」
+    // 图标+六字约 174dp，216 留呼吸）、行高 52→48（触摸
+    // 下限）、圆角 28→24 与小一号菜单成比例。
     val MenuGlassTintAlphaLight = 0.68f
     val MenuGlassTintAlphaDark = 0.78f
-    val MenuWidth = 264.dp
+    val MenuWidth = 216.dp
+    val MenuRowHeight = 48.dp
+    val MenuCornerRadius = 24.dp
     val DialogCornerRadius = 28.dp
     // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
     // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），

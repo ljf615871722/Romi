@@ -112,7 +112,7 @@ private fun MoreMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),

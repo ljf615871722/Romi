@@ -335,7 +335,7 @@ fun AppBarActions(
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
@@ -361,7 +361,7 @@ fun AppBarActions(
                         }
                     },
                     text = { Text(action.title, fontWeight = FontWeight.Normal) },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
