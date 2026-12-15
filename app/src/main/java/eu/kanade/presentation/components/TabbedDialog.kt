@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -118,9 +118,10 @@ private fun MoreMenu(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
-            border = BorderStroke(
+            modifier = Modifier.border(
                 1.dp,
                 Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
+                RoundedCornerShape(GlassTokens.DialogCornerRadius),
             ),
         ) {
             PopupBlurBehind()

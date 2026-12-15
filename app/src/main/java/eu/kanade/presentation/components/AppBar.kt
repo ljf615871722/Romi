@@ -2,6 +2,7 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -311,9 +312,10 @@ fun AppBarActions(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
-            border = androidx.compose.foundation.BorderStroke(
+            modifier = Modifier.border(
                 1.dp,
                 Color.White.copy(alpha = GlassTokens.DialogRimAlphaLight),
+                RoundedCornerShape(GlassTokens.DialogCornerRadius),
             ),
         ) {
             PopupBlurBehind()
