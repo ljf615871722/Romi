@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -205,6 +204,77 @@ fun Modifier.glassTopBar(
 }
 
 /**
+ * p71 顶栏右上玻璃胶囊组（vivo 相册式，Boss 截图）：
+ * 右侧图标收进一个胶囊。胶囊与顶栏同在 topBar 槽、
+ * 记录层外 overlay，采同一 contentBackdrop（单引擎
+ * Kyant），绝不进 content 记录层自采样（4.6.98 教训）。
+ * 尺寸按枫漫：高 48dp 与触摸区同高，不照搬相册大
+ * 胶囊；小面 blur/lens 各 8dp 收窄边缘衰减带防内框
+ * （p66 教训），tint 叠在顶栏玻璃上只加一档，雾玫瑰
+ * 面雾 + 全周描边克制。SDK<33 静态半透明胶囊降级。
+ */
+fun Modifier.glassActionCapsule(
+    backdrop: Backdrop,
+    tint: Color,
+    isLightTheme: Boolean,
+): Modifier {
+    val shape = RoundedCornerShape(percent = 50)
+    val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
+    val outlineAlpha = if (isLightTheme) {
+        GlassTokens.TopBarCapsuleRoseOutlineAlphaLight
+    } else {
+        GlassTokens.TopBarCapsuleRoseOutlineAlphaDark
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return this
+            .background(tint.copy(alpha = 0.85f), shape)
+            .drawBehind {
+                drawRoundRect(
+                    color = rose.copy(alpha = outlineAlpha),
+                    cornerRadius = CornerRadius(size.height / 2f),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+    }
+    val tintAlpha = if (isLightTheme) {
+        GlassTokens.TopBarCapsuleTintAlphaLight
+    } else {
+        GlassTokens.TopBarCapsuleTintAlphaDark
+    }
+    val mistAlpha = if (isLightTheme) {
+        GlassTokens.TopBarCapsuleRoseMistAlphaLight
+    } else {
+        GlassTokens.TopBarCapsuleRoseMistAlphaDark
+    }
+    return this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(GlassTokens.TopBarCapsuleBlur.toPx())
+            lens(GlassTokens.TopBarCapsuleLens.toPx(), GlassTokens.TopBarCapsuleLens.toPx())
+        },
+        onDrawSurface = {
+            drawRect(tint.copy(alpha = tintAlpha))
+            drawRect(rose.copy(alpha = mistAlpha))
+            // 顶部高光（与顶栏/菜单同配方，白 @0.10 渐隐）。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.10f),
+                    0.5f to Color.Transparent,
+                ),
+            )
+            // 全周雾玫瑰描边（克制一线，含底弧）。
+            drawRoundRect(
+                color = rose.copy(alpha = outlineAlpha),
+                cornerRadius = CornerRadius(size.height / 2f),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        },
+    )
+}
+
+/**
  * p68 独立窗短弹窗统一容器色：surfaceContainerHigh +
  * DialogTint（浅 0.85 / 深 0.88），与 AdaptiveSheet
  * 短弹窗同档。AlertDialog 等散落短弹窗一律读这里，
@@ -241,6 +311,22 @@ fun Modifier.glassDialogSurface(
     shape: Shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
     tintAlphaOverride: Float? = null,
     lensEnabled: Boolean = true,
+    // p70：采样形与裁剪形分离。Kyant drawBackdrop 的
+    // SDF/高光按「shape outline 铺满元素 bounds」算，
+    // 把内缩的 InsetRoundedShape 传进去，玻璃面被算成
+    // 大椭圆、底角圆弧不铺满（Boss 截图）。overscan
+    // 菜单传铺满元素的标准 RoundedCornerShape 采样，
+    // 可见形只由外层 clip(InsetRoundedShape) 决定，
+    // 两形同心、玻璃面铺满裁剪形（含底弧）。
+    backdropShape: Shape = shape,
+    // p70 overscan 菜单全周描边：onDrawSurface 的顶边
+    // rim/玫瑰线画在元素 y=0，被内缩 clip 裁掉，底弧
+    // 更无描边，看着没铺满。传内缩量后按裁剪形同心
+    // 画一圈 stroke（含底弧），随 reveal 形变走。
+    outlineInsetPx: Float? = null,
+    outlineCornerPx: Float = 0f,
+    outlineRevealLeftPx: Float = 0f,
+    outlineRevealBottomPx: Float = 0f,
 ): Modifier {
     val tintAlpha = tintAlphaOverride ?: if (isLightTheme) {
         GlassTokens.DialogTintAlphaLight
@@ -280,7 +366,7 @@ fun Modifier.glassDialogSurface(
     // GlassMenuOverlay），面层 tint 回全档保字。
     return this.drawBackdrop(
         backdrop = backdrop,
-        shape = { shape },
+        shape = { backdropShape },
         effects = {
             vibrancy()
             blur(GlassTokens.DialogBlur.toPx())
@@ -290,6 +376,19 @@ fun Modifier.glassDialogSurface(
         },
         onDrawSurface = {
             drawRect(tint.copy(alpha = tintAlpha))
+            // p70 菜单玫瑰雾：overscan 菜单（outlineInsetPx
+            // 非空）面层叠雾玫瑰，粉要看得出但克制。
+            if (outlineInsetPx != null) {
+                drawRect(
+                    rose.copy(
+                        alpha = if (isLightTheme) {
+                            GlassTokens.MenuRoseMistAlphaLight
+                        } else {
+                            GlassTokens.MenuRoseMistAlphaDark
+                        },
+                    ),
+                )
+            }
             drawRect(
                 brush = Brush.verticalGradient(
                     0f to Color.White.copy(alpha = 0.10f),
@@ -305,6 +404,37 @@ fun Modifier.glassDialogSurface(
                 topLeft = Offset(0f, 1.dp.toPx()),
                 size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
             )
+            // p70 全周描边与裁剪形同心同形（含底弧铺满），
+            // 雾玫瑰发丝线，随 reveal 形变。
+            if (outlineInsetPx != null) {
+                val strokePx = 1.dp.toPx()
+                val left = outlineInsetPx + outlineRevealLeftPx + strokePx / 2f
+                val top = outlineInsetPx + strokePx / 2f
+                val right = size.width - outlineInsetPx - strokePx / 2f
+                val bottom = size.height - outlineInsetPx -
+                    outlineRevealBottomPx - strokePx / 2f
+                if (right > left && bottom > top) {
+                    drawRoundRect(
+                        color = rose.copy(
+                            alpha = if (isLightTheme) {
+                                GlassTokens.MenuRoseOutlineAlphaLight
+                            } else {
+                                GlassTokens.MenuRoseOutlineAlphaDark
+                            },
+                        ),
+                        topLeft = Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size(
+                            right - left,
+                            bottom - top,
+                        ),
+                        cornerRadius = CornerRadius(
+                            outlineCornerPx,
+                            outlineCornerPx,
+                        ),
+                        style = Stroke(width = strokePx),
+                    )
+                }
+            }
         },
     )
 }
@@ -362,30 +492,47 @@ val LocalGlassMenuHost: ProvidableCompositionLocal<GlassMenuHostState?> =
 fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState() }
 
 
-/** p67 overscan 裁剪形：元素比菜单大一圈，outline 内缩回菜单矩形。 */
+/**
+ * p67 overscan + p69 形变裁剪形：元素比菜单大一圈，
+ * outline 内缩回菜单矩形；展开/收回只动画 outline 的
+ * 左/下内缩（从锚点右上液态长出），元素本身不缩放。
+ * p69 根因：旧版 graphicsLayer scaleX/scaleY 缩放含
+ * drawBackdrop 的整层，Kyant 采样坐标随层变换错位，
+ * 菜单内出现封面重影双层（Boss 4.7.3 录屏逐帧）。
+ * 裁剪形变不改变元素坐标，采样恒对齐、单层。
+ */
 private class InsetRoundedShape(
     private val insetPx: Float,
     private val cornerPx: Float,
+    private val revealLeftPx: Float = 0f,
+    private val revealBottomPx: Float = 0f,
 ) : Shape {
     override fun createOutline(
         size: androidx.compose.ui.geometry.Size,
         layoutDirection: LayoutDirection,
         density: Density,
-    ): Outline = Outline.Rounded(
-        RoundRect(
-            rect = Rect(insetPx, insetPx, size.width - insetPx, size.height - insetPx),
-            cornerRadius = CornerRadius(cornerPx, cornerPx),
-        ),
-    )
+    ): Outline {
+        val left = insetPx + revealLeftPx
+        val top = insetPx
+        val right = size.width - insetPx
+        val bottom = (size.height - insetPx - revealBottomPx)
+            .coerceAtLeast(top + 1f)
+        return Outline.Rounded(
+            RoundRect(
+                rect = Rect(left, top, right.coerceAtLeast(left + 1f), bottom),
+                cornerRadius = CornerRadius(cornerPx, cornerPx),
+            ),
+        )
+    }
 }
 
 /** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
 @Composable
 fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
-    // p67 vivo 菜单动画（Boss 录屏逐帧）：按钮玻璃泡液态
-    // 拉伸成菜单——从锚点右上以非等比缩放展开（横先到、
-    // 纵后到）、圆角由大变小、内容随形变一起拉伸；收回
-    // 反向缩回按钮。弹簧带一点过冲，液态感。
+    // p67 vivo 菜单动画 + p69 修重影：从锚点右上液态
+    // 长出、圆角由大变小、收回反向缩回按钮；形变只走
+    // 裁剪 outline（见 InsetRoundedShape），禁止缩放含
+    // drawBackdrop 的层——采样错位成重影双层。
     val progress = remember { Animatable(0f) }
     var displayed by remember { mutableStateOf<List<GlassMenuItem>?>(null) }
     LaunchedEffect(host.items) {
@@ -432,18 +579,22 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
         Box(
             modifier = Modifier
                 .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                // p69：只淡入，绝不 scale 含采样的层。
                 .graphicsLayer {
-                    transformOrigin = TransformOrigin(0.92f, 0.05f)
-                    scaleX = 0.20f + 0.80f * p
-                    scaleY = 0.08f + 0.92f * p
                     alpha = (p * 1.6f).coerceIn(0f, 1f)
                 },
         ) {
+            val pShape = p.coerceIn(0f, 1f)
+            val menuHeightPx = with(density) {
+                (GlassTokens.MenuRowHeight * items.size + 8.dp).toPx()
+            }
             val shape = InsetRoundedShape(
                 insetPx = overscanPx,
                 cornerPx = with(density) {
-                    (64f + (GlassTokens.MenuCornerRadius.value - 64f) * p.coerceAtMost(1f)).dp.toPx()
+                    (64f + (GlassTokens.MenuCornerRadius.value - 64f) * pShape).dp.toPx()
                 },
+                revealLeftPx = (1f - pShape) * menuWidthPx * 0.85f,
+                revealBottomPx = (1f - pShape) * menuHeightPx * 0.92f,
             )
             Column(
                 modifier = Modifier
@@ -467,6 +618,25 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                         // lens 的 SDF 按元素尺寸算，与 overscan
                         // 裁剪形对不齐，关掉防边缘环。
                         lensEnabled = false,
+                        // p70 同形铺满：采样形用铺满元素的
+                        // 标准圆角（与裁剪形同心，圆角+overscan），
+                        // 不再把内缩形传给 Kyant（大椭圆/底弧
+                        // 不铺满根因）；可见形由 clip(shape) 定，
+                        // 玻璃面铺满裁剪形含底弧。全周雾玫瑰
+                        // 描边按裁剪形同心画。
+                        backdropShape = RoundedCornerShape(
+                            GlassTokens.MenuCornerRadius +
+                                GlassTokens.MenuOverscan,
+                        ),
+                        outlineInsetPx = overscanPx,
+                        outlineCornerPx = with(density) {
+                            (64f + (GlassTokens.MenuCornerRadius.value - 64f) * pShape)
+                                .dp.toPx()
+                        },
+                        outlineRevealLeftPx =
+                            (1f - pShape) * menuWidthPx * 0.85f,
+                        outlineRevealBottomPx =
+                            (1f - pShape) * menuHeightPx * 0.92f,
                     )
                     .padding(
                         horizontal = GlassTokens.MenuOverscan,
@@ -476,8 +646,12 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                 items.forEach { item ->
                     if (item.dividerBefore) {
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant
-                                .copy(alpha = 0.35f),
+                            // p70 分隔线雾玫瑰发丝，看得出粉。
+                            color = (if (isLightTheme) {
+                                GlassTokens.RosePrimary
+                            } else {
+                                GlassTokens.RosePrimaryDark
+                            }).copy(alpha = 0.28f),
                         )
                     }
                     Row(
@@ -495,6 +669,12 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
+                                // p70 菜单图标雾玫瑰（强调色可见）。
+                                tint = if (isLightTheme) {
+                                    GlassTokens.RoseIconLight
+                                } else {
+                                    GlassTokens.RoseIconDark
+                                },
                                 modifier = Modifier.size(19.dp),
                             )
                             Spacer(Modifier.width(10.dp))

@@ -121,6 +121,19 @@ internal object GlassTokens {
     val TopBarTintAlphaDark = 0.70f
     // 雾玫瑰点缀：顶栏底边一线玫瑰（≤5% 面积，只这一处）。
     val TopBarRoseHairlineAlpha = 0.30f
+    // p71（Boss：右上按钮改 vivo 相册式玻璃胶囊组，尺寸
+    // 适合枫漫不照搬相册大胶囊）：胶囊高 48 与 IconButton
+    // 触摸区同高、图标 24 不放大；小面 blur/lens 收窄防
+    // 边缘衰减带成内框（p66 教训）；雾玫瑰面雾+描边克制。
+    val TopBarCapsuleHeight = 48.dp
+    val TopBarCapsuleBlur = 8.dp
+    val TopBarCapsuleLens = 8.dp
+    val TopBarCapsuleTintAlphaLight = 0.38f
+    val TopBarCapsuleTintAlphaDark = 0.42f
+    val TopBarCapsuleRoseMistAlphaLight = 0.08f
+    val TopBarCapsuleRoseMistAlphaDark = 0.10f
+    val TopBarCapsuleRoseOutlineAlphaLight = 0.35f
+    val TopBarCapsuleRoseOutlineAlphaDark = 0.32f
 
     // p63（整站改版第三块）：玻璃弹窗/菜单。规范 §4.2 弹窗
     // 模糊 16-24 / 折射 12-20 / tint 0.55-0.70 指同窗采样面；
@@ -134,7 +147,7 @@ internal object GlassTokens {
     // 同窗浮层走 glassDialogSurface
     // Kyant 真采样（blur/lens 下值）。长文本/阅读设置实色，
     // 不读本组（Boss 2026-12-14 定）。
-    val DialogBlur = 14.dp
+    val DialogBlur = 18.dp
     val DialogLens = 8.dp
     val DialogTintAlphaLight = 0.85f
     val DialogTintAlphaDark = 0.88f
@@ -151,13 +164,16 @@ internal object GlassTokens {
     // 尺寸收紧贴合内容：宽 264→216（最长项「随机打开作品」
     // 图标+六字约 174dp，216 留呼吸）、行高 52→48（触摸
     // 下限）、圆角 28→24 与小一号菜单成比例。
-    val MenuGlassTintAlphaLight = 0.68f
-    val MenuGlassTintAlphaDark = 0.78f
+    val MenuGlassTintAlphaLight = 0.82f
+    val MenuGlassTintAlphaDark = 0.86f
     val MenuWidth = 188.dp
     val MenuRowHeight = 44.dp
     val MenuCornerRadius = 22.dp
     // p67 overscan：玻璃元素放大一圈把采样衰减带推出裁剪外。
     val MenuOverscan = 28.dp
+    // p69（Boss 4.7.3 录屏）：菜单过透、字压封面发糊。
+    // tint 浅 0.68→0.82 / 深 0.78→0.86 保字，blur
+    // 14→18 透色不透形（overscan 28 仍盖衰减带）。
     val DialogCornerRadius = 28.dp
     // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
     // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），
@@ -167,6 +183,13 @@ internal object GlassTokens {
     val DialogRimAlphaLight = 0.45f
     val DialogRimAlphaDark = 0.22f
     val DialogRoseHairlineAlpha = 0.35f
+    // p70（Boss：不是粉么，菜单里看不出雾玫瑰）：菜单面
+    // 叠一层玫瑰雾 + 全周雾玫瑰描边 + 图标雾玫瑰，可见
+    // 但克制（面雾 ≤0.12，不艳俗、字对比度不受影响）。
+    val MenuRoseMistAlphaLight = 0.10f
+    val MenuRoseMistAlphaDark = 0.12f
+    val MenuRoseOutlineAlphaLight = 0.50f
+    val MenuRoseOutlineAlphaDark = 0.45f
 
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
     val RosePrimary = Color(0xFF9E5563)

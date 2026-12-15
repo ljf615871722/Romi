@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -70,6 +72,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
+import eu.kanade.tachiyomi.ui.home.glassActionCapsule
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -156,6 +159,9 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
     hazeState: HazeState? = null,
+    // p71：搜索展开时右侧不套胶囊（给输入框留宽），
+    // SearchToolbar 传 searchQuery == null。
+    glassCapsuleActions: Boolean = true,
 ) {
     // Fork V4.7: glass top bar. The state may come from the hazeState parameter
     // or from LocalGlassHazeState (provided by HomeScreen for the 4 home tabs).
@@ -208,7 +214,31 @@ fun AppBar(
                 }
             },
             title = titleContent,
-            actions = actions,
+            actions = {
+                // p71 vivo 相册式：主页玻璃顶栏右侧图标收进
+                // 一个玻璃胶囊（搜索/筛选/更多同组）。胶囊在
+                // topBar 槽记录层外采同一 backdrop；无玻璃的
+                // 屏（详情/图源未迁）保持原样不套胶囊。高 48
+                // 与触摸区同高，尺寸适合枫漫不照搬相册。
+                if (glassBackdrop != null && glassCapsuleActions) {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .height(GlassTokens.TopBarCapsuleHeight)
+                            .glassActionCapsule(
+                                glassBackdrop,
+                                tint = surfaceColor,
+                                isLightTheme = isLightTheme,
+                            )
+                            .padding(horizontal = 2.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        actions()
+                    }
+                } else {
+                    actions()
+                }
+            },
             colors = if (hasGlass) {
                 // BiliPai AdaptiveChrome pattern: with a state, both container
                 // colors go transparent so the glass shows through.
@@ -557,6 +587,7 @@ fun SearchToolbar(
         isActionMode = false,
         scrollBehavior = scrollBehavior,
         hazeState = hazeState,
+        glassCapsuleActions = searchQuery == null,
     )
 }
 
