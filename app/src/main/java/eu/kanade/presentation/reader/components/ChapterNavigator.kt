@@ -47,7 +47,7 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
@@ -100,7 +100,7 @@ fun ChapterNavigator(
         }
     }
 
-    val isTabletUi = isTabletUi()
+    val isTabletUi = rememberFengmanTwoPane()
     val mainAxisPadding = if (isTabletUi) 24.dp else 8.dp
 
     // Match with toolbar background color set in ReaderActivity

@@ -67,6 +67,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 枫漫设计系统 v2 守门：硬编码颜色 / 默认 FilterChip / ElevatedCard /
+      # 衬线字体 / 非零灰影 / 雾玫瑰主题对比度。失败即快速中止（不等 Gradle）。
+      - name: Fengman design guard
+        run: python3 scripts/fengman_design_check.py
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:

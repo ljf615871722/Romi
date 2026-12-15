@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.FengmanCard
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
@@ -73,14 +74,9 @@ private fun ExtensionStoresListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范 v1：扩展仓库条目 = 奶油实色卡 16dp 圆角 + 淡描边，替换 M3 ElevatedCard 灰影。
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape),
-    ) {
+    // 枫漫规范 v1：扩展仓库条目 = 奶油实色卡 16dp 圆角 + 淡描边，走设计系统 FengmanCard。
+    FengmanCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -134,4 +130,5 @@ private fun ExtensionStoresListItem(
             }
         }
     }
+}
 }

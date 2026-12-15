@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.theme.GlassTokens
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
 
 /**
@@ -33,7 +33,7 @@ fun AdaptiveSheet(
     containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val isTabletUi = isTabletUi()
+    val isTabletUi = rememberFengmanTwoPane()
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isGlassSurface = containerColor == null
     val effectiveContainerColor = containerColor

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import android.content.Intent
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -16,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
+import eu.kanade.presentation.components.FengmanChip
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -62,7 +62,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
 
     SettingsChipRow(MR.strings.pref_reader_theme) {
         themes.map { (labelRes, value) ->
-            FilterChip(
+            FengmanChip(
                 selected = readerTheme == value,
                 onClick = { viewModel.preferences.readerTheme.set(value) },
                 label = { Text(stringResource(labelRes)) },
@@ -70,7 +70,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         }
         // p37 智能背景：底色按当前页边缘色自动定（白页
         // 白底、黑页黑底），上下空档与页面同色。
-        FilterChip(
+        FengmanChip(
             selected = readerTheme == ReaderPreferences.ReaderTheme.SMART.value,
             onClick = {
                 viewModel.preferences.readerTheme.set(ReaderPreferences.ReaderTheme.SMART.value)
@@ -88,7 +88,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
 
     SettingsChipRow(MR.strings.pref_vertical_navigator) {
         ReadingMode.entries.filter { it != ReadingMode.DEFAULT }.forEach { mode ->
-            FilterChip(
+            FengmanChip(
                 selected = verticalNavigatorModes.contains(mode),
                 onClick = {
                     val newModes = if (verticalNavigatorModes.contains(mode)) {
@@ -179,7 +179,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         )
         SettingsChipRow(MR.strings.pref_flash_with) {
             flashColors.map { (labelRes, value) ->
-                FilterChip(
+                FengmanChip(
                     selected = flashColor == value,
                     onClick = { flashColorPref.set(value) },
                     label = { Text(stringResource(labelRes)) },
@@ -204,7 +204,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
+        FengmanChip(
             selected = engineChoice == CompositeTranslationEngine.EngineChoice.Sakura,
             onClick = {
                 viewModel.setTranslationEngineChoice(
@@ -213,7 +213,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             },
             label = { Text("Sakura（自然）") },
         )
-        FilterChip(
+        FengmanChip(
             selected = engineChoice == CompositeTranslationEngine.EngineChoice.MlKit,
             onClick = {
                 viewModel.setTranslationEngineChoice(
@@ -222,7 +222,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             },
             label = { Text("ML Kit（兜底）") },
         )
-        FilterChip(
+        FengmanChip(
             selected = engineChoice ==
                 CompositeTranslationEngine.EngineChoice.IndexTranslate,
             onClick = {
@@ -232,7 +232,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             },
             label = { Text("联网 Index-Translate") },
         )
-        FilterChip(
+        FengmanChip(
             selected = engineChoice ==
                 CompositeTranslationEngine.EngineChoice.CustomOnline,
             onClick = {
@@ -278,12 +278,12 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
+        FengmanChip(
             selected = bubbleRenderStyle == BubbleRenderStyle.WhiteBox,
             onClick = { viewModel.setBubbleRenderStyle(BubbleRenderStyle.WhiteBox) },
             label = { Text("白框盖字") },
         )
-        FilterChip(
+        FengmanChip(
             selected = bubbleRenderStyle == BubbleRenderStyle.Inpaint,
             onClick = { viewModel.setBubbleRenderStyle(BubbleRenderStyle.Inpaint) },
             label = { Text("去字修复") },

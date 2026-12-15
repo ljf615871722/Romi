@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
+import eu.kanade.presentation.components.FengmanGlassIconButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -72,34 +72,23 @@ fun GroupHeaderRow(
             .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
         // 折叠箭头：淡雾玫瑰液态玻璃圆钮（30dp），点按区 ≥44dp 高。
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 40.dp, minHeight = 44.dp)
-                .clip(shapes.small)
-                .clickable(onClick = onToggleCollapse)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label"
-                    role = Role.Button
-                },
+        // 走设计系统 FengmanGlassIconButton（静态玻璃 + 44dp 触控区 + 语义）。
+        FengmanGlassIconButton(
+            onClick = onToggleCollapse,
+            contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label",
+            minTouchWidth = 40.dp,
+            minTouchHeight = 44.dp,
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .roseLiquidGlass(CircleShape),
-            ) {
-                Icon(
-                    imageVector = if (collapsed) {
-                        MaterialSymbols.Rounded.KeyboardArrowRight
-                    } else {
-                        MaterialSymbols.Rounded.KeyboardArrowDown
-                    },
-                    contentDescription = null,
-                    tint = colors.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Icon(
+                imageVector = if (collapsed) {
+                    MaterialSymbols.Rounded.KeyboardArrowRight
+                } else {
+                    MaterialSymbols.Rounded.KeyboardArrowDown
+                },
+                contentDescription = null,
+                tint = colors.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
         }
 
         Text(

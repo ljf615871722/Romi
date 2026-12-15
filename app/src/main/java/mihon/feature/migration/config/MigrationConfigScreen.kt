@@ -1,6 +1,5 @@
 package mihon.feature.migration.config
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,8 +9,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -43,6 +40,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.components.SourceIcon
+import eu.kanade.presentation.components.FengmanCard
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -233,28 +231,19 @@ private fun LazyItemScope.SourceItemContainer(
     onClick: () -> Unit,
 ) {
     // 枫漫 V4.1：统一使用大圆角扁平卡，卡片之间以间距分隔（firstItem/lastItem 仅微调首尾留白）
-    val shape = MaterialTheme.shapes.large
+    val shape = eu.kanade.presentation.theme.FengmanTokens.Radius.CardShape
 
     ReorderableItem(
         state = state,
         key = key(source),
         enabled = dragEnabled,
     ) { _ ->
-        ElevatedCard(
+        FengmanCard(
             shape = shape,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
             modifier = Modifier
                 .padding(
                     horizontal = MaterialTheme.padding.medium,
                     vertical = if (firstItem) 4.dp else 2.dp,
-                )
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = shape,
                 )
                 .animateItem(),
         ) {

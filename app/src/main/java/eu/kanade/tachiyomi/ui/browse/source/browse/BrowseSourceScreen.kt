@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.theme.FengmanTokens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -162,7 +162,7 @@ fun BrowseSourceScreen(
                         .padding(horizontal = MaterialTheme.padding.small),
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    FilterChip(
+                    FengmanChip(
                         selected = state.listing == Listing.Popular,
                         onClick = {
                             viewModel.resetFilters()
@@ -173,7 +173,7 @@ fun BrowseSourceScreen(
                                 imageVector = MaterialSymbols.RoundedFilled.Favorite,
                                 contentDescription = null,
                                 modifier = Modifier
-                                    .size(FilterChipDefaults.IconSize),
+                                    .size(FengmanTokens.Sizing.ChipIcon),
                             )
                         },
                         label = {
@@ -181,7 +181,7 @@ fun BrowseSourceScreen(
                         },
                     )
                     if (source.supportsLatest) {
-                        FilterChip(
+                        FengmanChip(
                             selected = state.listing == Listing.Latest,
                             onClick = {
                                 viewModel.resetFilters()
@@ -192,7 +192,7 @@ fun BrowseSourceScreen(
                                     imageVector = MaterialSymbols.Rounded.Verified,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(FilterChipDefaults.IconSize),
+                                        .size(FengmanTokens.Sizing.ChipIcon),
                                 )
                             },
                             label = {
@@ -201,7 +201,7 @@ fun BrowseSourceScreen(
                         )
                     }
                     if (state.filters.isNotEmpty()) {
-                        FilterChip(
+                        FengmanChip(
                             selected = state.listing is Listing.Search,
                             onClick = viewModel::openFilterSheet,
                             leadingIcon = {
@@ -209,7 +209,7 @@ fun BrowseSourceScreen(
                                     imageVector = MaterialSymbols.Rounded.FilterList,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(FilterChipDefaults.IconSize),
+                                        .size(FengmanTokens.Sizing.ChipIcon),
                                 )
                             },
                             label = {
@@ -227,7 +227,7 @@ fun BrowseSourceScreen(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
                     // 「保存当前搜索」chip：把当前搜索词与筛选条件持久化。
-                    FilterChip(
+                    FengmanChip(
                         selected = false,
                         onClick = {
                             viewModel.saveCurrentSearch()
@@ -237,14 +237,14 @@ fun BrowseSourceScreen(
                             Icon(
                                 imageVector = MaterialSymbols.RoundedFilled.Favorite,
                                 contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                             )
                         },
                         label = { Text(text = "保存当前搜索") },
                     )
                     // p48「关键词屏蔽」chip：紧跟「保存当前搜索」之后（Boss 指定位置），
                     // 点开底部弹层（菜单+管理页，样式照参考图）。
-                    FilterChip(
+                    FengmanChip(
                         selected = state.keywordBlock.enabled &&
                             state.keywordBlock.rules.isNotEmpty(),
                         onClick = { showKeywordBlockSheet = true },
@@ -252,13 +252,13 @@ fun BrowseSourceScreen(
                             Icon(
                                 imageVector = MaterialSymbols.Rounded.Block,
                                 contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                             )
                         },
                         label = { Text(text = "关键词屏蔽") },
                     )
                     savedSearches.forEach { name ->
-                        FilterChip(
+                        FengmanChip(
                             selected = false,
                             onClick = { viewModel.applySavedSearch(name) },
                             label = { Text(text = name) },

@@ -48,7 +48,7 @@ import mihon.icons.materialsymbols.rounded.Security
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
 import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -75,7 +75,7 @@ data object SettingsMainScreen : NavKey {
     @Composable
     fun Content() {
         val navigator = LocalNavigator.current
-        val twoPane = isTabletUi()
+        val twoPane = rememberFengmanTwoPane()
         // 枫漫 V4.1：单窗格页面底用 background，双窗格仍用派生色区分层级
         val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.background
         val topBarState = rememberTopAppBarState()

@@ -1053,4 +1053,10 @@
     <string name="translation_model_not_ready">翻译模型还没准备好，请在阅读设置里连 Wi-Fi 下载。</string>
     <string name="translation_no_text_found">这一页没识别出日文。</string>
     <string name="translation_page_not_ready">这一页还没加载完。</string>
+    <!-- 枫漫 4.7.12: 更多页文案收口 -->
+    <string name="fengman_my_qr_code">我的二维码</string>
+    <string name="fengman_qr_support_message">感谢大家的支持，枫漫因你们而更好。喜欢的话，扫码请我喝杯咖啡吧。</string>
+    <string name="fengman_qr_load_failed">二维码图片加载失败</string>
+    <string name="fengman_more_section_content">内容</string>
+    <string name="fengman_more_section_other">其它</string>
 </resources>

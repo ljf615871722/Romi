@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -46,12 +45,12 @@ private class RosePressNode(
                 when (interaction) {
                     is PressInteraction.Press -> {
                         pressCount++
-                        progress.animateTo(1f, tween(durationMillis = 90))
+                        progress.animateTo(1f, tween(durationMillis = FengmanTokens.Motion.PressInMs))
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
                         pressCount = (pressCount - 1).coerceAtLeast(0)
                         if (pressCount == 0) {
-                            progress.animateTo(0f, tween(durationMillis = 140))
+                            progress.animateTo(0f, tween(durationMillis = FengmanTokens.Motion.PressOutMs))
                         }
                     }
                 }
@@ -69,7 +68,7 @@ private class RosePressNode(
         if (fraction > 0f) {
             drawRoundRect(
                 color = color.copy(alpha = color.alpha * fraction),
-                cornerRadius = CornerRadius(12.dp.toPx()),
+                cornerRadius = CornerRadius(FengmanTokens.Radius.Input.toPx()),
             )
         }
     }

@@ -24,9 +24,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.FengmanSecondaryPage
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
@@ -69,9 +69,6 @@ fun MoreScreen(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var showQrCode by remember { mutableStateOf(false) }
-    // 枫漫 4.7.12：更多页改为普通二级页后需要返回箭头与玻璃顶栏；
-    // 列表仍是顶栏的模糊采样源（同 StatsScreen 的做法）。
-    val glassHazeState = rememberGlassHazeState()
 
     if (showQrCode) {
         val qrBitmap = remember {
@@ -86,45 +83,35 @@ fun MoreScreen(
             shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
             tonalElevation = 0.dp,
             onDismissRequest = { showQrCode = false },
-            title = { Text("我的二维码") },
+            title = { Text(stringResource(MR.strings.fengman_my_qr_code)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("感谢大家的支持，枫漫因你们而更好。喜欢的话，扫码请我喝杯咖啡吧。")
+                    Text(stringResource(MR.strings.fengman_qr_support_message))
                     if (qrBitmap != null) {
                         Image(
                             bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "我的二维码",
+                            contentDescription = stringResource(MR.strings.fengman_my_qr_code),
                             modifier = Modifier.fillMaxWidth(),
                             contentScale = ContentScale.FillWidth,
                         )
                     } else {
-                        Text("二维码图片加载失败")
+                        Text(stringResource(MR.strings.fengman_qr_load_failed))
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showQrCode = false }) {
-                    Text("关闭")
+                    Text(stringResource(MR.strings.action_close))
                 }
             },
         )
     }
 
-    Scaffold(
-        topBar = { scrollBehavior ->
-            AppBar(
-                title = stringResource(MR.strings.label_more),
-                navigateUp = onNavigateUp,
-                scrollBehavior = scrollBehavior,
-                hazeState = glassHazeState,
-            )
-        },
+    // 枫漫设计系统 v2：更多页走二级页壳层（玻璃顶栏 + 返回箭头 + Haze 采样源）。
+    FengmanSecondaryPage(
+        titleRes = MR.strings.label_more,
+        onNavigateUp = onNavigateUp,
     ) { contentPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeSource(glassHazeState),
-        ) {
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
                 LogoHeader(
@@ -151,7 +138,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = "内容")
+                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_content))
             }
 
             item {
@@ -206,7 +193,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = "其它")
+                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_other))
             }
 
             item {
@@ -218,7 +205,7 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = "我的二维码",
+                    title = stringResource(MR.strings.fengman_my_qr_code),
                     icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
                     onPreferenceClick = { showQrCode = true },
                 )
@@ -237,7 +224,6 @@ fun MoreScreen(
                     onPreferenceClick = { uriHandler.openUri(Constants.URL_HELP) },
                 )
             }
-        }
         }
     }
 }

@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChipDefaults
+import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.theme.FengmanTokens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -85,28 +86,28 @@ fun GlobalSearchToolbar(
         ) {
             if (!hideSourceFilter) {
                 // V4.5：点击只切换显示范围，立即过滤已有结果，不再重搜
-                FengmanFilterChip(
+                FengmanChip(
                     selected = sourceFilter == SourceFilter.PinnedOnly,
                     onClick = { onChangeSearchFilter(SourceFilter.PinnedOnly) },
                     leadingIcon = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Keep,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                         )
                     },
                     label = {
                         Text(text = stringResource(MR.strings.pinned_sources))
                     },
                 )
-                FengmanFilterChip(
+                FengmanChip(
                     selected = sourceFilter == SourceFilter.All,
                     onClick = { onChangeSearchFilter(SourceFilter.All) },
                     leadingIcon = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.DoneAll,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                         )
                     },
                     label = {
@@ -114,17 +115,17 @@ fun GlobalSearchToolbar(
                     },
                 )
 
-                VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
+                VerticalDivider(modifier = Modifier.height(FengmanTokens.Sizing.ChipHeight))
 
                 // V4.5：排序循环切换（默认 → 结果数 → 源名）
-                FengmanFilterChip(
+                FengmanChip(
                     selected = sortMode != 0,
                     onClick = onCycleSortMode,
                     leadingIcon = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.SortByAlpha,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                         )
                     },
                     label = {
@@ -139,30 +140,30 @@ fun GlobalSearchToolbar(
                 )
 
                 // V4.5：跨源合并去重开关
-                FengmanFilterChip(
+                FengmanChip(
                     selected = groupByTitle,
                     onClick = onToggleGroupByTitle,
                     leadingIcon = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.FilterList,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                         )
                     },
                     label = { Text(text = "合并同书") },
                 )
 
-                VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
+                VerticalDivider(modifier = Modifier.height(FengmanTokens.Sizing.ChipHeight))
             }
 
-            FengmanFilterChip(
+            FengmanChip(
                 selected = onlyShowHasResults,
                 onClick = { onToggleResults() },
                 leadingIcon = {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.FilterList,
                         contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                     )
                 },
                 label = {
@@ -186,13 +187,13 @@ fun GlobalSearchToolbar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 history.forEach { query ->
-                    FengmanFilterChip(
+                    FengmanChip(
                         selected = false,
                         onClick = { onSelectHistory(query) },
                         label = { Text(query, maxLines = 1) },
                     )
                 }
-                FengmanFilterChip(
+                FengmanChip(
                     selected = false,
                     onClick = onClearHistory,
                     label = { Text("清除") },

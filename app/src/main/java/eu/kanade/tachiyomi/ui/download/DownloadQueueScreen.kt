@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.FengmanSecondaryPage
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
@@ -79,10 +80,9 @@ fun DownloadQueueScreen() {
         }
     }
 
-    Scaffold(
-        topBar = {
-            AppBar(
-                titleContent = {
+    // 枫漫设计系统 v2：下载队列走二级页壳层（玻璃顶栏 + FAB 槽 + Haze 采样源）。
+    FengmanSecondaryPage(
+        titleContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = stringResource(MR.strings.label_download_queue),
@@ -101,9 +101,9 @@ fun DownloadQueueScreen() {
                             )
                         }
                     }
-                },
-                navigateUp = navigator::pop,
-                actions = {
+        },
+        onNavigateUp = navigator::pop,
+        actions = {
                     if (downloadList.isNotEmpty()) {
                         var sortExpanded by remember { mutableStateOf(false) }
                         val onDismissRequest = { sortExpanded = false }
@@ -177,9 +177,6 @@ fun DownloadQueueScreen() {
                             ),
                         )
                     }
-                },
-                scrollBehavior = scrollBehavior,
-            )
         },
         floatingActionButton = {
             val isRunning by viewModel.isDownloaderRunning.collectAsStateWithLifecycle()
@@ -220,7 +217,7 @@ fun DownloadQueueScreen() {
                 stringRes = MR.strings.information_no_downloads,
                 modifier = Modifier.padding(contentPadding),
             )
-            return@Scaffold
+            return@FengmanSecondaryPage
         }
 
         DownloadQueueList(

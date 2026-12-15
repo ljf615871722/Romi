@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.BaseSourceItem
+import eu.kanade.presentation.components.FengmanCard
+import eu.kanade.presentation.components.FengmanPillButton
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -121,45 +123,35 @@ private fun SourceItem(
     onClickPin: (Source) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BaseSourceItem(
-        // 枫漫规范 v1：图源条目 = 奶油实色卡 16dp 圆角 + 淡描边（不带重投影）。
+    // 枫漫规范 v1：图源条目 = 奶油实色卡 16dp 圆角 + 淡描边，走设计系统 FengmanCard。
+    FengmanCard(
         modifier = modifier
             .padding(horizontal = 12.dp, vertical = 5.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(16.dp),
-            ),
-        source = source,
-        onClickItem = { onClickItem(source, Listing.Popular) },
-        onLongClickItem = { onLongClickItem(source) },
-        action = {
-            if (source.supportsLatest) {
-                // 枫漫规范 v1：按钮全圆胶囊，雾玫瑰淡底深玫字，无水波纹。
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickableNoIndication { onClickItem(source, Listing.Latest) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(MR.strings.latest),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+            .fillMaxWidth(),
+    ) {
+        BaseSourceItem(
+            modifier = Modifier.fillMaxWidth(),
+            source = source,
+            onClickItem = { onClickItem(source, Listing.Popular) },
+            onLongClickItem = { onLongClickItem(source) },
+            action = {
+                if (source.supportsLatest) {
+                    // 枫漫规范 v1：按钮全圆胶囊，雾玫瑰淡底深玫字。
+                    FengmanPillButton(onClick = { onClickItem(source, Listing.Latest) }) {
+                        Text(
+                            text = stringResource(MR.strings.latest),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
-            }
-            SourcePinButton(
-                isPinned = Pin.Pinned in source.pin,
-                onClick = { onClickPin(source) },
-            )
-        },
-    )
+                SourcePinButton(
+                    isPinned = Pin.Pinned in source.pin,
+                    onClick = { onClickPin(source) },
+                )
+            },
+        )
+    }
 }
 
 @Composable

@@ -89,7 +89,7 @@ import mihon.core.navigation.MoreRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
@@ -175,7 +175,7 @@ fun HomeScreen() {
     val tabNavigator = rememberNavigator(TopLevelRoute.Library)
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
-    val tabletUi = isTabletUi()
+    val tabletUi = rememberFengmanTwoPane()
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
     // Fork (personal use, V2): on phones the bottom bar is a
     // floating "液态玻璃" pill (see LiquidGlassBottomBar below), not the

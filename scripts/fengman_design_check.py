@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""枫漫设计系统 v2 守门脚本（零外部依赖，CI 与本地通用）。
+
+规则：
+1. 禁止在 theme 包外硬编码 Color(0x...)，颜色必须来自 MaterialTheme.colorScheme 或 FengmanTokens。
+2. 全 App 只允许 FengmanChip.kt 直接调用 Material FilterChip / FilterChipDefaults。
+3. 禁止使用 Material ElevatedCard（用 FengmanCard）。
+4. 禁止在代码里用 FontFamily.Serif（统一系统无衬线）。
+5. 禁止 literal tonalElevation/shadowElevation > 0（拖动/阅读器两处存量白名单除外）。
+6. 主题对比度：检查默认雾玫瑰亮/暗色板关键前景-背景对 WCAG 对比度 >= 4.5:1。
+
+用法：python3 scripts/fengman_design_check.py
+"""
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+APP_KT = ROOT / "app" / "src" / "main" / "java"
+THEME_DIR = APP_KT / "eu" / "kanade" / "presentation" / "theme"
+
+# 允许保留非零 tonal/shadow elevation 的存量文件（按文件名匹配）：
+# - CategoryHopper：分组跳转条拖拽浮起
+# - ReaderActivity：阅读器既有面板层级
+ELEVATION_ALLOWLIST = {"CategoryHopper.kt", "ReaderActivity.kt"}
+
+violations: list[str] = []
+
+
+def iter_kt():
+    return sorted(APP_KT.rglob("*.kt"))
+
+
+def strip_line_comments(text: str) -> list[str]:
+    """返回去掉整行注释与块注释行后的代码行。"""
+    out = []
+    in_block = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if in_block:
+            if "*/" in line:
+                in_block = False
+            continue
+        if line.startswith("/*"):
+            if "*/" not in line:
+                in_block = True
+            continue
+        if line.startswith("//") or line.startswith("*"):
+            continue
+        out.append(re.sub(r"//.*$", "", raw))
+    return out
+
+
+def check_rules() -> None:
+    for path in iter_kt():
+        rel = path.relative_to(ROOT)
+        text = path.read_text(encoding="utf-8")
+        code_lines = strip_line_comments(text)
+
+        # 1. hardcoded colors outside theme package
+        if THEME_DIR not in path.parents:
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if re.search(r"Color\(0x[0-9A-Fa-f]+\)", line):
+                    if line.strip().startswith("//") or line.strip().startswith("*"):
+                        continue
+                    violations.append(f"{rel}:{lineno}: 禁止硬编码颜色，改用 MaterialTheme.colorScheme / FengmanTokens")
+
+        # 2. FilterChip only inside FengmanChip.kt
+        if path.name != "FengmanChip.kt":
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\bFilterChip\(", line) or "FilterChipDefaults" in line:
+                    violations.append(f"{rel}:{lineno}: 禁止直接使用 Material FilterChip，改用 FengmanChip")
+
+        # 3. ElevatedCard banned
+        for lineno, line in enumerate(code_lines, 1):
+            if re.search(r"\bElevatedCard\s*\(", line) or "import androidx.compose.material3.ElevatedCard" in line:
+                violations.append(f"{rel}:{lineno}: 禁止使用 ElevatedCard，改用 FengmanCard")
+
+        # 4. Serif banned
+        for lineno, line in enumerate(code_lines, 1):
+            if "FontFamily.Serif" in line:
+                violations.append(f"{rel}:{lineno}: 禁止使用 FontFamily.Serif，统一系统无衬线")
+
+        # 5. nonzero literal elevation outside allowlist
+        if path.name not in ELEVATION_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\b(?:tonalElevation|shadowElevation)\s*=\s*[1-9]", line):
+                    violations.append(f"{rel}:{lineno}: 禁止非零 tonal/shadow elevation，改用实色表面与细描边")
+
+
+def rel_luminance(hex6: str) -> float:
+    r, g, b = (int(hex6[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+    def ch(c: float) -> float:
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast(a: str, b: str) -> float:
+    la, lb = rel_luminance(a), rel_luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def parse_scheme(path: pathlib.Path, scheme_name: str) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8")
+    m = re.search(
+        rf"override val {scheme_name} = (?:light|dark)ColorScheme\((.*?)\n    \)",
+        text,
+        re.S,
+    )
+    if not m:
+        return {}
+    body = re.sub(r"//.*", "", m.group(1))
+    colors = {}
+    for name, hex6 in re.findall(r"(\w+)\s*=\s*Color\(0xFF([0-9A-Fa-f]{6})\)", body):
+        colors[name] = hex6.upper()
+    return colors
+
+
+def parse_tokens(path: pathlib.Path) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8")
+    return {
+        name: hex6.upper()
+        for name, hex6 in re.findall(r"val (\w+)\s*=\s*Color\(0xFF([0-9A-Fa-f]{6})\)", text)
+    }
+
+
+def check_contrast() -> None:
+    pairs = [
+        ("primary", "onPrimary"),
+        ("primaryContainer", "onPrimaryContainer"),
+        ("secondary", "onSecondary"),
+        ("secondaryContainer", "onSecondaryContainer"),
+        ("tertiary", "onTertiary"),
+        ("tertiaryContainer", "onTertiaryContainer"),
+        ("background", "onBackground"),
+        ("surface", "onSurface"),
+        ("surfaceContainerLow", "onSurface"),
+        ("surfaceVariant", "onSurfaceVariant"),
+        ("error", "onError"),
+        ("errorContainer", "onErrorContainer"),
+        ("surface", "primary"),
+    ]
+    scheme_file = THEME_DIR / "colorscheme" / "TachiyomiColorScheme.kt"
+    for scheme_name in ("lightScheme", "darkScheme"):
+        colors = parse_scheme(scheme_file, scheme_name)
+        if not colors:
+            violations.append(f"{scheme_file}: 无法解析 {scheme_name} 以检查对比度")
+            continue
+        for fg_key, bg_key in pairs:
+            if fg_key not in colors or bg_key not in colors:
+                continue
+            ratio = contrast(colors[fg_key], colors[bg_key])
+            if ratio < 4.5:
+                violations.append(
+                    f"主题 {scheme_name}: {fg_key}({colors[fg_key]}) / {bg_key}({colors[bg_key]}) "
+                    f"对比度 {ratio:.2f} < 4.5"
+                )
+
+    token_file = THEME_DIR / "FengmanTokens.kt"
+    tokens = parse_tokens(token_file)
+    rose_pairs = [
+        ("RosePrimary", "RoseOnPrimary"),
+        ("RosePrimaryDark", "RoseOnPrimaryDark"),
+        ("RoseContainer", "RoseOnContainer"),
+        ("RoseContainerDark", "RoseOnContainerDark"),
+    ]
+    for fg_key, bg_key in rose_pairs:
+        if fg_key not in tokens or bg_key not in tokens:
+            violations.append(f"{token_file}: 缺少雾玫瑰 token {fg_key}/{bg_key}")
+            continue
+        ratio = contrast(tokens[fg_key], tokens[bg_key])
+        if ratio < 4.5:
+            violations.append(
+                f"雾玫瑰 token {fg_key}({tokens[fg_key]}) / {bg_key}({tokens[bg_key]}) "
+                f"对比度 {ratio:.2f} < 4.5"
+            )
+
+
+def main() -> int:
+    check_rules()
+    check_contrast()
+    if violations:
+        print(f"✗ 枫漫设计守门失败：{len(violations)} 处")
+        for v in violations:
+            print("  - " + v)
+        return 1
+    print("✓ 枫漫设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影，主题对比度达标")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

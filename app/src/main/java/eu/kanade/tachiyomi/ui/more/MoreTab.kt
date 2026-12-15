@@ -29,12 +29,12 @@ import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.SupportUsRoute
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 
 @Composable
 fun MoreRouteScreen() {
     val navigator = LocalNavigator.current
-    val isTabletUi = isTabletUi()
+    val twoPane = rememberFengmanTwoPane()
     val viewModel = metroViewModel<MoreViewModel>()
     val downloadQueueState by viewModel.downloadQueueState.collectAsState()
     MoreScreen(
@@ -47,11 +47,11 @@ fun MoreRouteScreen() {
         onClickCategories = { navigator.push(CategoryRoute) },
         onClickStats = { navigator.push(StatsRoute) },
         onClickDataAndStorage = {
-            navigator.openSettings(SettingsDataScreen, isTabletUi)
+            navigator.openSettings(SettingsDataScreen, twoPane)
         },
-        onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
+        onClickSettings = { navigator.openSettings(twoPane = twoPane) },
         onClickSupport = { navigator.push(SupportUsRoute) },
-        onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
+        onClickAbout = { navigator.openSettings(AboutRoute, twoPane) },
         onNavigateUp = navigator::pop,
     )
 }

@@ -1201,4 +1201,10 @@
     <string name="translation_model_not_ready">Translation model is not ready. Download it over Wi-Fi in reader settings.</string>
     <string name="translation_no_text_found">No Japanese text recognized on this page.</string>
     <string name="translation_page_not_ready">This page has not finished loading yet.</string>
+    <!-- 枫漫 4.7.12: 更多页文案收口 -->
+    <string name="fengman_my_qr_code">My QR code</string>
+    <string name="fengman_qr_support_message">Thanks for your support. Fengman is better because of you. If you enjoy it, scan the code to buy me a coffee.</string>
+    <string name="fengman_qr_load_failed">Failed to load QR code image</string>
+    <string name="fengman_more_section_content">Content</string>
+    <string name="fengman_more_section_other">Other</string>
 </resources>

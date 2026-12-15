@@ -16,11 +16,11 @@ import androidx.compose.ui.unit.sp
  * 用 RoundedCornerShape 显式覆盖。
  */
 internal val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(FengmanTokens.Radius.Label),
+    small = RoundedCornerShape(FengmanTokens.Radius.Input),
+    medium = RoundedCornerShape(FengmanTokens.Radius.Card),
+    large = RoundedCornerShape(FengmanTokens.Spacing.ExtraLarge),
+    extraLarge = RoundedCornerShape(FengmanTokens.Spacing.Huge),
 )
 
 /**
@@ -197,25 +197,25 @@ internal object GlassTokens {
     val MenuRoseMistAlphaLight = 0.10f
     val MenuRoseMistAlphaDark = 0.12f
 
-    // 雾玫瑰（偏灰高级，不艳俗；旧紫退役，底栏范围内先行）。
-    val RosePrimary = Color(0xFF9E5563)
-    val RosePrimaryDark = Color(0xFFE3B7BC)
-    val RoseContainer = Color(0xFFF3DEE0)
-    val RoseContainerDark = Color(0xFF6E3B44)
-    val RoseOnContainer = Color(0xFF5C2E36)
-    val RoseOnContainerDark = Color(0xFFF6E3E5)
+    // 雾玫瑰（偏灰高级，不艳俗；旧紫退役）。色值唯一出处：FengmanTokens。
+    val RosePrimary = FengmanTokens.RosePrimary
+    val RosePrimaryDark = FengmanTokens.RosePrimaryDark
+    val RoseContainer = FengmanTokens.RoseContainer
+    val RoseContainerDark = FengmanTokens.RoseContainerDark
+    val RoseOnContainer = FengmanTokens.RoseOnContainer
+    val RoseOnContainerDark = FengmanTokens.RoseOnContainerDark
     // 选中图标彩色（vivo 选中变彩色）：浅色用深一档玫瑰保对比，深色用浅玫瑰。
-    val RoseIconLight = Color(0xFF8C4653)
-    val RoseIconDark = Color(0xFFE3B7BC)
+    val RoseIconLight = FengmanTokens.RoseIconLight
+    val RoseIconDark = FengmanTokens.RoseIconDark
 
     // 内容层内按钮用静态雾玫瑰液态玻璃面（记录层内不能真采样，4.6.98 教训）：
     // 雾玫瑰容器色半透渐变 + 顶部高光 + 底部玫瑰雾 + 玻璃 rim 细边。
     // 只给真正的按钮用（分组头箭头钮、详情页开始钮），角标/卡片不用。
-    val RoseGlassAlphaLight = 0.85f
-    val RoseGlassAlphaDark = 0.88f
-    val RoseGlassHighlightAlphaLight = 0.38f
-    val RoseGlassHighlightAlphaDark = 0.22f
-    val RoseGlassMistAlpha = 0.18f
+    val RoseGlassAlphaLight = FengmanTokens.RoseGlassAlphaLight
+    val RoseGlassAlphaDark = FengmanTokens.RoseGlassAlphaDark
+    val RoseGlassHighlightAlphaLight = FengmanTokens.RoseGlassHighlightAlphaLight
+    val RoseGlassHighlightAlphaDark = FengmanTokens.RoseGlassHighlightAlphaDark
+    val RoseGlassMistAlpha = FengmanTokens.RoseGlassMistAlpha
 }
 
 /**
@@ -226,9 +226,9 @@ internal object GlassTokens {
  * 网格 spacer 4 + 卡内 padding 4，视觉 gutter = 12，合规范。
  */
 internal object BookshelfTokens {
-    val CoverRadius = 12.dp
-    val CardRadius = 16.dp
-    val CardInnerPadding = 4.dp
-    val GridSpacer = 4.dp
+    val CoverRadius = FengmanTokens.Radius.Cover
+    val CardRadius = FengmanTokens.Radius.Card
+    val CardInnerPadding = FengmanTokens.Spacing.ExtraSmall
+    val GridSpacer = FengmanTokens.Spacing.ExtraSmall
     val CardShadow = 2.dp
 }

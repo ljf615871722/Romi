@@ -69,7 +69,7 @@ private fun BaseTachiyomiTheme(
         )
     }
     // 枫漫规范 v1 §5：全局轻雾玫瑰按压反馈，替代 Foundation/Material 默认灰 ripple。
-    val pressColor = colorScheme.primary.copy(alpha = 0.10f)
+    val pressColor = colorScheme.primary.copy(alpha = FengmanTokens.PressAlpha)
     val indication = remember(pressColor) { RosePressIndication(pressColor) }
     val rippleConfiguration = remember(pressColor) { RippleConfiguration(color = pressColor) }
     MaterialExpressiveTheme(

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.FengmanTokens
 import eu.kanade.tachiyomi.R
 
 /**
@@ -60,7 +61,7 @@ fun LogoHeader(
                 .clip(CircleShape)
                 .background(
                     if (isLight) {
-                        Color(0xFF14131A)
+                        FengmanTokens.BrandInk
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },

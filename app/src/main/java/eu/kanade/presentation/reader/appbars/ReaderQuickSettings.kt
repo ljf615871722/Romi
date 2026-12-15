@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import eu.kanade.presentation.browse.components.FengmanFilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.FengmanChip
 import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -132,7 +132,7 @@ fun ReaderQuickSettings(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     quickSettingsThemes.forEach { (label, value) ->
-                        FengmanFilterChip(
+                        FengmanChip(
                             selected = readerTheme == value,
                             onClick = {
                                 readerPreferences.readerTheme.set(value)

@@ -81,7 +81,7 @@ import mihon.core.navigation.Navigator
 import mihon.core.navigation.TrackInfoDialogRoute
 import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.presentation.core.util.isTabletUi
+import eu.kanade.presentation.theme.rememberFengmanTwoPane
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
@@ -103,7 +103,7 @@ fun MangaScreen(
     val setAssistUrl = LocalAssistUrl.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val isTabletUi = isTabletUi()
+    val isTabletUi = rememberFengmanTwoPane()
     val scope = rememberCoroutineScope()
     val viewModel =
         assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {

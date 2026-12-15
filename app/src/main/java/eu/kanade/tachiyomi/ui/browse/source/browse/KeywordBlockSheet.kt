@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.theme.FengmanTokens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -310,7 +310,7 @@ private fun KeywordBlockManage(
             ) {
                 KeywordPresets.groups.forEach { group ->
                     val active = state.isGroupActive(group)
-                    FilterChip(
+                    FengmanChip(
                         selected = active,
                         onClick = { onTogglePresetGroup(group) },
                         leadingIcon = if (active) {
@@ -318,7 +318,7 @@ private fun KeywordBlockManage(
                                 Icon(
                                     MaterialSymbols.Rounded.Check,
                                     contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                    modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
                                 )
                             }
                         } else {
