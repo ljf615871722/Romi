@@ -1,9 +1,14 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -286,6 +291,12 @@ fun AppBarActions(
     // 根层渲染、记录层外采 backdrop）；无 host 回落 DropdownMenu。
     val glassMenuHost = LocalGlassMenuHost.current
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
+    val menuOpen = glassMenuHost?.items != null || showMenu
+    val buttonScale by animateFloatAsState(
+        targetValue = if (menuOpen) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "menuButtonScale",
+    )
     if (overflowActions.isNotEmpty()) {
         TooltipBox(
             positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -315,9 +326,22 @@ fun AppBarActions(
                         showMenu = !showMenu
                     }
                 },
-                modifier = Modifier.onGloballyPositioned {
-                    menuAnchor = it.boundsInWindow()
-                },
+                modifier = Modifier
+                    .onGloballyPositioned {
+                        menuAnchor = it.boundsInWindow()
+                    }
+                    // p67 vivo：菜单按钮本身是玻璃泡，菜单展开
+                    // 时泡面亮起、图标微胀，随菜单形变呼应。
+                    .graphicsLayer {
+                        val s = buttonScale
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            .copy(alpha = if (menuOpen) 0.75f else 0f),
+                        shape = CircleShape,
+                    ),
             ) {
                 Icon(
                     MaterialSymbols.Rounded.MoreVert,
@@ -335,10 +359,19 @@ fun AppBarActions(
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
+            // p68 三方核验：半透明容器关 M3 默认 tonal/shadow
+            // elevation，防 surfaceTint 漂色 + 阴影透显内框；
+            // modifier 只定宽不画背景/border（p64 双层教训）。
+            modifier = Modifier.widthIn(
+                min = GlassTokens.MenuWidth,
+                max = 240.dp,
+            ),
             shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                 alpha = GlassTokens.MenuTintAlpha,
             ),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             overflowActions.forEach { action ->
                 if (action.dividerBefore) {

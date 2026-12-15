@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,9 +17,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import eu.kanade.presentation.theme.GlassTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.RadioButtonChecked
@@ -40,20 +42,31 @@ fun DropdownMenu(
     offset: DpOffset = DpOffset(8.dp, (-56).dp),
     scrollState: ScrollState = rememberScrollState(),
     properties: PopupProperties = PopupProperties(focusable = true),
-    // Fork V4.6.17：可选形状和面色（默认保持原样，其他调用方不受影响）。
-    shape: Shape = MenuDefaults.shape,
-    containerColor: Color = MenuDefaults.containerColor,
+    // p68 合并前全仓核：DownloadDropdownMenu 等回落菜单全走
+    // 本包装层，原默认 MenuDefaults 实色面未对齐玻璃规范，
+    // 且 AppBar/TabbedDialog 传的 tonal/shadowElevation 本层
+    // 无此参数（编译不过）。默认改回落玻璃口径：圆角 22、
+    // tint 0.88 透色不透形、关 tonal/shadow elevation 防漂色
+    // 与阴影透显内框；调用方显式传参仍优先。
+    shape: Shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = GlassTokens.MenuTintAlpha,
+    ),
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ComposeDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.sizeIn(minWidth = 196.dp, maxWidth = 196.dp),
+        modifier = modifier.sizeIn(minWidth = GlassTokens.MenuWidth, maxWidth = 240.dp),
         offset = offset,
         scrollState = scrollState,
         properties = properties,
         shape = shape,
         containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
         content = content,
     )
 }

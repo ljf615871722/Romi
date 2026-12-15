@@ -153,9 +153,11 @@ internal object GlassTokens {
     // 下限）、圆角 28→24 与小一号菜单成比例。
     val MenuGlassTintAlphaLight = 0.68f
     val MenuGlassTintAlphaDark = 0.78f
-    val MenuWidth = 216.dp
-    val MenuRowHeight = 48.dp
-    val MenuCornerRadius = 24.dp
+    val MenuWidth = 188.dp
+    val MenuRowHeight = 44.dp
+    val MenuCornerRadius = 22.dp
+    // p67 overscan：玻璃元素放大一圈把采样衰减带推出裁剪外。
+    val MenuOverscan = 28.dp
     val DialogCornerRadius = 28.dp
     // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
     // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），

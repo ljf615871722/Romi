@@ -89,6 +89,9 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
+import androidx.compose.foundation.shape.RoundedCornerShape
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.glassDialogContainerColor
 
 @Composable
 fun MangaScreen(
@@ -701,8 +704,11 @@ fun MangaScreen(
     // P0: 作者名对应多个分组时，弹出候选让用户选；点一个先 pop 再发事件。
     authorCategoryCandidates?.let { candidates ->
         AlertDialog(
-            // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+            // 关 tonal 防漂色），长文本才实色。
+            containerColor = glassDialogContainerColor(),
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            tonalElevation = 0.dp,
             onDismissRequest = { authorCategoryCandidates = null },
             title = { Text(text = "选择分组") },
             text = {
@@ -737,8 +743,11 @@ fun MangaScreen(
     // P1: 详情页作者行合写多个人时，弹出候选让用户选一个作者再进作者页。
     authorNameCandidates?.let { candidates ->
         AlertDialog(
-            // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+            // 关 tonal 防漂色），长文本才实色。
+            containerColor = glassDialogContainerColor(),
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            tonalElevation = 0.dp,
             onDismissRequest = { authorNameCandidates = null },
             title = { Text(text = "选择作者") },
             text = {

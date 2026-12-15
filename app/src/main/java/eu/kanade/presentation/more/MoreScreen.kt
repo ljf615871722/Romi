@@ -44,6 +44,9 @@ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.glassDialogContainerColor
 
 @Composable
 fun MoreScreen(
@@ -71,6 +74,11 @@ fun MoreScreen(
             }.getOrNull()
         }
         AlertDialog(
+            // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+            // 关 tonal 防漂色），长文本才实色。
+            containerColor = glassDialogContainerColor(),
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            tonalElevation = 0.dp,
             onDismissRequest = { showQrCode = false },
             title = { Text("我的二维码") },
             text = {

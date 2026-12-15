@@ -83,8 +83,11 @@ fun AdaptiveSheet(
             label = "alpha",
         )
         val internalOnDismissRequest: () -> Unit = {
+            // p68 淡出播完再回调（原先设 0 立刻回调，
+            // 退场动画实际看不见）。
             scope.launch {
                 targetAlpha = 0f
+                kotlinx.coroutines.delay(350)
                 onDismissRequest()
             }
         }

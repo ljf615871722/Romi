@@ -84,6 +84,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.glassDialogContainerColor
+import androidx.compose.ui.unit.dp
 
 @Serializable
 data object SettingsDataScreen : SearchableSettings {
@@ -423,6 +427,11 @@ data object SettingsDataScreen : SearchableSettings {
         var editValue by remember { mutableStateOf("") }
         if (editField != null) {
             AlertDialog(
+                // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+                // 关 tonal 防漂色），长文本才实色。
+                containerColor = glassDialogContainerColor(),
+                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+                tonalElevation = 0.dp,
                 onDismissRequest = { editField = null },
                 title = { Text(editField.orEmpty()) },
                 text = {
@@ -454,6 +463,11 @@ data object SettingsDataScreen : SearchableSettings {
         var showCacheLimit by remember { mutableStateOf(false) }
         if (showCacheLimit) {
             AlertDialog(
+                // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+                // 关 tonal 防漂色），长文本才实色。
+                containerColor = glassDialogContainerColor(),
+                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+                tonalElevation = 0.dp,
                 onDismissRequest = { showCacheLimit = false },
                 title = { Text("译文缓存上限") },
                 text = {
@@ -554,6 +568,11 @@ data object SettingsDataScreen : SearchableSettings {
         }
         if (confirmClearAllCache) {
             AlertDialog(
+                // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+                // 关 tonal 防漂色），长文本才实色。
+                containerColor = glassDialogContainerColor(),
+                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+                tonalElevation = 0.dp,
                 onDismissRequest = { confirmClearAllCache = false },
                 title = { Text("清除全部译文缓存？") },
                 text = {
@@ -585,6 +604,11 @@ data object SettingsDataScreen : SearchableSettings {
         }
         confirmClearMangaCache?.let { item ->
             AlertDialog(
+                // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+                // 关 tonal 防漂色），长文本才实色。
+                containerColor = glassDialogContainerColor(),
+                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+                tonalElevation = 0.dp,
                 onDismissRequest = { confirmClearMangaCache = null },
                 title = { Text("清除本书译文缓存？") },
                 text = {
@@ -872,6 +896,11 @@ data object SettingsDataScreen : SearchableSettings {
         var artistSelected by remember { mutableStateOf(options.includeArtist) }
 
         AlertDialog(
+            // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
+            // 关 tonal 防漂色），长文本才实色。
+            containerColor = glassDialogContainerColor(),
+            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
+            tonalElevation = 0.dp,
             onDismissRequest = onDismissRequest,
             title = {
                 Text(text = stringResource(MR.strings.migration_dialog_what_to_include))

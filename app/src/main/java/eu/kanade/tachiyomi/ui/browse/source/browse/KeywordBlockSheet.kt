@@ -49,6 +49,10 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Search
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 /**
  * p48 关键词屏蔽弹层，布局照参考图2（更多菜单）+ 图3（管理页）：
@@ -86,7 +90,27 @@ fun KeywordBlockSheet(
                 GlassTokens.DialogTintAlphaDark
             },
         ),
+        // p68 半透明面关 tonal 防 surfaceTint 漂色。
+        tonalElevation = 0.dp,
     ) {
+        // p68 补 AdaptiveSheet 同款顶部高光+雾玫瑰发丝线
+        // （内层 Box drawBehind，单层装饰不双层）。
+        Box(
+            modifier = Modifier.drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.10f),
+                        0.35f to Color.Transparent,
+                    ),
+                )
+                drawRect(
+                    color = GlassTokens.RosePrimary.copy(
+                        alpha = GlassTokens.DialogRoseHairlineAlpha,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
+                )
+            },
+        ) {
         if (!showManage) {
             KeywordBlockMenu(
                 state = state,
@@ -104,6 +128,7 @@ fun KeywordBlockSheet(
                 onTogglePresetGroup = onTogglePresetGroup,
                 onBack = { showManage = false },
             )
+        }
         }
     }
 }

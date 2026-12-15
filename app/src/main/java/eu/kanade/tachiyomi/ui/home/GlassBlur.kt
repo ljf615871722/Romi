@@ -2,11 +2,10 @@ package eu.kanade.tachiyomi.ui.home
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,8 +44,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -203,6 +205,24 @@ fun Modifier.glassTopBar(
 }
 
 /**
+ * p68 独立窗短弹窗统一容器色：surfaceContainerHigh +
+ * DialogTint（浅 0.85 / 深 0.88），与 AdaptiveSheet
+ * 短弹窗同档。AlertDialog 等散落短弹窗一律读这里，
+ * 不再默认实色/硬编码 alpha。长文本不读（实色）。
+ */
+@Composable
+fun glassDialogContainerColor(): Color {
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isLightTheme) {
+            GlassTokens.DialogTintAlphaLight
+        } else {
+            GlassTokens.DialogTintAlphaDark
+        },
+    )
+}
+
+/**
  * p63 玻璃弹窗面（规范 §4.2 弹窗档）：同窗浮层传 [backdrop]
  * 走 Kyant 单引擎真采样（vibrancy + blur20 + lens16 + tint +
  * 顶部高光 + rim 高光 + 雾玫瑰顶边发丝线）；[backdrop] 为
@@ -220,6 +240,7 @@ fun Modifier.glassDialogSurface(
     isLightTheme: Boolean,
     shape: Shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
     tintAlphaOverride: Float? = null,
+    lensEnabled: Boolean = true,
 ): Modifier {
     val tintAlpha = tintAlphaOverride ?: if (isLightTheme) {
         GlassTokens.DialogTintAlphaLight
@@ -233,9 +254,12 @@ fun Modifier.glassDialogSurface(
         GlassTokens.DialogRimAlphaDark
     }
     if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // p68 三方核验：无模糊降级面不许用真采样档 tint
+        // （0.68/0.78 压锐利内容吃字），强制抬到 0.88。
+        val fallbackAlpha = maxOf(tintAlpha, GlassTokens.MenuTintAlpha)
         return this
             .clip(shape)
-            .background(tint.copy(alpha = tintAlpha), shape)
+            .background(tint.copy(alpha = fallbackAlpha), shape)
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -249,22 +273,23 @@ fun Modifier.glassDialogSurface(
                 )
             }
     }
-    // p66：玻璃面下垫全幅 tint。采样模糊在元素边缘约一个
-    // blur 半径内衰减，中心与边缘带明暗阶跃成一层内框
-    // （Boss 4.7.1 截图 inset≈20dp=旧 blur 半径）；垫底
-    // 填平边缘带，面层 tint 相应降档，中心总浓度不变。
-    return this
-        .background(tint.copy(alpha = tintAlpha * 0.6f), shape)
-        .drawBackdrop(
+    // p67：删 p66 tint 垫底（Boss 4.7.2 截图白框仍在，
+    // inset 两版恒定约 24dp，与 blur/lens 改动无关，是
+    // 采样面边缘衰减带；垫底只会把中心压得更白、框更
+    // 明显）。菜单走 overscan 把衰减带推出裁剪外（见
+    // GlassMenuOverlay），面层 tint 回全档保字。
+    return this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
             blur(GlassTokens.DialogBlur.toPx())
-            lens(GlassTokens.DialogLens.toPx(), GlassTokens.DialogLens.toPx())
+            if (lensEnabled) {
+                lens(GlassTokens.DialogLens.toPx(), GlassTokens.DialogLens.toPx())
+            }
         },
         onDrawSurface = {
-            drawRect(tint.copy(alpha = tintAlpha * 0.55f))
+            drawRect(tint.copy(alpha = tintAlpha))
             drawRect(
                 brush = Brush.verticalGradient(
                     0f to Color.White.copy(alpha = 0.10f),
@@ -336,14 +361,49 @@ val LocalGlassMenuHost: ProvidableCompositionLocal<GlassMenuHostState?> =
 @Composable
 fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState() }
 
+
+/** p67 overscan 裁剪形：元素比菜单大一圈，outline 内缩回菜单矩形。 */
+private class InsetRoundedShape(
+    private val insetPx: Float,
+    private val cornerPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline = Outline.Rounded(
+        RoundRect(
+            rect = Rect(insetPx, insetPx, size.width - insetPx, size.height - insetPx),
+            cornerRadius = CornerRadius(cornerPx, cornerPx),
+        ),
+    )
+}
+
 /** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
 @Composable
 fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
-    val items = host.items ?: return
+    // p67 vivo 菜单动画（Boss 录屏逐帧）：按钮玻璃泡液态
+    // 拉伸成菜单——从锚点右上以非等比缩放展开（横先到、
+    // 纵后到）、圆角由大变小、内容随形变一起拉伸；收回
+    // 反向缩回按钮。弹簧带一点过冲，液态感。
+    val progress = remember { Animatable(0f) }
+    var displayed by remember { mutableStateOf<List<GlassMenuItem>?>(null) }
+    LaunchedEffect(host.items) {
+        if (host.items != null) {
+            displayed = host.items
+            progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 300f))
+        } else if (displayed != null) {
+            progress.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 420f))
+            displayed = null
+        }
+    }
+    val items = displayed ?: return
+    val p = progress.value.coerceIn(0f, 1.15f)
     val density = LocalDensity.current
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     var rootPos by remember { mutableStateOf(Offset.Zero) }
-    BackHandler { host.dismiss() }
+    // p68 收回动画期间不拦截返回/点外（scrim 同步）。
+    BackHandler(enabled = host.items != null) { host.dismiss() }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -356,30 +416,43 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    enabled = host.items != null,
                 ) { host.dismiss() },
         )
         val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
         val marginPx = with(density) { 8.dp.toPx() }
+        // p67 overscan：玻璃元素四边各放大 MenuOverscan，
+        // 采样边缘衰减带落在裁剪形之外，白框无处成形；
+        // 菜单可见矩形位置/尺寸不变（offset 相应外移）。
+        val overscanPx = with(density) { GlassTokens.MenuOverscan.toPx() }
         val x = (host.anchor.right - rootPos.x - menuWidthPx)
-            .coerceAtLeast(marginPx)
-        val y = host.anchor.bottom - rootPos.y + with(density) { 4.dp.toPx() }
-        AnimatedVisibility(
-            visible = true,
-            enter = fadeIn() + scaleIn(
-                initialScale = 0.92f,
-                transformOrigin = TransformOrigin(1f, 0f),
-            ),
-            exit = fadeOut() + scaleOut(
-                targetScale = 0.92f,
-                transformOrigin = TransformOrigin(1f, 0f),
-            ),
-            modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) },
+            .coerceAtLeast(marginPx) - overscanPx
+        val y = host.anchor.bottom - rootPos.y +
+            with(density) { 4.dp.toPx() } - overscanPx
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.92f, 0.05f)
+                    scaleX = 0.20f + 0.80f * p
+                    scaleY = 0.08f + 0.92f * p
+                    alpha = (p * 1.6f).coerceIn(0f, 1f)
+                },
         ) {
-            val shape = RoundedCornerShape(GlassTokens.MenuCornerRadius)
+            val shape = InsetRoundedShape(
+                insetPx = overscanPx,
+                cornerPx = with(density) {
+                    (64f + (GlassTokens.MenuCornerRadius.value - 64f) * p.coerceAtMost(1f)).dp.toPx()
+                },
+            )
             Column(
                 modifier = Modifier
-                    .width(GlassTokens.MenuWidth)
-                    .shadow(8.dp, shape)
+                    .width(GlassTokens.MenuWidth + GlassTokens.MenuOverscan * 2)
+                    // p68 三方核验：删 shadow。半透明玻璃面下
+                    // shadow 按 inset 形透显成第二层内框，
+                    // overscan 只治采样衰减带、治不了它；
+                    // 浮起感靠 rim 高光 + 玫瑰发丝线。
+                    .clip(shape)
                     .glassDialogSurface(
                         backdrop = backdrop,
                         tint = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -390,8 +463,15 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                         } else {
                             GlassTokens.MenuGlassTintAlphaDark
                         },
+                        // 菜单只磨砂不折射（vivo 菜单同款），
+                        // lens 的 SDF 按元素尺寸算，与 overscan
+                        // 裁剪形对不齐，关掉防边缘环。
+                        lensEnabled = false,
                     )
-                    .padding(vertical = 6.dp),
+                    .padding(
+                        horizontal = GlassTokens.MenuOverscan,
+                        vertical = GlassTokens.MenuOverscan + 4.dp,
+                    ),
             ) {
                 items.forEach { item ->
                     if (item.dividerBefore) {
@@ -409,19 +489,22 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                                 host.dismiss()
                                 item.onClick()
                             }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         item.icon?.let { icon ->
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(19.dp),
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(10.dp))
                         }
                         Text(
                             text = item.title,
                             style = MaterialTheme.typography.bodyLarge,
+                            // p68 长标题单行省略，不换行撑高行。
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
                 }
