@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.home.frostedTopHighlight
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -113,13 +111,14 @@ fun GroupHeaderRow(
                 ),
         )
 
-        // 数量角标（p75 Boss 红框：雾玫瑰液态玻璃 pill）。
+        // 数量角标。
         Text(
             text = count.toString(),
             style = typography.labelMedium,
-            color = colors.onPrimaryContainer,
+            color = colors.onSecondaryContainer,
             modifier = Modifier
-                .roseLiquidGlass(RoundedCornerShape(percent = 50))
+                .clip(shapes.small)
+                .background(colors.secondaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp)
                 .semantics {
                     contentDescription = "共 $count 项"
@@ -135,10 +134,12 @@ fun GroupHeaderRow(
             Text(
                 text = "动态",
                 style = typography.labelSmall,
-                color = colors.onPrimaryContainer,
+                color = colors.onTertiaryContainer,
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .roseLiquidGlass(RoundedCornerShape(percent = 50))
+                    // Fork V4.6.18：动态标签改成 small，配合新形状比例变成全圆 pill。
+                    .clip(shapes.small)
+                    .background(colors.tertiaryContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +34,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,7 +74,6 @@ import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import eu.kanade.tachiyomi.ui.manga.MangaTranslationViewModel
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
@@ -524,10 +521,7 @@ private fun TranslationActionRow(
                 )
             }
             MangaTranslationViewModel.UiState.Status.Translated -> {
-                TextButton(
-                    onClick = { onToggleTranslated?.invoke() },
-                    modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50)),
-                ) {
+                TextButton(onClick = { onToggleTranslated?.invoke() }) {
                     Text(
                         text = stringResource(
                             if (state.showTranslated) {
@@ -547,10 +541,7 @@ private fun TranslationActionRow(
                 }
             }
             MangaTranslationViewModel.UiState.Status.NeedWifi -> {
-                TextButton(
-                    onClick = { onTranslateClick?.invoke() },
-                    modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50)),
-                ) {
+                TextButton(onClick = { onTranslateClick?.invoke() }) {
                     Text(text = stringResource(MR.strings.action_translate))
                 }
                 Text(
@@ -560,10 +551,7 @@ private fun TranslationActionRow(
                 )
             }
             MangaTranslationViewModel.UiState.Status.Error -> {
-                TextButton(
-                    onClick = { onTranslateClick?.invoke() },
-                    modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50)),
-                ) {
+                TextButton(onClick = { onTranslateClick?.invoke() }) {
                     Text(text = stringResource(MR.strings.action_translate))
                 }
                 Text(
@@ -573,10 +561,7 @@ private fun TranslationActionRow(
                 )
             }
             MangaTranslationViewModel.UiState.Status.Idle -> {
-                TextButton(
-                    onClick = { onTranslateClick?.invoke() },
-                    modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50)),
-                ) {
+                TextButton(onClick = { onTranslateClick?.invoke() }) {
                     Text(text = stringResource(MR.strings.action_translate))
                 }
             }
@@ -981,16 +966,8 @@ private fun TagsChip(
     onLongClick: (() -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        // p75（Boss：有按钮的地方液态玻璃）：标签芯片雾玫瑰玻璃面。
         SuggestionChip(
-            colors = SuggestionChipDefaults.suggestionChipColors(
-                containerColor = Color.Transparent,
-                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            border = null,
-            modifier = modifier
-                .roseLiquidGlass(RoundedCornerShape(percent = 50))
-                .then(
+            modifier = modifier.then(
                 if (onLongClick != null) {
                     Modifier.pointerInput(Unit) {
                         detectTapGestures(onLongPress = { onLongClick() })
@@ -1014,13 +991,9 @@ private fun MangaActionButton(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // p75（Boss 红框）：详情操作钮（在书架中/间隔/追踪/WebView）
-    // 雾玫瑰液态玻璃 pill，钮间留 4dp 缝不粘连。
     TextButton(
         onClick = onClick,
-        modifier = modifier
-            .padding(horizontal = 4.dp)
-            .roseLiquidGlass(RoundedCornerShape(percent = 50)),
+        modifier = modifier,
         onLongClick = onLongClick,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

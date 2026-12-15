@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -46,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.BookshelfTokens
-import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -263,6 +263,9 @@ private fun MangaGridCover(
                 modifier = Modifier
                     .padding(4.dp)
                     .align(Alignment.TopStart)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(content = badgesStart)
             }
@@ -273,6 +276,9 @@ private fun MangaGridCover(
                 modifier = Modifier
                     .padding(4.dp)
                     .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(content = badgesEnd)
             }
@@ -425,18 +431,14 @@ private fun ContinueReadingButton(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        // p75（Boss 红框）：继续阅读钮雾玫瑰液态玻璃圆钮，
-        // 容器透明、玻璃面由 roseLiquidGlass 画，图标玫瑰深字。
         FilledIconButton(
             onClick = onClick,
-            shape = RoundedCornerShape(percent = 50),
+            shape = MaterialTheme.shapes.small,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = contentColorFor(MaterialTheme.colorScheme.primaryContainer),
             ),
-            modifier = Modifier
-                .size(size)
-                .roseLiquidGlass(RoundedCornerShape(percent = 50)),
+            modifier = Modifier.size(size),
         ) {
             Icon(
                 imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
