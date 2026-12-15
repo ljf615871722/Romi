@@ -91,9 +91,7 @@ fun LiquidBottomTabs(
     val accentColor =
         if (isLightTheme) GlassTokens.RosePrimary
         else GlassTokens.RosePrimaryDark
-    val containerColor =
-        if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
-        else Color(0xFF121212).copy(0.4f)
+    val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
 
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
     val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -201,8 +199,11 @@ fun LiquidBottomTabs(
                             shape = { capsuleShape },
                             effects = {
                                 vibrancy()
-                                blur(8f.dp.toPx())
-                                lens(24f.dp.toPx(), 24f.dp.toPx())
+                                blur(GlassTokens.LiquidGlassBlur.toPx())
+                                lens(
+                                    GlassTokens.LiquidGlassLens.toPx(),
+                                    GlassTokens.LiquidGlassLens.toPx(),
+                                )
                             },
                             layerBlock = {
                                 val progress = dampedDragAnimation.pressProgress
@@ -257,10 +258,10 @@ fun LiquidBottomTabs(
                                     effects = {
                                         val progress = dampedDragAnimation.pressProgress
                                         vibrancy()
-                                        blur(8f.dp.toPx())
+                                        blur(GlassTokens.LiquidGlassBlur.toPx())
                                         lens(
-                                            24f.dp.toPx() * progress,
-                                            24f.dp.toPx() * progress
+                                            GlassTokens.LiquidGlassLens.toPx() * progress,
+                                            GlassTokens.LiquidGlassLens.toPx() * progress,
                                         )
                                     },
                                     highlight = {

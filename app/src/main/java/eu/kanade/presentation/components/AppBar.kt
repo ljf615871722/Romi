@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -227,13 +228,24 @@ fun AppBar(
                             .height(GlassTokens.TopBarCapsuleHeight)
                             .glassActionCapsule(
                                 glassBackdrop,
-                                tint = surfaceColor,
                                 isLightTheme = isLightTheme,
                             )
                             .padding(horizontal = 2.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
-                        actions()
+                        // p72 与底栏选中态同一雾玫瑰：胶囊内图标统一
+                        // RoseIcon 浅/深，克制不艳俗（filter 激活色仍优先）。
+                        CompositionLocalProvider(
+                            LocalContentColor provides (
+                                if (isLightTheme) {
+                                    GlassTokens.RoseIconLight
+                                } else {
+                                    GlassTokens.RoseIconDark
+                                }
+                            ),
+                        ) {
+                            actions()
+                        }
                     }
                 } else {
                     actions()
@@ -291,6 +303,7 @@ fun AppBarActions(
     actions: List<AppBar.AppBarAction>,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
     actions.filterIsInstance<AppBar.Action>().map {
         TooltipBox(
@@ -368,8 +381,18 @@ fun AppBarActions(
                         scaleY = s
                     }
                     .background(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            .copy(alpha = if (menuOpen) 0.75f else 0f),
+                        // p72 与底栏按下态同一高光口径（浅黑/深白 0.10），
+                        // 不再用 M3 surfaceContainerHigh 圆片，免得胶囊里
+                        // 出现一块不同质感的实色。
+                        color = if (menuOpen) {
+                            if (isLightTheme) {
+                                Color.Black.copy(alpha = 0.10f)
+                            } else {
+                                Color.White.copy(alpha = 0.10f)
+                            }
+                        } else {
+                            Color.Transparent
+                        },
                         shape = CircleShape,
                     ),
             ) {

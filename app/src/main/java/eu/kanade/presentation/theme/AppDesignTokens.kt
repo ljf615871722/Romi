@@ -98,13 +98,14 @@ internal val AppTypography = Typography().run {
 
 /**
  * 枫漫 v3 规范（2026-12-14）：液态玻璃 token + 雾玫瑰主色。
- * p59 起底栏玻璃配方在 Kyant 官方组件内，这里只留颜色/尺寸。
+ * p59 起底栏玻璃配方在 Kyant 官方组件内；p72 把配方抽成
+ * LiquidGlass* token，底栏 / 顶栏胶囊 / 溢出菜单共用。
  */
 internal object GlassTokens {
     // p59（B 方案）：底栏 = Kyant 官方 LiquidBottomTabs 移植，
     // 栏高 58 / 指示器 50（官方 64/56 等比）/ 左右边距 26；
-    // 玻璃配方（vibrancy/blur8/lens24 等）全在官方组件内，
-    // token 只留颜色/尺寸，旧形变参数（饱和/折射/色散/tint/
+    // 玻璃配方（vibrancy/blur/lens/高光）p72 起抽到下面
+    // LiquidGlass* 单点维护，旧形变参数（饱和/折射/色散/tint/
     // 指示器 alpha/bloom）随三引擎接线一并删除。
     val BottomBarHeight = 58.dp
     val BottomBarHorizontalMargin = 26.dp
@@ -123,17 +124,31 @@ internal object GlassTokens {
     val TopBarRoseHairlineAlpha = 0.30f
     // p71（Boss：右上按钮改 vivo 相册式玻璃胶囊组，尺寸
     // 适合枫漫不照搬相册大胶囊）：胶囊高 48 与 IconButton
-    // 触摸区同高、图标 24 不放大；小面 blur/lens 收窄防
-    // 边缘衰减带成内框（p66 教训）；雾玫瑰面雾+描边克制。
+    // 触摸区同高、图标 24 不放大。
+    // p72 验收修正：胶囊高 48，lens 24 等于半高折射夸张，
+    // 收到 10dp（8-12 区间）；blur 仍与底栏同 8dp。
     val TopBarCapsuleHeight = 48.dp
     val TopBarCapsuleBlur = 8.dp
-    val TopBarCapsuleLens = 8.dp
-    val TopBarCapsuleTintAlphaLight = 0.38f
-    val TopBarCapsuleTintAlphaDark = 0.42f
-    val TopBarCapsuleRoseMistAlphaLight = 0.08f
-    val TopBarCapsuleRoseMistAlphaDark = 0.10f
-    val TopBarCapsuleRoseOutlineAlphaLight = 0.35f
-    val TopBarCapsuleRoseOutlineAlphaDark = 0.32f
+    val TopBarCapsuleLens = 10.dp
+
+    // p72（Boss：胶囊/菜单质感要跟底栏一致）：玻璃配方抽成
+    // 一份 token，三处共用同一 tint 色（FAFAFA/121212）；
+    // 胶囊用 Kyant 默认高光，菜单因 overscan 在裁剪形上画
+    // 同款顶部高光 + 雾玫瑰描边。tint alpha 按场景分档：
+    // 底栏/胶囊 0.4；菜单小字密，另给 0.82/0.86 保对比度
+    // （验收要求，不复用 0.4）。
+    val LiquidGlassTintLight = Color(0xFFFAFAFA)
+    val LiquidGlassTintDark = Color(0xFF121212)
+    val LiquidGlassTintAlpha = 0.4f
+    val LiquidGlassBlur = 8.dp
+    val LiquidGlassLens = 24.dp
+
+    fun liquidGlassContainerColor(isLightTheme: Boolean): Color =
+        (if (isLightTheme) LiquidGlassTintLight else LiquidGlassTintDark)
+            .copy(alpha = LiquidGlassTintAlpha)
+
+    fun liquidGlassTintColor(isLightTheme: Boolean): Color =
+        if (isLightTheme) LiquidGlassTintLight else LiquidGlassTintDark
 
     // p63（整站改版第三块）：玻璃弹窗/菜单。规范 §4.2 弹窗
     // 模糊 16-24 / 折射 12-20 / tint 0.55-0.70 指同窗采样面；
@@ -154,26 +169,20 @@ internal object GlassTokens {
     // 菜单面积小、压锐利内容，tint 再实一档保字。
     val MenuTintAlpha = 0.88f
     // p65 菜单 overlay 化同窗 Kyant 真采样（透色不透形）：
-    // 有真模糊压形，tint 回到 vivo 强透档；无 host 的屏仍走
-    // 上面 0.88 降级面。
-    // p66（Boss 4.7.1 截图）：菜单内有一层淡淡内框 + 弹窗
-    // 太大。内框 inset 与 blur 半径同宽——采样模糊在菜单
-    // 边缘约一个 blur 半径内衰减、lens 折射环再描一圈，
-    // 中心与边缘带明暗阶跃成框。故 blur 20→14、lens 16→8
-    // 收窄衰减带，玻璃面下另垫全幅 tint 填平（GlassBlur）。
-    // 尺寸收紧贴合内容：宽 264→216（最长项「随机打开作品」
-    // 图标+六字约 174dp，216 留呼吸）、行高 52→48（触摸
-    // 下限）、圆角 28→24 与小一号菜单成比例。
+    // 有真模糊压形；无 host 的屏仍走上面 0.88 降级面。
+    // p72 验收修正：菜单 tint 色与底栏/胶囊相同（FAFAFA/121212），
+    // 但 alpha 单独回 0.82/0.86 保字（小字密，规范 4.5:1）；
+    // blur 18dp；lens 关（24dp 折射环会在菜单边缘再描一圈）；
+    // overscan 28dp 把 blur 衰减带推出裁剪外，采样形与裁剪形
+    // 同心（外圆角 = 内圆角 + overscan），底弧完整。
+    // 尺寸收紧贴合内容：宽 188、行高 44（触摸下限）、圆角 22。
     val MenuGlassTintAlphaLight = 0.82f
     val MenuGlassTintAlphaDark = 0.86f
+    val MenuBlur = 18.dp
     val MenuWidth = 188.dp
     val MenuRowHeight = 44.dp
     val MenuCornerRadius = 22.dp
-    // p67 overscan：玻璃元素放大一圈把采样衰减带推出裁剪外。
     val MenuOverscan = 28.dp
-    // p69（Boss 4.7.3 录屏）：菜单过透、字压封面发糊。
-    // tint 浅 0.68→0.82 / 深 0.78→0.86 保字，blur
-    // 14→18 透色不透形（overscan 28 仍盖衰减带）。
     val DialogCornerRadius = 28.dp
     // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
     // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），
