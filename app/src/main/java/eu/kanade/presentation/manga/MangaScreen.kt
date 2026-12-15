@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -75,6 +76,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.presentation.theme.colorscheme.CoverColorExtractor
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.roseLiquidGlass
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaTranslationViewModel
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -496,7 +498,12 @@ private fun MangaScreenSmallImpl(
                 icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
                 onClick = onContinueReading,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
+                // p75（Boss 红框）：开始钮雾玫瑰液态玻璃 pill。
+                shape = RoundedCornerShape(percent = 50),
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50))
+                    .animateFloatingActionButton(
                     visible = isFABVisible,
                     alignment = Alignment.BottomEnd,
                 ),
@@ -786,7 +793,12 @@ fun MangaScreenLargeImpl(
                 icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
                 onClick = onContinueReading,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
+                // p75（Boss 红框）：开始钮雾玫瑰液态玻璃 pill。
+                shape = RoundedCornerShape(percent = 50),
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.roseLiquidGlass(RoundedCornerShape(percent = 50))
+                    .animateFloatingActionButton(
                     visible = isFABVisible,
                     alignment = Alignment.BottomEnd,
                 ),

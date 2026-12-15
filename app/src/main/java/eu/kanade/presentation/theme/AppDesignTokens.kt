@@ -207,6 +207,17 @@ internal object GlassTokens {
     // 选中图标彩色（vivo 选中变彩色）：浅色用深一档玫瑰保对比，深色用浅玫瑰。
     val RoseIconLight = Color(0xFF8C4653)
     val RoseIconDark = Color(0xFFE3B7BC)
+
+    // p75（Boss 红框：书架徽章/按钮、详情按钮液态玻璃，颜色对应雾玫瑰）：
+    // 内容层内小件（徽章/继续阅读/详情操作钮）不能采 contentBackdrop
+    // （记录层内采自己必崩，4.6.98 教训），走静态液态玻璃面：
+    // 雾玫瑰容器色半透 + 顶部高光 + 底部玫瑰雾 + 玻璃 rim 细边。
+    // alpha 浅 0.85 / 深 0.88 保小字在纯白/纯黑封面上对比度 ≥4.5。
+    val RoseGlassAlphaLight = 0.85f
+    val RoseGlassAlphaDark = 0.88f
+    val RoseGlassHighlightAlphaLight = 0.38f
+    val RoseGlassHighlightAlphaDark = 0.22f
+    val RoseGlassMistAlpha = 0.18f
 }
 
 /**

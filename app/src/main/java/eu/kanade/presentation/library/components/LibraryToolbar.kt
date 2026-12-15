@@ -1,11 +1,11 @@
 package eu.kanade.presentation.library.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -32,6 +33,9 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.QueryStats
 import mihon.icons.materialsymbols.rounded.Explore
@@ -262,15 +266,27 @@ private fun LibraryRegularToolbar(
     }
 }
 
-// Fork V4.6.17：总数改成细线描边 pill（透明底、主色描边、数字主色 + 灰字“部”），
-// 替换原来灰底实心 Pill。
+// p75（Boss 红框）：总数 pill 雾玫瑰液态玻璃。pill 在顶栏内、
+// 记录层外 overlay，走 liquidGlassSurface 真采样（同胶囊配方
+// blur/lens），tint 换雾玫瑰容器色；无 backdrop 时降级半透面。
 @Composable
 private fun LibraryCountPill(count: Int) {
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Surface(
-        modifier = Modifier.padding(start = 6.dp),
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .liquidGlassSurface(
+                backdrop = LocalGlassBackdrop.current,
+                isLightTheme = isLightTheme,
+                shape = RoundedCornerShape(percent = 50),
+                tint = MaterialTheme.colorScheme.primaryContainer.copy(
+                    alpha = if (isLightTheme) 0.55f else 0.65f,
+                ),
+                blurRadius = GlassTokens.TopBarCapsuleBlur,
+                lensRadius = GlassTokens.TopBarCapsuleLens,
+            ),
         shape = MaterialTheme.shapes.extraLarge,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -278,7 +294,7 @@ private fun LibraryCountPill(count: Int) {
         ) {
             Text(
                 text = "$count",
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -286,7 +302,7 @@ private fun LibraryCountPill(count: Int) {
             Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = "部",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 maxLines = 1,
             )

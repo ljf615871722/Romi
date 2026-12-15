@@ -245,6 +245,67 @@ fun Modifier.liquidGlassSurface(
 }
 
 /**
+ * p75 雾玫瑰液态玻璃小件面（Boss 红框：书架徽章/继续阅读钮、
+ * 分组计数、详情操作钮/翻译钮/标签/开始钮）。
+ * 这些件都在 content 记录层内，采 contentBackdrop = 层内采自己，
+ * 4.6.98 自采样闪退结构上禁止；逐件采样也烧帧率。故走静态
+ * 液态玻璃：primaryContainer（默认色板即雾玫瑰容器）半透渐变
+ * + 顶部高光 + 底部玫瑰雾 + rim 细边，与底栏/胶囊/菜单同
+ * 玻璃语言、颜色对应雾玫瑰。顶栏内的件（书架总数 pill）在
+ * 记录层外，走 liquidGlassSurface 真采样，不用本面。
+ */
+@Composable
+fun Modifier.roseLiquidGlass(
+    shape: Shape = RoundedCornerShape(percent = 50),
+): Modifier {
+    val colors = MaterialTheme.colorScheme
+    val isLightTheme = colors.surface.luminance() > 0.5f
+    val alpha = if (isLightTheme) {
+        GlassTokens.RoseGlassAlphaLight
+    } else {
+        GlassTokens.RoseGlassAlphaDark
+    }
+    val highlightAlpha = if (isLightTheme) {
+        GlassTokens.RoseGlassHighlightAlphaLight
+    } else {
+        GlassTokens.RoseGlassHighlightAlphaDark
+    }
+    return this
+        .clip(shape)
+        .background(
+            brush = Brush.verticalGradient(
+                0f to colors.primaryContainer.copy(alpha = alpha),
+                1f to colors.primaryContainer.copy(alpha = alpha - 0.07f),
+            ),
+            shape = shape,
+        )
+        .drawBehind {
+            // 顶部高光（液态玻璃上沿受光）。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = highlightAlpha),
+                    0.45f to Color.Transparent,
+                ),
+            )
+            // 底部雾玫瑰雾（颜色对应雾玫瑰，克制不铺满）。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.55f to Color.Transparent,
+                    1f to colors.primary.copy(alpha = GlassTokens.RoseGlassMistAlpha),
+                ),
+            )
+        }
+        .border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (isLightTheme) 0.65f else 0.35f),
+                1f to colors.primary.copy(alpha = 0.35f),
+            ),
+            shape = shape,
+        )
+}
+
+/**
  * p71 顶栏右上玻璃胶囊组（vivo 相册式，Boss 截图）：
  * 右侧图标收进一个胶囊。胶囊与顶栏同在 topBar 槽、
  * 记录层外 overlay，采同一 contentBackdrop（单引擎
