@@ -512,3 +512,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 未动：胶囊基础层 blur/tint/lens（8dp/0.4/24dp）、官方三层结构、DampedDragAnimation 弹簧参数、顶栏/弹窗/菜单玻璃、记录层 overlay 位置、指示器手势 modifier。
 - 版本号：`versionCode 160` / `versionName 4.7.17`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。
 - 4.7.17 推送：`a50167e` 推上 main，CI run `49760380914` completed success；草稿 Release v4.7.17（id `484527313`）产物 `fengman-4.7.17-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
+- 4.7.17 发布：草稿 release `484527313` 已转正式版（draft=false，published_at 2026-12-16T09:17:28Z），更新详情已写（底栏重影根治说明、手感一致、顶栏/弹窗一致、覆盖安装说明）；资产 `fengman-4.7.17-arm64-v8a.apk` + debug。本条纯记录，不推 main。
