@@ -529,3 +529,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 本版无彩虹边属预期，Step 2（4.7.19）再加回（方案 A：指示器边缘棱镜带）。
 - 版本号：`versionCode 161` / `versionName 4.7.18`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。
 - 4.7.18 推送：`ff18f57` 推上 main，CI run `49769117152` completed success；草稿 Release v4.7.18（id `484585818`）产物 `fengman-4.7.18-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
+- 4.7.18 发布：草稿 Release v4.7.18（id `484585818`）转正（draft=false，make_latest=true），更新详情已写（从“构建产物直传，待发布”替换为正式说明，含本版暂去边缘彩虹带、4.7.19 恢复的说明）。资产 `fengman-4.7.18-arm64-v8a.apk` + debug 保留。本条纯记录，不单独推 main。
