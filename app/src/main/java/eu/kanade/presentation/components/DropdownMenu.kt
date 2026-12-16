@@ -31,8 +31,13 @@ import tachiyomi.presentation.core.i18n.stringResource
 import androidx.compose.material3.DropdownMenu as ComposeDropdownMenu
 
 /**
- * DropdownMenu but overlaps anchor and has width constraints to better
- * match non-Compose implementation.
+ * 全应用非 Home 下拉/二级菜单的统一入口（4.7.21 Step B 收口）：
+ * - 独立 Popup 窗无法采样 contentBackdrop，统一走静态面雾：
+ *   22dp 圆角、宽 188-240、surfaceContainerHigh 0.88、
+ *   tonal/shadow elevation 归零（防 surfaceTint 漂色与阴影透显内框）；
+ * - 与 Home 顶栏溢出菜单的 GlassMenuOverlay（同窗真采样玻璃）视觉同源；
+ * - AppBar 回落分支、TabbedDialog 更多菜单、DownloadDropdownMenu 及其他
+ *   调用方均走此处默认值，不在各自文件里再写一份样式配方。
  */
 @Composable
 fun DropdownMenu(

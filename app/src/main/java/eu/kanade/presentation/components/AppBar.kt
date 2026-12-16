@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -414,28 +413,13 @@ fun AppBarActions(
             )
         }
 
-        // p64 单层菜单（Boss 4.7 截图双层+全屏糊，三方会诊）：
-        // 只靠 M3 容器 shape+containerColor 一层画。modifier
-        // 落点是内容 Column 不是容器面，border 挂上去与容器
-        // 错位成双层，删；PopupBlurBehind 的 FLAG_BLUR_BEHIND
-        // 是窗口级模糊，Boss 机整屏糊，删。无模糊靠 tint
-        // 0.88 透色不透形。dividerBefore 项前发丝分隔线。
+        // 4.7.21（Step B）菜单统一：样式（22dp 圆角 / 宽 188-240 /
+        // surfaceContainerHigh 0.88 / tonal+shadow 归零）全部由共享
+        // DropdownMenu 提供，本处不再内联复制一份配方。
+        // 有 glassMenuHost 时仍走 GlassMenuOverlay 真采样玻璃。
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            // p68 三方核验：半透明容器关 M3 默认 tonal/shadow
-            // elevation，防 surfaceTint 漂色 + 阴影透显内框；
-            // modifier 只定宽不画背景/border（p64 双层教训）。
-            modifier = Modifier.widthIn(
-                min = GlassTokens.MenuWidth,
-                max = 240.dp,
-            ),
-            shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = GlassTokens.MenuTintAlpha,
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
             overflowActions.forEach { action ->
                 if (action.dividerBefore) {

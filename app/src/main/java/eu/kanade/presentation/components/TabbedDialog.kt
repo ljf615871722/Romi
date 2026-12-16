@@ -5,13 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -108,23 +105,11 @@ private fun MoreMenu(
                 contentDescription = stringResource(MR.strings.label_more),
             )
         }
-        // p64 单层菜单，同 AppBar 口径：容器一层画，
-        // 不挂 modifier.border、不开窗口级模糊。
+        // 4.7.21（Step B）菜单统一：与 AppBar 回落分支/通用 DropdownMenu
+        // 共用同一份样式，不再内联复制 22dp/0.88/tonal/width 配方。
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            // p68 同 AppBar 回落口径：关 tonal/shadow elevation
-            // 防漂色+阴影透显，modifier 只定宽不画层。
-            modifier = Modifier.widthIn(
-                min = GlassTokens.MenuWidth,
-                max = 240.dp,
-            ),
-            shape = RoundedCornerShape(GlassTokens.MenuCornerRadius),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = GlassTokens.MenuTintAlpha,
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
             content { expanded = false }
         }
