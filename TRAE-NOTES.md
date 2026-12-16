@@ -481,3 +481,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 第 3 步（量得 0dp，未改）：基础 Row 外高 58dp + 四周 4dp padding → 内容高 50dp，图标/文字中心在栏顶下 29dp；染色副本 Row 高 50dp（`BottomBarIndicatorHeight`）+ 仅水平 4dp padding，Box 高 58dp 内 `CenterStart` 垂直居中 → 顶 4dp、中心同为 29dp；水平两侧均为 4dp 边距、`weight(1f)` 等分一致（与官方 64/56 等比，差值同为 8=2×4）。两层静止时缩放均为 1（按压缩放 1→1.2 只作用于副本，为官方原样）。故两层图标中心差 0dp，无需调整，未动官方结构/`DampedDragAnimation` 弹簧参数。
 - 色散 `chromaticAberration = true` 暂保留：说明要求对齐后仍见彩边双影、录屏对比后再关，本地无法录屏；真机若点按/滑动仍有彩边，再把指示器 lens 的 `chromaticAberration` 改 `false`（只关色散，折射保留）。
 - 版本号：`versionCode 158` / `versionName 4.7.15`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、设计守门脚本通过；未推送、未构建。
+- 4.7.15 推送：`b2780f1` 推上 main，CI run `49746169117` completed success；草稿 Release v4.7.15（id `484432868`）产物 `fengman-4.7.15-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
