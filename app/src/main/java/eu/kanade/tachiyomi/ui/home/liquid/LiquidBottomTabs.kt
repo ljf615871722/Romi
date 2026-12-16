@@ -16,6 +16,10 @@
  * - SDK < 33 降级：lens/RuntimeShader 不可用，壳与泡改静态半透明面，
  *   DampedDragAnimation 运动（拖动/鼓起/吸附）原样保留；
  *   combinedBackdrop 因此提前 remember（官方写在指示器 modifier 里）。
+ * - 4.7.18（Step 1）：单内容层结构（玻璃分层：胶囊玻璃/指示器玻璃/
+ *   唯一内容 Row/透明手势层），删染色副本与裁剪。
+ * - 4.7.19（Step 2）：指示器 Box 内叠一层 Canvas 边缘棱镜带
+ *   （1.25dp sweep 渐变细边，随指示器缩放/位移，不采样内容）。
  */
 package eu.kanade.tachiyomi.ui.home.liquid
 
@@ -23,6 +27,7 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -45,8 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -304,7 +313,40 @@ fun LiquidBottomTabs(
                 )
                 .height(GlassTokens.BottomBarIndicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
-        )
+        ) {
+            // 4.7.19 Step 2：边缘棱镜带（方案 A）。
+            // 只画在指示器玻璃最外一圈细边上，中心透明；随指示器
+            // 自身 layerBlock 缩放/拖动一起走，不进内容层、不采样内容，
+            // 因此不会让图标文字发虚或重影。强度随按压/速度略增。
+            Canvas(Modifier.matchParentSize()) {
+                val press = dampedDragAnimation.pressProgress
+                val speedFactor = (abs(dampedDragAnimation.velocity) / 600f)
+                    .fastCoerceIn(0f, 1f)
+                val alpha = (
+                    (if (isLightTheme) {
+                        GlassTokens.PrismBandAlphaLight
+                    } else {
+                        GlassTokens.PrismBandAlphaDark
+                    }) + press * 0.18f + speedFactor * 0.10f
+                    ).fastCoerceIn(0f, 0.95f)
+                val band = GlassTokens.PrismBandWidth.toPx()
+                val inset = band / 2f
+                val bandWidth = size.width - band
+                val bandHeight = size.height - band
+                if (bandWidth > 0f && bandHeight > 0f) {
+                    drawRoundRect(
+                        brush = Brush.sweepGradient(
+                            colors = GlassTokens.PrismBandColors.map { it.copy(alpha = alpha) },
+                            center = Offset(size.width / 2f, size.height / 2f)
+                        ),
+                        topLeft = Offset(inset, inset),
+                        size = Size(bandWidth, bandHeight),
+                        cornerRadius = CornerRadius(bandHeight / 2f),
+                        style = Stroke(width = band)
+                    )
+                }
+            }
+        }
 
         // 3) 唯一内容层：图标/文字只画这一次，在玻璃之上、不进任何采样
         Row(

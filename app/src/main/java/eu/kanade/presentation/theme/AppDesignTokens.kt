@@ -208,6 +208,25 @@ internal object GlassTokens {
     val RoseIconLight = FengmanTokens.RoseIconLight
     val RoseIconDark = FengmanTokens.RoseIconDark
 
+    // 4.7.19 Step 2：指示器边缘棱镜带（物理色散色，与主题无关；
+    // 只画在指示器玻璃最外一圈细边上，中心透明，不参与内容/折射）。
+    // 顺序 青→蓝→紫→暖橙→薄荷→青（首尾同色，sweep 渐变闭合无接缝）。
+    val PrismBandCyan = Color(0xFF5FE1FF)
+    val PrismBandBlue = Color(0xFF6E9BFF)
+    val PrismBandViolet = Color(0xFFB58CFF)
+    val PrismBandWarm = Color(0xFFFFB86B)
+    val PrismBandMint = Color(0xFF7DF0C4)
+    val PrismBandColors = listOf(
+        PrismBandCyan,
+        PrismBandBlue,
+        PrismBandViolet,
+        PrismBandWarm,
+        PrismBandMint,
+        PrismBandCyan,
+    )
+    val PrismBandWidth = 1.25.dp
+    val PrismBandAlphaLight = 0.72f
+    val PrismBandAlphaDark = 0.64f
 }
 
 /**
