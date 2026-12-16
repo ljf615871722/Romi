@@ -511,3 +511,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - 角标：选「基础层保留角标」（副本 `ShowsBadge=false` 沿用现状）——副本整行带 accent 染色滤镜，若把角标挪到副本会被染成玫瑰色；待真机确认指示器玻璃/裁剪未盖住角标，若被盖再按说明改副本层并处理染色与裁剪外扩。
 - 未动：胶囊基础层 blur/tint/lens（8dp/0.4/24dp）、官方三层结构、DampedDragAnimation 弹簧参数、顶栏/弹窗/菜单玻璃、记录层 overlay 位置、指示器手势 modifier。
 - 版本号：`versionCode 160` / `versionName 4.7.17`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。
+- 4.7.17 推送：`a50167e` 推上 main，CI run `49760380914` completed success；草稿 Release v4.7.17（id `484527313`）产物 `fengman-4.7.17-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
