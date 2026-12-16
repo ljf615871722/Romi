@@ -422,3 +422,10 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 ### 未做 / 待定
 - 系统“减少动态效果”降级本轮未接入（Boss 未拍板降级方式）；后续要加时只影响上表三档固定时长与按压淡入淡出，底栏弹簧按原样保留。
 - 存量零散 `tween(200)` 等本地时长暂不逐处替换，后续改到对应页面时再换 `StandardMs`。
+
+---
+
+## 4.7.12 发布结果（2026-12-15 21:46）
+
+- 推送后 CI 前两轮编译失败并修复：`TextPreferenceWidget` 缺逗号；`FengmanTokens.CircleShape` 自引用、`FengmanChip` 参数名 `iconColor`、`LiquidBottomTabs` 补 `kotlin.math.abs` 导入。
+- run `49550998114`（commit `8087b26`）构建成功；v4.7.12 已发布正式版（release `483282047`），更新详情已写，产物 `fengman-4.7.12-arm64-v8a.apk` + debug 包。
