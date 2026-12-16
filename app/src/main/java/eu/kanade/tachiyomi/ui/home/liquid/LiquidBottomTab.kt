@@ -37,6 +37,10 @@ internal val LocalLiquidBottomTabScale =
 internal val LocalLiquidBottomTabShowsBadge =
     staticCompositionLocalOf { true }
 
+/** false = 仅视觉副本，不接收任何点按/指针事件（4.7.17 指示器上层染色副本用）。 */
+internal val LocalLiquidBottomTabInteractive =
+    staticCompositionLocalOf { true }
+
 @Composable
 fun RowScope.LiquidBottomTab(
     onClick: () -> Unit,
@@ -45,6 +49,7 @@ fun RowScope.LiquidBottomTab(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scale = LocalLiquidBottomTabScale.current
+    val interactive = LocalLiquidBottomTabInteractive.current
     val isSelected = selected
     Column(
         modifier
@@ -52,9 +57,15 @@ fun RowScope.LiquidBottomTab(
             // 2026-12-15 检查修复：不再 indication = null。未选中的 tab 命中不到
             // 指示器手势，之前按下没有任何反馈；改走主题 LocalIndication（雾玫瑰
             // 轻反馈，无灰波纹），同时补 selected 语义供 TalkBack 播报。
-            .clickable(
-                role = Role.Tab,
-                onClick = onClick
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        role = Role.Tab,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
             )
             .semantics { this.selected = isSelected }
             .fillMaxHeight()

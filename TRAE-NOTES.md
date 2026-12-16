@@ -497,3 +497,17 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 版本号：`versionCode 159` / `versionName 4.7.16`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。待 Boss 真机验收：点住「历史」「更新」看单份清晰不发虚且彩虹边仍在；四 Tab 切换/连点/拖动吸附正常；若收小+减 lens 后仍有双轮廓，先报截图再议（候选：点按时基础层选中图标淡出），不自行叠加改动。
 - 4.7.16 推送：`9b63078` 推上 main，CI run `49755564554` completed success；草稿 Release v4.7.16（id `484494459`）产物 `fengman-4.7.16-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
 - 4.7.16 发布：草稿 release `484494459` 已转正式版（draft=false，published_at 2026-12-16T08:50:02Z），更新详情已写（点按重影修复说明、保留色散/手感说明、覆盖安装说明）；资产 `fengman-4.7.16-arm64-v8a.apk` + debug。本条纯记录，不推 main。
+
+---
+
+## 4.7.17：底栏指示器重影根治（指示器只折射内容背景，染色副本实画在其上并裁剪）
+
+- Boss 真机录屏定性：4.7.16 收放大/减 lens 后点按仍发虚，根因是结构——指示器 Box 用 lens 折射 combinedBackdrop，里面含染色副本的选中图标/文字，字在玻璃下被折射必然发虚。对照 IT之家/bilipai：玻璃只折射背景，图标/字画在玻璃上方。
+- 改法（`LiquidBottomTabs.kt` / `LiquidBottomTab.kt`）：
+  - 指示器 Box `drawBackdrop(backdrop = backdrop)`（原 combinedBackdrop），lens 恢复 `10.dp / 14.dp`（乘 pressProgress），`chromaticAberration = true` 保留；删除 `tabsBackdrop` / `combinedBackdrop` 及其 remember 与 `layerBackdrop/rememberCombinedBackdrop/rememberLayerBackdrop` 导入。
+  - 染色副本 Row 删除 `.alpha(0f)`、`.layerBackdrop(tabsBackdrop)`、整个 `drawBackdrop` 块与 `interactiveHighlight.modifier`；保留 `clearAndSetSemantics`、`graphicsLayer { translationX = panelOffset }`、高度 `BottomBarIndicatorHeight`、水平 4dp padding、`graphicsLayer(colorFilter = tint(accentColor))`；新增 `drawWithContent` 按指示器圆角矩形裁剪（x = edgePaddingPx + value*tabWidth（RTL 镜像 `size.width - edgePaddingPx - (value+1)*tabWidth`），y=0，宽 tabWidth，高 50dp，圆角 25dp），拖动时随 `dampedDragAnimation.value` 实时移动；整行挪到指示器 Box 之后（绘制在玻璃之上）。
+  - 副本缩放改 `LocalLiquidBottomTabScale provides { 1f }`（不再放大）。
+  - 为不挡住指示器手势：`LiquidBottomTab.kt` 新增 `LocalLiquidBottomTabInteractive`（默认 true），副本 Row provide false，`LiquidBottomTab` 在非交互时不再挂 `clickable`（无指针节点，事件穿透到指示器 Box/基础层，点按/拖动行为与改前一致）。
+  - 角标：选「基础层保留角标」（副本 `ShowsBadge=false` 沿用现状）——副本整行带 accent 染色滤镜，若把角标挪到副本会被染成玫瑰色；待真机确认指示器玻璃/裁剪未盖住角标，若被盖再按说明改副本层并处理染色与裁剪外扩。
+- 未动：胶囊基础层 blur/tint/lens（8dp/0.4/24dp）、官方三层结构、DampedDragAnimation 弹簧参数、顶栏/弹窗/菜单玻璃、记录层 overlay 位置、指示器手势 modifier。
+- 版本号：`versionCode 160` / `versionName 4.7.17`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。

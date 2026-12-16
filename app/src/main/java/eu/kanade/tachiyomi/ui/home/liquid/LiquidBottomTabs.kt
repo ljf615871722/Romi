@@ -46,10 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -61,9 +65,6 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -94,9 +95,6 @@ fun LiquidBottomTabs(
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
     val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val capsuleShape = RoundedCornerShape(percent = 50)
-
-    val tabsBackdrop = rememberLayerBackdrop()
-    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
 
     BoxWithConstraints(
         modifier,
@@ -245,56 +243,6 @@ fun LiquidBottomTabs(
             content = content
         )
 
-        CompositionLocalProvider(
-            LocalLiquidBottomTabScale provides {
-                // 2026-12-16 Boss：染色副本缩小到 1.08 倍，避免压出双份字边轮廓。
-                lerp(1f, 1.08f, dampedDragAnimation.pressProgress)
-            },
-            LocalLiquidBottomTabShowsBadge provides false
-        ) {
-            Row(
-                Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .then(
-                        if (useGlass) {
-                            Modifier
-                                .layerBackdrop(tabsBackdrop)
-                                .graphicsLayer {
-                                    translationX = panelOffset
-                                }
-                                .drawBackdrop(
-                                    backdrop = backdrop,
-                                    shape = { capsuleShape },
-                                    effects = {
-                                        val progress = dampedDragAnimation.pressProgress
-                                        vibrancy()
-                                        blur(GlassTokens.LiquidGlassBlur.toPx())
-                                        lens(
-                                            GlassTokens.LiquidGlassLens.toPx() * progress,
-                                            GlassTokens.LiquidGlassLens.toPx() * progress,
-                                        )
-                                    },
-                                    highlight = {
-                                        val progress = dampedDragAnimation.pressProgress
-                                        Highlight.Default.copy(alpha = progress)
-                                    },
-                                    onDrawSurface = { drawRect(containerColor) }
-                                )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .then(interactiveHighlight.modifier)
-                    .height(GlassTokens.BottomBarIndicatorHeight)
-                    .fillMaxWidth()
-                    .padding(horizontal = 4f.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
-            )
-        }
-
         Box(
             Modifier
                 .padding(horizontal = 4f.dp)
@@ -308,13 +256,13 @@ fun LiquidBottomTabs(
                 .then(
                     if (useGlass) {
                         Modifier.drawBackdrop(
-                            backdrop = combinedBackdrop,
+                            backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
                                 val progress = dampedDragAnimation.pressProgress
                                 lens(
-                                    6f.dp.toPx() * progress,
-                                    8f.dp.toPx() * progress,
+                                    10f.dp.toPx() * progress,
+                                    14f.dp.toPx() * progress,
                                     chromaticAberration = true
                                 )
                             },
@@ -374,5 +322,50 @@ fun LiquidBottomTabs(
                 .height(GlassTokens.BottomBarIndicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
         )
+
+        // 2026-12-16 Boss：染色副本实画在指示器之上、裁剪到指示器范围，
+        // 图标/文字不进任何折射/模糊，也不再放大（1f），避免双轮廓与发虚。
+        CompositionLocalProvider(
+            LocalLiquidBottomTabScale provides { 1f },
+            LocalLiquidBottomTabShowsBadge provides false,
+            LocalLiquidBottomTabInteractive provides false
+        ) {
+            Row(
+                Modifier
+                    .clearAndSetSemantics {}
+                    .graphicsLayer {
+                        translationX = panelOffset
+                    }
+                    .drawWithContent {
+                        val value = dampedDragAnimation.value
+                        val clipLeft = if (isLtr) {
+                            edgePaddingPx + value * tabWidth
+                        } else {
+                            size.width - edgePaddingPx - (value + 1f) * tabWidth
+                        }
+                        val radius = size.height / 2f
+                        val indicatorPath = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = clipLeft,
+                                    top = 0f,
+                                    right = clipLeft + tabWidth,
+                                    bottom = size.height,
+                                    cornerRadius = CornerRadius(radius, radius)
+                                )
+                            )
+                        }
+                        clipPath(indicatorPath) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                    .height(GlassTokens.BottomBarIndicatorHeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = 4f.dp)
+                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content
+            )
+        }
     }
 }
