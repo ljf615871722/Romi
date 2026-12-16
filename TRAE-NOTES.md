@@ -483,3 +483,15 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 版本号：`versionCode 158` / `versionName 4.7.15`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、设计守门脚本通过；未推送、未构建。
 - 4.7.15 推送：`b2780f1` 推上 main，CI run `49746169117` completed success；草稿 Release v4.7.15（id `484432868`）产物 `fengman-4.7.15-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
 - 4.7.15 发布：草稿 release `484432868` 已转正式版（draft=false，published_at 2026-12-16T07:55:37Z），更新详情已写（修复说明、底栏说明、覆盖安装说明）；资产 `fengman-4.7.15-arm64-v8a.apk` + debug。本条纯记录，不推 main。
+
+---
+
+## 4.7.16：底栏指示器点按重影收小（治双轮廓与发虚，色散保留）
+
+- Boss 圈图口径：点「历史」时指示器内时钟图标边缘呈双、文字发虚要改；上下彩虹边正常，保留色散不关。4.7.15 瞬时转场与此无关，不碰。
+- 根因（`LiquidBottomTabs.kt` 指示器 Box）：点按 pressProgress→1 时，染色副本缩放 `1→1.2` 压在原色图标/文字上露双份轮廓，叠加 lens 折射位移 `10dp/14dp` 把边缘推偏发虚，`chromaticAberration=true` 出彩虹边。
+- 改动（只动两处）：
+  - `LocalLiquidBottomTabScale`：`lerp(1f, 1.2f, pressProgress)` → `lerp(1f, 1.08f, pressProgress)`（收双轮廓）。
+  - 指示器 `lens`：`10.dp / 14.dp` → `6.dp / 8.dp`（仍乘 pressProgress），`chromaticAberration = true` 原样保留。
+- 未动：胶囊基础层 blur/tint/lens（Blur 8dp、TintAlpha 0.4、Lens 24dp）、官方三层结构、DampedDragAnimation 弹簧参数、顶栏/弹窗/菜单玻璃、记录层 overlay 位置。
+- 版本号：`versionCode 159` / `versionName 4.7.16`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。待 Boss 真机验收：点住「历史」「更新」看单份清晰不发虚且彩虹边仍在；四 Tab 切换/连点/拖动吸附正常；若收小+减 lens 后仍有双轮廓，先报截图再议（候选：点按时基础层选中图标淡出），不自行叠加改动。

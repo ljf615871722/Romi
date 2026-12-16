@@ -247,7 +247,8 @@ fun LiquidBottomTabs(
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                // 2026-12-16 Boss：染色副本缩小到 1.08 倍，避免压出双份字边轮廓。
+                lerp(1f, 1.08f, dampedDragAnimation.pressProgress)
             },
             LocalLiquidBottomTabShowsBadge provides false
         ) {
@@ -312,8 +313,8 @@ fun LiquidBottomTabs(
                             effects = {
                                 val progress = dampedDragAnimation.pressProgress
                                 lens(
-                                    10f.dp.toPx() * progress,
-                                    14f.dp.toPx() * progress,
+                                    6f.dp.toPx() * progress,
+                                    8f.dp.toPx() * progress,
                                     chromaticAberration = true
                                 )
                             },
