@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,23 +46,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
-import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -87,9 +78,6 @@ fun LiquidBottomTabs(
     content: @Composable RowScope.() -> Unit
 ) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val accentColor =
-        if (isLightTheme) GlassTokens.RosePrimary
-        else GlassTokens.RosePrimaryDark
     val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
 
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
@@ -195,7 +183,12 @@ fun LiquidBottomTabs(
             )
         }
 
-        Row(
+        // 2026-12-16 Boss：单内容层结构（防止重影的根本改法）。
+        // 从下到上：胶囊玻璃 → 指示器玻璃 → 唯一的内容 Row → 透明手势层。
+        // 图标/文字只画一份，始终在玻璃之上，不进任何折射/模糊/裁剪副本。
+
+        // 1) 胶囊玻璃（只画玻璃，不挂内容；去掉点按整行放大，避免内容错位）
+        Box(
             Modifier
                 .graphicsLayer {
                     translationX = panelOffset
@@ -212,12 +205,6 @@ fun LiquidBottomTabs(
                                     GlassTokens.LiquidGlassLens.toPx(),
                                     GlassTokens.LiquidGlassLens.toPx(),
                                 )
-                            },
-                            layerBlock = {
-                                val progress = dampedDragAnimation.pressProgress
-                                val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                                scaleX = scale
-                                scaleY = scale
                             },
                             onDrawSurface = { drawRect(containerColor) }
                         )
@@ -238,11 +225,9 @@ fun LiquidBottomTabs(
                 .then(interactiveHighlight.modifier)
                 .height(GlassTokens.BottomBarHeight)
                 .fillMaxWidth()
-                .padding(4f.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
         )
 
+        // 2) 指示器玻璃（只画玻璃；位置/缩放/折射沿用原参数）
         Box(
             Modifier
                 .padding(horizontal = 4f.dp)
@@ -251,8 +236,6 @@ fun LiquidBottomTabs(
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
                         else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
                 }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
                 .then(
                     if (useGlass) {
                         Modifier.drawBackdrop(
@@ -323,49 +306,32 @@ fun LiquidBottomTabs(
                 .fillMaxWidth(1f / tabsCount)
         )
 
-        // 2026-12-16 Boss：染色副本实画在指示器之上、裁剪到指示器范围，
-        // 图标/文字不进任何折射/模糊，也不再放大（1f），避免双轮廓与发虚。
-        CompositionLocalProvider(
-            LocalLiquidBottomTabScale provides { 1f },
-            LocalLiquidBottomTabShowsBadge provides false,
-            LocalLiquidBottomTabInteractive provides false
-        ) {
-            Row(
-                Modifier
-                    .clearAndSetSemantics {}
-                    .graphicsLayer {
-                        translationX = panelOffset
-                    }
-                    .drawWithContent {
-                        val value = dampedDragAnimation.value
-                        val clipLeft = if (isLtr) {
-                            edgePaddingPx + value * tabWidth
-                        } else {
-                            size.width - edgePaddingPx - (value + 1f) * tabWidth
-                        }
-                        val radius = size.height / 2f
-                        val indicatorPath = Path().apply {
-                            addRoundRect(
-                                RoundRect(
-                                    left = clipLeft,
-                                    top = 0f,
-                                    right = clipLeft + tabWidth,
-                                    bottom = size.height,
-                                    cornerRadius = CornerRadius(radius, radius)
-                                )
-                            )
-                        }
-                        clipPath(indicatorPath) {
-                            this@drawWithContent.drawContent()
-                        }
-                    }
-                    .height(GlassTokens.BottomBarIndicatorHeight)
-                    .fillMaxWidth()
-                    .padding(horizontal = 4f.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
-            )
-        }
+        // 3) 唯一内容层：图标/文字只画这一次，在玻璃之上、不进任何采样
+        Row(
+            Modifier
+                .graphicsLayer {
+                    translationX = panelOffset
+                }
+                .height(GlassTokens.BottomBarIndicatorHeight)
+                .fillMaxWidth()
+                .padding(horizontal = 4f.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+
+        // 4) 透明手势层：只保留指示器范围的拖拽/点按，不参与绘制
+        Box(
+            Modifier
+                .padding(horizontal = 4f.dp)
+                .graphicsLayer {
+                    translationX =
+                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                }
+                .then(interactiveHighlight.gestureModifier)
+                .then(dampedDragAnimation.modifier)
+                .height(GlassTokens.BottomBarIndicatorHeight)
+                .fillMaxWidth(1f / tabsCount)
+        )
     }
 }

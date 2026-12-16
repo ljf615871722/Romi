@@ -513,3 +513,18 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 版本号：`versionCode 160` / `versionName 4.7.17`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。
 - 4.7.17 推送：`a50167e` 推上 main，CI run `49760380914` completed success；草稿 Release v4.7.17（id `484527313`）产物 `fengman-4.7.17-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
 - 4.7.17 发布：草稿 release `484527313` 已转正式版（draft=false，published_at 2026-12-16T09:17:28Z），更新详情已写（底栏重影根治说明、手感一致、顶栏/弹窗一致、覆盖安装说明）；资产 `fengman-4.7.17-arm64-v8a.apk` + debug。本条纯记录，不推 main。
+
+---
+
+## 4.7.18：底栏重影根治第一步——单内容层结构（先不要彩虹边）
+
+- 按 4.7.17 后给小K 出的方案执行 Step 1：图标/文字只画一份，始终在玻璃之上，不进任何折射/模糊/裁剪副本。
+- `LiquidBottomTabs.kt` 重排为四层（从下到上）：
+  1) 胶囊玻璃 Box（drawBackdrop backdrop=backdrop，vibrancy/blur/Lens 24dp 原参数；去掉原 layerBlock 点按 16dp 整行放大）；
+  2) 指示器玻璃 Box（只画玻璃，drawBackdrop backdrop=backdrop、lens 10/14dp × pressProgress、chromaticAberration=true 保留，位置/缩放/阴影逻辑未动；不再挂手势）；
+  3) 唯一内容 Row（高度 50dp、宽全栏、水平 4dp padding、translationX=panelOffset，`content = content`；选中态沿用 HomeScreen 已有 Filled 图标 + 雾玫瑰色）；
+  4) 顶层透明手势层 Box（指示器同尺寸/同定位公式，挂 interactiveHighlight.gestureModifier + dampedDragAnimation.modifier，不参与绘制；点按穿到下层 clickable、拖动吸附沿用原机制）。
+- 删除整个染色副本 Row、副本裁剪（drawWithContent/clipPath）、`LocalLiquidBottomTabInteractive`（`LiquidBottomTab` 恢复始终 clickable）、副本 tint(accentColor) 与 accentColor 变量、未用导入。角标因内容层在玻璃之上现天然可见（不再被指示器玻璃盖/裁剪），仍只在可见层绘制一次。
+- 未动：胶囊玻璃参数（8dp/0.4/24dp）、弹簧与手势判定、顶栏/弹窗/菜单玻璃、记录层 overlay 位置。
+- 本版无彩虹边属预期，Step 2（4.7.19）再加回（方案 A：指示器边缘棱镜带）。
+- 版本号：`versionCode 161` / `versionName 4.7.18`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。
