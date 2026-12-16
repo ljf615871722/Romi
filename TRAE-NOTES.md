@@ -444,3 +444,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - 书架返回的详情页改为 `MangaRoute(mangaId, fromSource = true)`，与点封面进入详情一致（标签区默认展开）。
   - 列表状态（`LazyGridState` / `LazyListState`）从各列表组件内部提到 `BrowseSourceScreen`，供快照记录与还原定位共用；`BrowseSourceContent` 增加对应可选参数。
 - 版本号：`versionCode 156` / `versionName 4.7.13`。本地 `:app:compileDebugKotlin` 通过、设计守门脚本通过；未推送未构建。
+- 4.7.13 发布：推送 `e6a5828` 后 CI run `49722354100` 成功，草稿产物 `fengman-4.7.13-arm64-v8a.apk` + debug；已转正式版（release `484292545`，draft=false，更新详情已写，含修复说明与覆盖安装说明）。本条纯记录，不推 main。
