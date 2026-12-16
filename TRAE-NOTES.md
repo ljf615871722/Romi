@@ -470,3 +470,14 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - `SearchViewModel` 深度开关收集：记录上次值，由关到开时对现有 items 里 `genre == null` 的条目按源并发补跑 `enrich` 并回写（期间结果被新搜索替换则跳过覆盖），不必重搜；由开到关不做事，`filteredItems` 按 isBlocked 自动放行。迁移搜索豁免不补跑。
 - 4.7.14 推送：`ae5fa4c` 推上 main，CI run `49740486831` completed success；草稿 Release v4.7.14（id `484396358`）产物 `fengman-4.7.14-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
 - 4.7.14 发布：草稿 release `484396358` 已转正式版（draft=false，published_at 2026-12-16T07:15:57Z），更新详情已写（深度标签屏蔽、开关即时生效、迁移搜索豁免、标签搜索修复、覆盖安装说明）；资产 `fengman-4.7.14-arm64-v8a.apk` + debug。本条纯记录，不推 main。
+
+---
+
+## 4.7.15：修切 Tab 重影（页面交叉 + 底栏双影）
+
+- 先核时序（反编译 material-motion-compose-core 2.0.1 `MaterialFadeThroughKt`）：`getForOutgoing(200)=(200*0.35).toInt()=70ms`（fadeOut，FastOutLinearIn）；`getForIncoming=200-70=130ms`，fadeIn/scaleIn 的 `delayMillis=70`（LinearOutSlowIn），`initialScale=1f` 无缩放。即 soup 的 fadeThrough 本身是「0–70ms 旧页退、70–200ms 新页进」，画面 alpha 不重叠；但 200ms 转场期间新旧两页**同时组合**，各自把 Scaffold content 用 `layerBackdrop(contentBackdrop)` 录进同一采样源，玻璃采到混层，顶/底栏放大成双份标题与列表。另页面重叠感来自两页同时在场（新页 70ms 内 alpha=0 也在录制）。
+- 第 1 步（已做）：`HomeScreen.kt` 的 `spec` 改为 `EnterTransition.None togetherWith ExitTransition.None`，`transitionSpec` / `popTransitionSpec` / `predictivePopTransitionSpec` 三处共用；删除 `TabFadeDuration` 与 `materialFadeThroughIn/Out` 导入。切页瞬时完成，动效交给底栏液态指示器。
+- 第 2 步（未做）：瞬时转场下不存在新旧两页同帧在场/同帧录制，按说明「没有残影就跳过」，未改记录层结构，自采样红线不动。
+- 第 3 步（量得 0dp，未改）：基础 Row 外高 58dp + 四周 4dp padding → 内容高 50dp，图标/文字中心在栏顶下 29dp；染色副本 Row 高 50dp（`BottomBarIndicatorHeight`）+ 仅水平 4dp padding，Box 高 58dp 内 `CenterStart` 垂直居中 → 顶 4dp、中心同为 29dp；水平两侧均为 4dp 边距、`weight(1f)` 等分一致（与官方 64/56 等比，差值同为 8=2×4）。两层静止时缩放均为 1（按压缩放 1→1.2 只作用于副本，为官方原样）。故两层图标中心差 0dp，无需调整，未动官方结构/`DampedDragAnimation` 弹簧参数。
+- 色散 `chromaticAberration = true` 暂保留：说明要求对齐后仍见彩边双影、录屏对比后再关，本地无法录屏；真机若点按/滑动仍有彩边，再把指示器 lens 的 `chromaticAberration` 改 `false`（只关色散，折射保留）。
+- 版本号：`versionCode 158` / `versionName 4.7.15`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、设计守门脚本通过；未推送、未构建。

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -90,8 +92,6 @@ import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
 import eu.kanade.presentation.theme.rememberFengmanTwoPane
-import soup.compose.material.motion.animation.materialFadeThroughIn
-import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -631,9 +631,6 @@ sealed interface TabEvent {
     data class LibraryOpenCategory(val categoryId: Long) : TabEvent
 }
 
-@Suppress("ConstPropertyName")
-private const val TabFadeDuration = 200
-
 data class ShowBottomNavEvent(val visible: Boolean)
 
 data class TabOptions(
@@ -641,10 +638,11 @@ data class TabOptions(
     val icon: Painter,
 )
 
-private val spec = materialFadeThroughIn(
-    initialScale = 1f,
-    durationMillis = TabFadeDuration,
-) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
+// 4.7.15：Tab 切页内容转场改为瞬时切换（无淡入淡出），动效交给底栏
+// 液态指示器本身。原 materialFadeThroughIn/Out 即使时序不重叠，转场期间
+// 新旧两页也同时组合并各自录进同一个 contentBackdrop，导致页面叠影、
+// 玻璃里出现双份标题/列表。transitionSpec / pop / predictivePop 统一用这里。
+private val spec = EnterTransition.None togetherWith ExitTransition.None
 
 // 4 个 tab：Feed 已删，「更多」4.7.12 起不再是顶层 Tab，改为根导航的
 // 普通二级页 MoreRoute（书架右上角 ⋮ 菜单 / 快捷方式 push 进来）。
