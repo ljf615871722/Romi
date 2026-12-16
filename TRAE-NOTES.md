@@ -495,3 +495,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - 指示器 `lens`：`10.dp / 14.dp` → `6.dp / 8.dp`（仍乘 pressProgress），`chromaticAberration = true` 原样保留。
 - 未动：胶囊基础层 blur/tint/lens（Blur 8dp、TintAlpha 0.4、Lens 24dp）、官方三层结构、DampedDragAnimation 弹簧参数、顶栏/弹窗/菜单玻璃、记录层 overlay 位置。
 - 版本号：`versionCode 159` / `versionName 4.7.16`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建。待 Boss 真机验收：点住「历史」「更新」看单份清晰不发虚且彩虹边仍在；四 Tab 切换/连点/拖动吸附正常；若收小+减 lens 后仍有双轮廓，先报截图再议（候选：点按时基础层选中图标淡出），不自行叠加改动。
+- 4.7.16 推送：`9b63078` 推上 main，CI run `49755564554` completed success；草稿 Release v4.7.16（id `484494459`）产物 `fengman-4.7.16-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
