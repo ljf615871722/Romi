@@ -468,3 +468,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - `KeywordBlockState.isBlocked()`：`genre` 只在 `deepEnabled == true` 时参与匹配，深度关时只查标题/作者/画师（图源列表分页层兜底 filter 与全局搜索 filteredItems 同时受益）。
   - `KeywordDeepFilter` 新增 `enrich(mangas, block)` 非破坏性补全：基础已命中或已有标签的条目不查详情，其余并发查详情、写缓存、把 genre 填回，全部返回（无补全时返回原列表实例）；删除只由 `filteredItems` 的 `isBlocked` 做。全局搜索三处调用从 `filter` 改为 `deepEnrich`（内部调 `enrich`）；图源列表分页层保持破坏性 `filter` + 开关变化重拉 Pager 不变。
   - `SearchViewModel` 深度开关收集：记录上次值，由关到开时对现有 items 里 `genre == null` 的条目按源并发补跑 `enrich` 并回写（期间结果被新搜索替换则跳过覆盖），不必重搜；由开到关不做事，`filteredItems` 按 isBlocked 自动放行。迁移搜索豁免不补跑。
+- 4.7.14 推送：`ae5fa4c` 推上 main，CI run `49740486831` completed success；草稿 Release v4.7.14（id `484396358`）产物 `fengman-4.7.14-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
