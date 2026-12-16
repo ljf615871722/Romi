@@ -445,3 +445,18 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
   - 列表状态（`LazyGridState` / `LazyListState`）从各列表组件内部提到 `BrowseSourceScreen`，供快照记录与还原定位共用；`BrowseSourceContent` 增加对应可选参数。
 - 版本号：`versionCode 156` / `versionName 4.7.13`。本地 `:app:compileDebugKotlin` 通过、设计守门脚本通过；未推送未构建。
 - 4.7.13 发布：推送 `e6a5828` 后 CI run `49722354100` 成功，草稿产物 `fengman-4.7.13-arm64-v8a.apk` + debug；已转正式版（release `484292545`，draft=false，更新详情已写，含修复说明与覆盖安装说明）。本条纯记录，不推 main。
+
+---
+
+## 4.7.14：关键词深度标签屏蔽 + 标签搜索竞态修复
+
+- 基线 4.7.13 / versionCode 156，本版升 `versionCode 157` / `versionName 4.7.14`；按《枫漫 4.7.14 方法说明：关键词深度屏蔽 + 标签搜索竞态》执行，范围只做 A/B/C 三件。
+- A 深度标签屏蔽（分页层预检，不做骨架占位）：
+  - 新增 `KeywordDeepFilter`（单例，Semaphore 并发上限 4，单本 10 秒超时）：先用 `KeywordBlockState.isBlocked` 判标题/作者/画师/已有标签，命中直接去掉不发请求；`genre == null`（未查过）的才并发拉详情取标签，已有标签（含缓存）直接判定；查到后用标签再判一次，命中移除；单本失败/超时放行且不缓存；只记条数（本页/查详情/标签命中/基础命中/失败），不记标题与关键词。
+  - 取标签走 `source.getMangaUpdate(... fetchDetails = true, fetchChapters = false)` 取 `.manga.getGenres()`，不调用 `UpdateMangaFromRemote`。
+  - 新增 `KeywordDeepPagingSource` 委托包装器，包在 `BrowseSourceViewModel` 的 `getRemoteManga(...)` 外面，保留 prevKey/nextKey/itemsBefore/itemsAfter，delegate 失效时同步失效；原 pagingData `filter` 保留作兜底。
+  - 全局搜索 `SearchViewModel` 主路径、retrySource、loadMore 三处接入同一检查器（多源共用同一个 Semaphore）。
+  - `SourcePreferences.keywordBlockDeepEnabled`（key `browse_keyword_block_deep_enabled`，默认 true）；`KeywordBlockState.deepEnabled`；深度开关与屏蔽总开关、规则共同进 `BrowseSourceViewModel` 重拉条件；`SearchViewModel` 监听深度开关变化即时刷新。`KeywordBlockSheet` 新增「深度标签屏蔽」开关行 + 说明「读取详情标签再屏蔽，列表加载会慢一点」；全局开关/无规则/深度关任一不满足即原样返回，零额外请求。
+- B 标签缓存：复用 manga 表 `remote_genre`，不建新表不加迁移。manga.sq 新增专用 `updateGenre`（只更新 `remote_genre`，且 `WHERE user_favorite_at IS NULL` 不改收藏书），`MangaRepository.updateGenre` / `MangaRepositoryImpl.updateGenre` 落地。不改 `initialized`、不碰其它列。缓存语义：`remote_genre IS NULL` = 没查过；空列表经 `StringListColumnAdapter` 编码为 `""`（非 NULL），读取解码回 `emptyList()`，表示「查过但详情没标签」，不再重查。
+- C 标签搜索竞态：`BrowseSourceViewModel` 新增 `pendingGenreSearch`（带锁，存/取并清空原子）；`searchGenre()` 时 source 未就绪就存 pending 返回，init 里 source 加载完并 state 更新后 `drainPendingGenreSearch()` 补执行一次。执行时机在 4.7.13 快照还原之后，刚点的标签搜索优先于还原 listing。source 已就绪时行为不变；标签找不到回退文字搜的旧行为保留。
+- 验证：本地 `:app:compileDebugKotlin` 通过（EXIT=0）；`scripts/fengman_design_check.py` 通过；仓库内无独立 verify 脚本。未推送、未构建、未打 tag、未发 Release，等 Boss 点头。

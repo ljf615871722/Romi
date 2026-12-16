@@ -265,6 +265,17 @@ class MangaRepositoryImpl(
         }
     }
 
+    override suspend fun updateGenre(id: Long, genre: List<String>): Boolean {
+        return try {
+            // 空表编码为空字符串（非 NULL），读取侧可与「没查过(null)」区分。
+            database.mangaQueries.updateGenre(remoteGenre = genre, id = id)
+            true
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
+            false
+        }
+    }
+
     private suspend fun partialUpdate(vararg mangaUpdates: MangaUpdate) {
         database.transaction {
             mangaUpdates.forEach { value ->

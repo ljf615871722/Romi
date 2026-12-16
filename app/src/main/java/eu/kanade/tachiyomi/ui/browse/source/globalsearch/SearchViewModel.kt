@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordBlockState
+import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordDeepFilter
 import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordRule
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,8 @@ abstract class SearchViewModel(
     private val networkToLocalManga: NetworkToLocalManga,
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
+    // 4.7.14：深度标签屏蔽检查器（单例，多源共用同一并发限流）。
+    private val keywordDeepFilter: KeywordDeepFilter,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -167,6 +170,12 @@ abstract class SearchViewModel(
                 }
             }
         }
+        // 4.7.14 深度标签屏蔽开关：偏好改动即时反映。
+        viewModelScope.launch {
+            preferences.keywordBlockDeepEnabled.changes().collectLatest { enabled ->
+                state.update { it.copy(keywordBlock = it.keywordBlock.copy(deepEnabled = enabled)) }
+            }
+        }
         // 同步初始值（changes() 不保证立即发射）
         state.update {
             it.copy(
@@ -179,6 +188,7 @@ abstract class SearchViewModel(
                     enabled = preferences.keywordBlockEnabled.get(),
                     rules = preferences.keywordBlockRules.get()
                         .mapNotNull { KeywordRule.decode(it) },
+                    deepEnabled = preferences.keywordBlockDeepEnabled.get(),
                 ),
             )
         }
@@ -261,6 +271,7 @@ abstract class SearchViewModel(
                     .map { it.toDomainManga(source.id) }
                     .distinctBy { it.url }
                     .let { networkToLocalManga(it) }
+                    .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
                 updateItem(
                     source,
                     SearchItemResult.Success(
@@ -347,6 +358,7 @@ abstract class SearchViewModel(
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
+                            .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
 
                         if (isActive) {
                             updateItem(
@@ -390,6 +402,7 @@ abstract class SearchViewModel(
                 val merged = (current.result + page.mangas.map { it.toDomainManga(source.id) })
                     .distinctBy { it.url }
                     .let { networkToLocalManga(it) }
+                    .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
                 updateItem(
                     source,
                     SearchItemResult.Success(

@@ -11,6 +11,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.browse.source.browse.KeywordDeepFilter
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ class MigrateSearchViewModel(
     getManga: GetManga,
     preferences: SourcePreferences,
     private val sourceManager: SourceManager,
+    keywordDeepFilter: KeywordDeepFilter,
 ) : SearchViewModel(
     sourcePreferences = sourcePreferences,
     sourceManager = sourceManager,
@@ -34,6 +36,7 @@ class MigrateSearchViewModel(
     networkToLocalManga = networkToLocalManga,
     getManga = getManga,
     preferences = preferences,
+    keywordDeepFilter = keywordDeepFilter,
 ) {
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey

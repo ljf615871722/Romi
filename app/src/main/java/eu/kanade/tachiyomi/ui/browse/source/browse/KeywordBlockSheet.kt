@@ -65,6 +65,7 @@ fun KeywordBlockSheet(
     state: KeywordBlockState,
     onEnabledChange: (Boolean) -> Unit,
     onAiBlockChange: (Boolean) -> Unit,
+    onDeepEnabledChange: (Boolean) -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (KeywordRule) -> Unit,
     onToggleExact: (KeywordRule) -> Unit,
@@ -116,6 +117,7 @@ fun KeywordBlockSheet(
                 state = state,
                 onEnabledChange = onEnabledChange,
                 onAiBlockChange = onAiBlockChange,
+                onDeepEnabledChange = onDeepEnabledChange,
                 onOpenManage = { showManage = true },
                 onDismiss = onDismiss,
             )
@@ -138,6 +140,7 @@ private fun KeywordBlockMenu(
     state: KeywordBlockState,
     onEnabledChange: (Boolean) -> Unit,
     onAiBlockChange: (Boolean) -> Unit,
+    onDeepEnabledChange: (Boolean) -> Unit,
     onOpenManage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -208,6 +211,29 @@ private fun KeywordBlockMenu(
                 )
             },
             onClick = { onEnabledChange(!state.enabled) },
+        )
+        SheetRow(
+            icon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
+            title = "深度标签屏蔽",
+            trailing = {
+                Text(
+                    text = if (state.deepEnabled) "已开启" else "未开启",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = state.deepEnabled,
+                    onCheckedChange = onDeepEnabledChange,
+                )
+            },
+            onClick = { onDeepEnabledChange(!state.deepEnabled) },
+        )
+        Text(
+            text = "读取详情标签再屏蔽，列表加载会慢一点",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
     }
 }

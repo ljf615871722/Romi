@@ -88,6 +88,7 @@ class BrowseSourceViewModel(
     private val addTracks: AddTracks,
     getIncognitoState: GetIncognitoState,
     private val operationLog: TranslationOperationLog,
+    private val keywordDeepFilter: KeywordDeepFilter,
 ) : ViewModel() {
 
     /**
@@ -110,6 +111,7 @@ class BrowseSourceViewModel(
                     rules = sourcePreferences.keywordBlockRules.get()
                         .mapNotNull { KeywordRule.decode(it) }
                         .sortedBy { it.text.lowercase() },
+                    deepEnabled = sourcePreferences.keywordBlockDeepEnabled.get(),
                 ),
                 toolbarQuery = restoredSnapshot?.toolbarQuery,
                 scrollRestore = restoredSnapshot?.let {
@@ -179,6 +181,10 @@ class BrowseSourceViewModel(
                 )
             }
 
+            // 4.7.14：source 就绪；若加载期间有标签搜索请求（来自书架/全局搜索进详情点标签），
+            // 在这里补执行一次，不覆盖快照还原（标签搜索晚于还原执行，以用户刚点的意图为准）。
+            drainPendingGenreSearch()
+
             if (!getIncognitoState.await(source.id)) {
                 sourcePreferences.lastUsedSource.set(source.id)
             }
@@ -235,7 +241,12 @@ class BrowseSourceViewModel(
         .distinctUntilChanged()
         .map { (listing, keywordBlock) ->
             Pager(PagingConfig(pageSize = 25)) {
-                getRemoteManga(sourceId, listing.query ?: "", listing.filters)
+                // 4.7.14：分页层深度预检——拿到一页后先按标签（查详情/缓存）过滤再交给 Paging。
+                KeywordDeepPagingSource(
+                    delegate = getRemoteManga(sourceId, listing.query ?: "", listing.filters),
+                    keywordBlock = keywordBlock,
+                    deepFilter = keywordDeepFilter,
+                )
             }.flow.map { pagingData ->
                 pagingData.map { manga ->
                     getManga.subscribe(manga.url, manga.source)
@@ -302,8 +313,28 @@ class BrowseSourceViewModel(
         }
     }
 
+    // 4.7.14：标签搜索竞态修复——source 异步加载期间收到的标签搜索请求先存这里，
+    // init 里 source 就绪后补执行一次。锁保证「存/取并清空」原子，只执行一次。
+    private val genreSearchLock = Any()
+    private var pendingGenreSearch: String? = null
+
     fun searchGenre(genreName: String) {
-        val defaultFilters = source?.getFilterList() ?: return
+        synchronized(genreSearchLock) { pendingGenreSearch = genreName }
+        drainPendingGenreSearch()
+    }
+
+    private fun drainPendingGenreSearch() {
+        val request = synchronized(genreSearchLock) {
+            val genre = pendingGenreSearch ?: return
+            val readySource = source ?: return
+            pendingGenreSearch = null
+            readySource to genre
+        }
+        applyGenreSearch(request.first, request.second)
+    }
+
+    private fun applyGenreSearch(source: Source, genreName: String) {
+        val defaultFilters = source.getFilterList()
         var genreExists = false
 
         filter@ for (sourceFilter in defaultFilters) {
@@ -528,16 +559,20 @@ class BrowseSourceViewModel(
         )
         sourcePreferences.keywordBlockEnabled.set(deduped.enabled)
         sourcePreferences.keywordBlockRules.set(deduped.rules.map { it.encode() }.toSet())
+        sourcePreferences.keywordBlockDeepEnabled.set(deduped.deepEnabled)
         state.update { it.copy(keywordBlock = deduped) }
         operationLog.log(
             "关键词屏蔽",
-            "开关=${deduped.enabled} AI屏蔽=${deduped.aiBlockEnabled} " +
+            "开关=${deduped.enabled} 深度屏蔽=${deduped.deepEnabled} AI屏蔽=${deduped.aiBlockEnabled} " +
                 "词数=${deduped.rules.size} 累计过滤=${keywordBlockedIds.size}",
         )
     }
 
     fun setKeywordBlockEnabled(enabled: Boolean) =
         updateKeywordBlock { it.copy(enabled = enabled) }
+
+    fun setKeywordBlockDeepEnabled(enabled: Boolean) =
+        updateKeywordBlock { it.copy(deepEnabled = enabled) }
 
     fun addKeyword(raw: String) {
         val text = raw.trim()

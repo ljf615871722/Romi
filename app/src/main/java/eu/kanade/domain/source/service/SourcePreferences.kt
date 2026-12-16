@@ -63,6 +63,12 @@ class SourcePreferences(
         emptySet(),
     )
 
+    // 4.7.14 深度标签屏蔽：列表分页层先查详情标签再判断，默认开。
+    val keywordBlockDeepEnabled: Preference<Boolean> = preferenceStore.getBoolean(
+        "browse_keyword_block_deep_enabled",
+        true,
+    )
+
     val lastUsedSource: Preference<Long> = preferenceStore.getLong(
         Preference.appStateKey("last_catalogue_source"),
         -1,

@@ -60,6 +60,12 @@ interface MangaRepository {
 
     suspend fun updateRemote(update: MangaRemoteUpdate): Boolean
 
+    /**
+     * 4.7.14：只更新 remote_genre（深度标签屏蔽缓存），不动其它列；
+     * 收藏中的书不会被改。
+     */
+    suspend fun updateGenre(id: Long, genre: List<String>): Boolean
+
     suspend fun updateAll(mangaUpdates: List<MangaUpdate>): Boolean
 
     suspend fun insertNetworkManga(manga: List<Manga>): List<Manga>

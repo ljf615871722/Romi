@@ -426,6 +426,7 @@ fun BrowseSourceScreen(
             state = state.keywordBlock,
             onEnabledChange = viewModel::setKeywordBlockEnabled,
             onAiBlockChange = viewModel::setAiKeywordBlockEnabled,
+            onDeepEnabledChange = viewModel::setKeywordBlockDeepEnabled,
             onAddKeyword = viewModel::addKeyword,
             onRemoveKeyword = viewModel::removeKeyword,
             onToggleExact = viewModel::toggleKeywordExact,

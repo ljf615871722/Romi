@@ -263,6 +263,14 @@ UPDATE manga SET
     state_initialized = :stateInitialized
 WHERE id = :id;
 
+-- 4.7.14 深度标签屏蔽缓存：只更新 remote_genre 一列（不碰 status/initialized 等），
+-- 且不改正收藏的书。空表会编码成空字符串落库（非 NULL），读取时与「没查过(null)」可区分。
+updateGenre:
+UPDATE manga
+SET remote_genre = :remoteGenre
+WHERE id = :id
+AND user_favorite_at IS NULL;
+
 insertNetworkManga {
     -- A new entry is inserted as the source reported it. An existing one takes the fresh details
     -- only while it is outside the library, so a library entry keeps what the user already has.

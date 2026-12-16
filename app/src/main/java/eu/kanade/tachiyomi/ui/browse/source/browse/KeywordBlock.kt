@@ -52,6 +52,8 @@ data class KeywordRule(
 data class KeywordBlockState(
     val enabled: Boolean = true,
     val rules: List<KeywordRule> = emptyList(),
+    // 4.7.14：深度标签屏蔽开关（读取详情标签再判断，列表首次加载会慢一点）。
+    val deepEnabled: Boolean = true,
 ) {
     /** AI 内容屏蔽开关状态由 AI 预设组是否整组在列推导，与管理页天然同步。 */
     val aiBlockEnabled: Boolean
