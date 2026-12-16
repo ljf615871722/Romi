@@ -482,3 +482,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 色散 `chromaticAberration = true` 暂保留：说明要求对齐后仍见彩边双影、录屏对比后再关，本地无法录屏；真机若点按/滑动仍有彩边，再把指示器 lens 的 `chromaticAberration` 改 `false`（只关色散，折射保留）。
 - 版本号：`versionCode 158` / `versionName 4.7.15`。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、设计守门脚本通过；未推送、未构建。
 - 4.7.15 推送：`b2780f1` 推上 main，CI run `49746169117` completed success；草稿 Release v4.7.15（id `484432868`）产物 `fengman-4.7.15-arm64-v8a.apk` + debug 都在。本条纯记录，不单独推 main。
+- 4.7.15 发布：草稿 release `484432868` 已转正式版（draft=false，published_at 2026-12-16T07:55:37Z），更新详情已写（修复说明、底栏说明、覆盖安装说明）；资产 `fengman-4.7.15-arm64-v8a.apk` + debug。本条纯记录，不推 main。
