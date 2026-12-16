@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -355,7 +355,8 @@ private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuSha
     }
 
     error?.let { message ->
-        AlertDialog(
+        FengmanDialog(
+            solid = true,
             onDismissRequest = { error = null },
             confirmButton = {
                 TextButton(onClick = { error = null }) {

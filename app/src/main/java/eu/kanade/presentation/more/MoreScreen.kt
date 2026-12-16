@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,12 +76,9 @@ fun MoreScreen(
                 context.assets.open("alipay-qr.jpg").use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
-        AlertDialog(
+        FengmanDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
-            containerColor = glassDialogContainerColor(),
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            tonalElevation = 0.dp,
             onDismissRequest = { showQrCode = false },
             title = { Text(stringResource(MR.strings.fengman_my_qr_code)) },
             text = {

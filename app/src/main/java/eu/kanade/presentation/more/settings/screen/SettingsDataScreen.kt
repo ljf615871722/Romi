@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -426,12 +426,10 @@ data object SettingsDataScreen : SearchableSettings {
         var editField by remember { mutableStateOf<String?>(null) }
         var editValue by remember { mutableStateOf("") }
         if (editField != null) {
-            AlertDialog(
+            FengmanDialog(
+                solid = true,
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
-                containerColor = glassDialogContainerColor(),
-                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-                tonalElevation = 0.dp,
                 onDismissRequest = { editField = null },
                 title = { Text(editField.orEmpty()) },
                 text = {
@@ -462,12 +460,9 @@ data object SettingsDataScreen : SearchableSettings {
         // p43 缓存上限档位选择（默认 5GB）。
         var showCacheLimit by remember { mutableStateOf(false) }
         if (showCacheLimit) {
-            AlertDialog(
+            FengmanDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
-                containerColor = glassDialogContainerColor(),
-                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-                tonalElevation = 0.dp,
                 onDismissRequest = { showCacheLimit = false },
                 title = { Text("译文缓存上限") },
                 text = {
@@ -515,7 +510,8 @@ data object SettingsDataScreen : SearchableSettings {
         var showLog by remember { mutableStateOf(false) }
         var logText by remember { mutableStateOf("") }
         if (showLog) {
-            AlertDialog(
+            FengmanDialog(
+                solid = true,
                 onDismissRequest = { showLog = false },
                 title = { Text("翻译操作日志") },
                 text = {
@@ -567,12 +563,9 @@ data object SettingsDataScreen : SearchableSettings {
             mutableStateOf<TranslationCacheItem?>(null)
         }
         if (confirmClearAllCache) {
-            AlertDialog(
+            FengmanDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
-                containerColor = glassDialogContainerColor(),
-                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-                tonalElevation = 0.dp,
                 onDismissRequest = { confirmClearAllCache = false },
                 title = { Text("清除全部译文缓存？") },
                 text = {
@@ -603,12 +596,9 @@ data object SettingsDataScreen : SearchableSettings {
             )
         }
         confirmClearMangaCache?.let { item ->
-            AlertDialog(
+            FengmanDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
-                containerColor = glassDialogContainerColor(),
-                shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-                tonalElevation = 0.dp,
                 onDismissRequest = { confirmClearMangaCache = null },
                 title = { Text("清除本书译文缓存？") },
                 text = {
@@ -895,12 +885,10 @@ data object SettingsDataScreen : SearchableSettings {
         var authorSelected by remember { mutableStateOf(options.includeAuthor) }
         var artistSelected by remember { mutableStateOf(options.includeArtist) }
 
-        AlertDialog(
+        FengmanDialog(
+            solid = true,
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
-            containerColor = glassDialogContainerColor(),
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            tonalElevation = 0.dp,
             onDismissRequest = onDismissRequest,
             title = {
                 Text(text = stringResource(MR.strings.migration_dialog_what_to_include))

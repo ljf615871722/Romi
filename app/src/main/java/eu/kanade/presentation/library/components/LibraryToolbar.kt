@@ -251,7 +251,10 @@ private fun LibraryRegularToolbar(
     )
 
     if (showSearchBuilder && searchQuery != null) {
-        AdaptiveSheet(onDismissRequest = { showSearchBuilder = false }) {
+        AdaptiveSheet(
+            onDismissRequest = { showSearchBuilder = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
             LibrarySearchBuilderSheet(
                 onInsertToken = { token ->
                     val current = searchQuery.orEmpty()

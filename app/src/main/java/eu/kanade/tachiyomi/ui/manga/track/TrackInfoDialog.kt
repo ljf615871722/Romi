@@ -1008,6 +1008,7 @@ fun TrackInfoDialog(
         AdaptiveSheet(
             onDismissRequest = onDismissRequest,
             enableImplicitDismiss = !sheetNavigator.canPop,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             NavigatorDisplay(
                 navigator = sheetNavigator,

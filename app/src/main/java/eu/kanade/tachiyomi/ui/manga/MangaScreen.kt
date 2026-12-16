@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,7 +169,8 @@ fun MangaScreen(
     }
     var glossaryGenerating by remember { mutableStateOf(false) }
     if (showGlossary) {
-        AlertDialog(
+        FengmanDialog(
+            solid = true,
             onDismissRequest = { showGlossary = false },
             title = { Text("术语表") },
             text = {
@@ -703,12 +704,9 @@ fun MangaScreen(
 
     // P0: 作者名对应多个分组时，弹出候选让用户选；点一个先 pop 再发事件。
     authorCategoryCandidates?.let { candidates ->
-        AlertDialog(
+        FengmanDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
-            containerColor = glassDialogContainerColor(),
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            tonalElevation = 0.dp,
             onDismissRequest = { authorCategoryCandidates = null },
             title = { Text(text = "选择分组") },
             text = {
@@ -742,12 +740,9 @@ fun MangaScreen(
 
     // P1: 详情页作者行合写多个人时，弹出候选让用户选一个作者再进作者页。
     authorNameCandidates?.let { candidates ->
-        AlertDialog(
+        FengmanDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
-            containerColor = glassDialogContainerColor(),
-            shape = RoundedCornerShape(GlassTokens.DialogCornerRadius),
-            tonalElevation = 0.dp,
             onDismissRequest = { authorNameCandidates = null },
             title = { Text(text = "选择作者") },
             text = {

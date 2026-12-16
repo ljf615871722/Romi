@@ -1,7 +1,7 @@
 package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +40,8 @@ fun <T> MultiSelectListPreferenceWidget(
                 .filter { values.contains(it) }
                 .toMutableStateList()
         }
-        AlertDialog(
+        FengmanDialog(
+            solid = true,
             onDismissRequest = { isDialogShown = false },
             title = { Text(text = title) },
             text = {

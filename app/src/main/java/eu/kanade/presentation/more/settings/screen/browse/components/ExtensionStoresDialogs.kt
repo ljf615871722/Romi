@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +41,8 @@ fun ExtensionStoreCreateDialog(
 
     val focusRequester = remember { FocusRequester() }
 
-    AlertDialog(
+    FengmanDialog(
+        solid = true,
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))
@@ -103,7 +104,7 @@ fun ExtensionStoreDeleteDialog(
     storeName: String,
     storeIndexUrl: String,
 ) {
-    AlertDialog(
+    FengmanDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_deleteStore_title))
@@ -137,7 +138,8 @@ fun ExtensionStoreConfirmDialog(
     errorMessage: String?,
 ) {
     val state = rememberTextFieldState(initialText = storeIndexUrl)
-    AlertDialog(
+    FengmanDialog(
+        solid = true,
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))

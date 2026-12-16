@@ -16,7 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanBottomSheet
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -79,7 +80,6 @@ fun CategoryPickerSheet(
     onResetAliasLookup: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var rowActionsCategory by remember { mutableStateOf<Category?>(null) }
     var aliasEditCategory by remember { mutableStateOf<Category?>(null) }
@@ -105,14 +105,11 @@ fun CategoryPickerSheet(
         }
     }
 
-    ModalBottomSheet(
+    FengmanBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // Fork V4.7 (4.6.34): frosted sheet — container 0.85 + top highlight
-        // on the content Column (inside the sheet, above its background).
-        containerColor = colors.surfaceContainerLow.copy(alpha = 0.85f),
+        skipPartiallyExpanded = true,
     ) {
-        Column(modifier = Modifier.padding(bottom = 16.dp).frostedTopHighlight()) {
+        Column(modifier = Modifier.padding(bottom = 16.dp)) {
             Text(
                 text = "选择分组",
                 style = MaterialTheme.typography.titleMedium,
@@ -195,9 +192,8 @@ fun CategoryPickerSheet(
     // 长按一行的操作：设置中文备注 / 置顶|取消置顶。
     rowActionsCategory?.let { category ->
         val isPinned = category.id in pinnedCategoryIds
-        AlertDialog(
+        FengmanDialog(
             onDismissRequest = { rowActionsCategory = null },
-            containerColor = colors.surfaceContainerHigh.copy(alpha = 0.85f),
             title = { Text(text = category.name) },
             text = {
                 Column {
@@ -243,9 +239,8 @@ fun CategoryPickerSheet(
         var aliasText by remember(category) { mutableStateOf(category.alias.orEmpty()) }
         // P1: 换作者时把上一次的查询结果清掉，免得旧候选串到新作者名下。
         LaunchedEffect(category) { onResetAliasLookup?.invoke() }
-        AlertDialog(
+        FengmanDialog(
             onDismissRequest = { aliasEditCategory = null },
-            containerColor = colors.surfaceContainerHigh.copy(alpha = 0.85f),
             title = { Text(text = "设置中文备注") },
             text = {
                 Column {

@@ -12,7 +12,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import eu.kanade.presentation.components.FengmanBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +74,11 @@ fun ReaderQuickSettings(
     }
 
     if (showPanel) {
-        ModalBottomSheet(onDismissRequest = { showPanel = false }) {
+        FengmanBottomSheet(
+            onDismissRequest = { showPanel = false },
+            skipPartiallyExpanded = false,
+            solid = true,
+                    ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

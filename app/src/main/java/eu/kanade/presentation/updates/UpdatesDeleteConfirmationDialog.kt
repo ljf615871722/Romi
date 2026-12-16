@@ -1,6 +1,6 @@
 package eu.kanade.presentation.updates
 
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,7 +12,7 @@ fun UpdatesDeleteConfirmationDialog(
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    FengmanDialog(
         text = {
             Text(text = stringResource(MR.strings.confirm_delete_chapters))
         },

@@ -55,6 +55,7 @@ fun LibrarySettingsDialog(
             stringResource(MR.strings.action_sort),
             stringResource(MR.strings.action_display),
         ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) { page ->
         Column(
             modifier = Modifier

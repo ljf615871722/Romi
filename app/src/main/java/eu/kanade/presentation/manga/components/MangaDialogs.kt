@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +38,7 @@ fun DeleteChaptersDialog(
     onConfirm: () -> Unit,
 ) {
     // 墨卷：标题宋体朱砂点题，正文次级墨色，按钮方角平铺（继承全局令牌）
-    AlertDialog(
+    FengmanDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
@@ -97,7 +97,7 @@ fun SetIntervalDialog(
     }
 
     // 墨卷：标题宋体朱砂，说明文字次级墨色；选择器容器保持现有行为
-    AlertDialog(
+    FengmanDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Text(

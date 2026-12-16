@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -470,7 +470,7 @@ private fun ContentWarningDialog(
     description: StringResource,
     onClickConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    FengmanDialog(
         title = {
             Text(
                 text = stringResource(label),

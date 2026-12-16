@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,9 +65,8 @@ fun CategoryCreateDialog(
     val focusRequester = remember { FocusRequester() }
     val nameAlreadyExists = remember(name) { categories.contains(name) }
 
-    AlertDialog(
+    FengmanDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
@@ -129,9 +128,8 @@ fun CategoryRenameDialog(
     val focusRequester = remember { FocusRequester() }
     val nameAlreadyExists = remember(name) { categories.contains(name) }
 
-    AlertDialog(
+    FengmanDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
@@ -186,9 +184,8 @@ fun CategoryDeleteDialog(
     onDelete: () -> Unit,
     category: String,
 ) {
-    AlertDialog(
+    FengmanDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(onClick = {
@@ -225,9 +222,8 @@ fun ChangeCategoryDialog(
     onCreateCategory: ((String) -> Unit)? = null,
 ) {
     if (initialSelection.isEmpty()) {
-        AlertDialog(
+        FengmanDialog(
             // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
             onDismissRequest = onDismissRequest,
             confirmButton = {
                 tachiyomi.presentation.core.components.material.TextButton(
@@ -269,9 +265,8 @@ fun ChangeCategoryDialog(
             createFieldFocusRequester.requestFocus()
         }
     }
-    AlertDialog(
+    FengmanDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         onDismissRequest = onDismissRequest,
         confirmButton = {
             Row {

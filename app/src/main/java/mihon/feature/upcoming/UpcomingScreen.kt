@@ -119,6 +119,7 @@ fun UpcomingFilterDialog(
         tabTitles = listOf(
             stringResource(MR.strings.categories),
         ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier

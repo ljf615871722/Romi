@@ -1,6 +1,6 @@
 package eu.kanade.presentation.browse.components
 
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,7 +14,7 @@ fun RemoveMangaDialog(
     onConfirm: () -> Unit,
     mangaToRemove: Manga,
 ) {
-    AlertDialog(
+    FengmanDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {
             TextButton(onClick = onDismissRequest) {

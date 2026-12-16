@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,7 +70,8 @@ internal fun MigrateMangaDialog(
         return
     }
 
-    AlertDialog(
+    FengmanDialog(
+        solid = true,
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.migration_dialog_what_to_include))

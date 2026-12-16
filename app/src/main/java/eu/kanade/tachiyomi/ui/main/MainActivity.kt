@@ -448,6 +448,7 @@ class MainActivity : BaseActivity() {
             AdaptiveSheet(
                 onDismissRequest = dismissSupportMessage,
                 enableImplicitDismiss = false,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(16.dp))

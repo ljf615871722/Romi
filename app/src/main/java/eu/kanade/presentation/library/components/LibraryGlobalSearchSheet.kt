@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import eu.kanade.presentation.components.FengmanBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,18 +57,14 @@ fun LibraryGlobalSearchSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    ModalBottomSheet(
+    FengmanBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // Fork V4.7 (4.6.34): frosted sheet — container 0.85 + top highlight
-        // on the content Column (inside the sheet, above its background).
-        containerColor = colors.surfaceContainerLow.copy(alpha = 0.85f),
+        skipPartiallyExpanded = true,
     ) {
-        Column(modifier = Modifier.padding(bottom = 16.dp).frostedTopHighlight()) {
+        Column(modifier = Modifier.padding(bottom = 16.dp)) {
             Text(
                 text = "全局搜索",
                 style = MaterialTheme.typography.titleMedium,

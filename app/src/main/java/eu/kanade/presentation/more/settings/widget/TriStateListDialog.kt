@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -59,7 +59,8 @@ fun <T> TriStateListDialog(
             }
             .toMutableStateList()
     }
-    AlertDialog(
+    FengmanDialog(
+        solid = true,
         onDismissRequest = onDismissRequest,
         title = { Text(text = title) },
         text = {

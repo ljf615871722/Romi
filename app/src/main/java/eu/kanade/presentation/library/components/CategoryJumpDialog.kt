@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
+import eu.kanade.presentation.components.FengmanDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -74,7 +74,7 @@ fun CategoryJumpDialog(
     }
     val indexDescription = stringResource(MR.strings.jump_to_category_index)
 
-    AlertDialog(
+    FengmanDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = "全部分组")

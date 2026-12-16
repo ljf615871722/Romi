@@ -18,10 +18,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.ZeroCornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,8 +45,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DownloadDropdownMenu
+import eu.kanade.presentation.components.fengmanDialogFogAlpha
+import eu.kanade.presentation.components.fengmanDialogFogDecor
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.theme.GlassTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -83,10 +88,18 @@ fun MangaBottomActionMenu(
         exit = shrinkVertically(shrinkTowards = Alignment.Bottom),
     ) {
         val scope = rememberCoroutineScope()
+        val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        // 4.7.20：长按操作条归到短底弹雾面同一族（28dp 上圆角 + 顶部高光/rim/发丝线）。
         Surface(
             modifier = modifier,
-            shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(
+                topStart = GlassTokens.DialogCornerRadius,
+                topEnd = GlassTokens.DialogCornerRadius,
+            ),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = fengmanDialogFogAlpha(isLightTheme),
+            ),
+            tonalElevation = 0.dp,
         ) {
             val haptic = LocalHapticFeedback.current
             val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false) }
@@ -102,6 +115,8 @@ fun MangaBottomActionMenu(
             }
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .fengmanDialogFogDecor(isLightTheme)
                     .padding(
                         WindowInsets.navigationBars
                             .only(WindowInsetsSides.Bottom)
@@ -244,10 +259,18 @@ fun LibraryBottomActionMenu(
         exit = shrinkVertically(animationSpec = tween()),
     ) {
         val scope = rememberCoroutineScope()
+        val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        // 4.7.20：长按操作条归到短底弹雾面同一族（28dp 上圆角 + 顶部高光/rim/发丝线）。
         Surface(
             modifier = modifier,
-            shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(
+                topStart = GlassTokens.DialogCornerRadius,
+                topEnd = GlassTokens.DialogCornerRadius,
+            ),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = fengmanDialogFogAlpha(isLightTheme),
+            ),
+            tonalElevation = 0.dp,
         ) {
             val haptic = LocalHapticFeedback.current
             val confirm = remember { mutableStateListOf(false, false, false, false, false, false) }
@@ -264,6 +287,8 @@ fun LibraryBottomActionMenu(
             val itemOverflow = onDownloadClicked != null
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .fengmanDialogFogDecor(isLightTheme)
                     .windowInsetsPadding(
                         WindowInsets.navigationBars
                             .only(WindowInsetsSides.Bottom),

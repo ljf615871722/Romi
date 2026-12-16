@@ -95,6 +95,7 @@ fun DuplicateMangaDialog(
     AdaptiveSheet(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier

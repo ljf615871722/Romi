@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import eu.kanade.presentation.components.FengmanBottomSheet
 import eu.kanade.presentation.components.FengmanChip
 import eu.kanade.presentation.theme.FengmanTokens
 import androidx.compose.material3.HorizontalDivider
@@ -72,46 +73,13 @@ fun KeywordBlockSheet(
     onTogglePresetGroup: (KeywordPresetGroup) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 4.7.20：统一走 FengmanBottomSheet（28dp 上圆角 + 雾面 + 顶部高光/rim/发丝线）。
     var showManage by remember { mutableStateOf(false) }
 
-    // p63 玻璃底弹（短弹窗档）：大圆角 + Dialog tint 强透面；
-    // ModalBottomSheet 独立窗口走降级面，不采 Kyant backdrop。
-    ModalBottomSheet(
+    FengmanBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(
-            topStart = GlassTokens.DialogCornerRadius,
-            topEnd = GlassTokens.DialogCornerRadius,
-        ),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-                GlassTokens.DialogTintAlphaLight
-            } else {
-                GlassTokens.DialogTintAlphaDark
-            },
-        ),
-        // p68 半透明面关 tonal 防 surfaceTint 漂色。
-        tonalElevation = 0.dp,
+        skipPartiallyExpanded = true,
     ) {
-        // p68 补 AdaptiveSheet 同款顶部高光+雾玫瑰发丝线
-        // （内层 Box drawBehind，单层装饰不双层）。
-        Box(
-            modifier = Modifier.drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.10f),
-                        0.35f to Color.Transparent,
-                    ),
-                )
-                drawRect(
-                    color = GlassTokens.RosePrimary.copy(
-                        alpha = GlassTokens.DialogRoseHairlineAlpha,
-                    ),
-                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
-                )
-            },
-        ) {
         if (!showManage) {
             KeywordBlockMenu(
                 state = state,
@@ -130,7 +98,6 @@ fun KeywordBlockSheet(
                 onTogglePresetGroup = onTogglePresetGroup,
                 onBack = { showManage = false },
             )
-        }
         }
     }
 }

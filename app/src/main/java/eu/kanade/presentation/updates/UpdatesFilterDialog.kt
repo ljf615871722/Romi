@@ -53,6 +53,7 @@ fun UpdatesFilterDialog(
             // 新增：来源筛选 Tab
             stringResource(MR.strings.filter_by_source),
         ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) { page ->
         Column(
             modifier = Modifier
