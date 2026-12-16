@@ -429,3 +429,18 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 
 - 推送后 CI 前两轮编译失败并修复：`TextPreferenceWidget` 缺逗号；`FengmanTokens.CircleShape` 自引用、`FengmanChip` 参数名 `iconColor`、`LiquidBottomTabs` 补 `kotlin.math.abs` 导入。
 - run `49550998114`（commit `8087b26`）构建成功；v4.7.12 已发布正式版（release `483282047`），更新详情已写，产物 `fengman-4.7.12-arm64-v8a.apk` + debug 包。
+
+---
+
+## 4.7.13：修复搜索返回记忆——图源列表经书架返回后落成“筛选”页
+
+- 现象：浏览 → 图源“最近更新” → 点开漫画 → 标签菜单“搜索书架” → 书架顶部“返回《xxx》” → 再返回，图源列表页落到筛选页，而不是原来的“最近更新”及滚动位置。
+- 根因：`popDoubleIfFromSource` 把详情页 + 图源列表页一起弹掉，图源页 ViewModel 销毁；书架返回时 `BrowseSourceRoute(sourceId, null)` 重建，`Listing.valueOf(null)` 落成 `Listing.Search(query = null)`（即筛选页），原页签、搜索词、筛选器、滚动位置全丢。
+- 修法：
+  - 新增 `BrowseSourceSnapshot` / `BrowseSourceSnapshotStore`（进程内内存快照，不落盘）：点封面进详情前，把图源页的页签（热门/最近更新/搜索）、搜索词、筛选器状态、输入框文本、网格/列表滚动 index+offset 按 sourceId 存一份。
+  - `BrowseSourceRoute` 增加 `restoreFromSnapshot: Boolean = false`；书架“返回《xxx》”重建图源页时带 `true`，ViewModel 在构造期读取快照还原初始状态，并在首屏数据到齐后按快照滚动定位（不足则触发翻页再定位），定位完清掉一次性还原标记。
+  - 没有快照的兜底（例如漫画是从书架/全局搜索打开的）：返回图源页时落到图源默认列表（有最近更新落最近更新，否则热门），不再落成 `Search(query = null)` 的筛选页。
+  - 正常从浏览页进图源（非还原）会清掉该图源的旧快照，避免还原过期位置。
+  - 书架返回的详情页改为 `MangaRoute(mangaId, fromSource = true)`，与点封面进入详情一致（标签区默认展开）。
+  - 列表状态（`LazyGridState` / `LazyListState`）从各列表组件内部提到 `BrowseSourceScreen`，供快照记录与还原定位共用；`BrowseSourceContent` 增加对应可选参数。
+- 版本号：`versionCode 156` / `versionName 4.7.13`。本地 `:app:compileDebugKotlin` 通过、设计守门脚本通过；未推送未构建。

@@ -119,9 +119,11 @@ fun LibraryTab() {
         viewModel.clearTagGroupJump()
         if (mangaId != null) {
             if (sourceId != null) {
-                navigator.push(BrowseSourceRoute(sourceId, null))
+                // 4.7.13：按点漫画前存的图源浏览快照还原原页签/筛选/滚动位置（不再落成筛选页）。
+                navigator.push(BrowseSourceRoute(sourceId, null, restoreFromSnapshot = true))
             }
-            navigator.push(MangaRoute(mangaId))
+            // 4.7.13：返回的详情页同样算“从图源进详情”，标签区默认展开，与点封面进来一致。
+            navigator.push(MangaRoute(mangaId, fromSource = true))
         }
     }
 

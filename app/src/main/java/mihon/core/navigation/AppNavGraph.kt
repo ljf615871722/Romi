@@ -100,7 +100,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<BrowseSourceRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
-            BrowseSourceScreen(route.sourceId, route.listingQuery)
+            BrowseSourceScreen(route.sourceId, route.listingQuery, route.restoreFromSnapshot)
         }
     }
     entry<ExtensionDetailsRoute> { route ->

@@ -51,7 +51,7 @@ fun MigrateSourceSearchScreen(
 
     val viewModel =
         assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory> {
-            create(sourceId = sourceId, listingQuery = query)
+            create(sourceId = sourceId, listingQuery = query, restoreFromSnapshot = false)
         }
     val state by viewModel.state.collectAsState()
 

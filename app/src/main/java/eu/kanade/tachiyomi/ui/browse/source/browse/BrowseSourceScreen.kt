@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.ui.browse.source.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,7 +49,9 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalAssistUrl
 import mihon.core.navigation.LocalNavigator
@@ -61,6 +66,7 @@ import mihon.icons.materialsymbols.rounded.Verified
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
+import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -73,10 +79,15 @@ import tachiyomi.source.local.LocalSource
 fun BrowseSourceScreen(
     sourceId: Long,
     listingQuery: String?,
+    restoreFromSnapshot: Boolean = false,
 ) {
     val viewModel =
         assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory> {
-            create(sourceId = sourceId, listingQuery = listingQuery)
+            create(
+                sourceId = sourceId,
+                listingQuery = listingQuery,
+                restoreFromSnapshot = restoreFromSnapshot,
+            )
         }
     val state by viewModel.state.collectAsState()
 
@@ -101,6 +112,40 @@ fun BrowseSourceScreen(
             navigateUp = navigateUp,
         )
         return
+    }
+
+    // 4.7.13：列表状态提到页面层，点漫画时把滚动位置记进快照；从书架“返回《xxx》”重建时再定位回来。
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
+
+    val scrollRestore = state.scrollRestore
+    LaunchedEffect(scrollRestore) {
+        val restore = scrollRestore ?: return@LaunchedEffect
+        // 等第一页数据到手再定位。
+        snapshotFlow { mangaList.itemCount }.first { it > 0 }
+        val useGrid = viewModel.displayMode != LibraryDisplayMode.List
+        // 目标在已加载页之后（Paging 每页 25、首载 75）：先滚到已加载末尾触发翻页，加载够了再精确定位。
+        var attempts = 0
+        while (mangaList.itemCount <= restore.index && attempts < 12) {
+            attempts++
+            val before = mangaList.itemCount
+            val last = (before - 1).coerceAtLeast(0)
+            if (useGrid) gridState.scrollToItem(last) else listState.scrollToItem(last)
+            val appended = withTimeoutOrNull(1200L) {
+                snapshotFlow { mangaList.itemCount }.first { it != before }
+            }
+            if (appended == null) break
+        }
+        val exact = restore.index < mangaList.itemCount
+        val target = if (exact) restore.index else (mangaList.itemCount - 1).coerceAtLeast(0)
+        val offset = if (exact) restore.offset else 0
+        if (useGrid) {
+            gridState.scrollToItem(target, offset)
+        } else {
+            listState.scrollToItem(target, offset)
+        }
+        viewModel.consumeScrollRestore()
     }
 
     val scope = rememberCoroutineScope()
@@ -288,7 +333,7 @@ fun BrowseSourceScreen(
         ) {
             BrowseSourceContent(
                 source = source,
-                mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
+                mangaList = mangaList,
                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
                 displayMode = viewModel.displayMode,
                 snackbarHostState = snackbarHostState,
@@ -296,7 +341,16 @@ fun BrowseSourceScreen(
                 onWebViewClick = onWebViewClick,
                 onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
                 onLocalSourceHelpClick = onHelpClick,
-                onMangaClick = { navigator.push(MangaRoute(it.id, true)) },
+                onMangaClick = { manga ->
+                    // 4.7.13：离开图源列表页前记一份快照（页签/搜索词/筛选/滚动位置）。
+                    val isList = viewModel.displayMode == LibraryDisplayMode.List
+                    val scrollIndex = if (isList) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
+                    val scrollOffset = if (isList) listState.firstVisibleItemScrollOffset else gridState.firstVisibleItemScrollOffset
+                    viewModel.saveBrowseSnapshot(scrollIndex, scrollOffset)
+                    navigator.push(MangaRoute(manga.id, true))
+                },
+                gridState = gridState,
+                listState = listState,
                 onMangaLongClick = { manga ->
                     scope.launch(Dispatchers.IO) {
                         val duplicates = viewModel.getDuplicateLibraryManga(manga)

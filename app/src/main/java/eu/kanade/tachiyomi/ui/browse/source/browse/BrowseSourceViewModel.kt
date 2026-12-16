@@ -71,6 +71,8 @@ import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
 class BrowseSourceViewModel(
     @Assisted private val sourceId: Long,
     @Assisted listingQuery: String?,
+    // 枫漫 4.7.13：从书架“返回《xxx》”重建本页时为 true，按点漫画前存的快照还原状态。
+    @Assisted private val restoreFromSnapshot: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val sourceManager: SourceManager,
     private val sourcePreferences: SourcePreferences,
@@ -88,16 +90,31 @@ class BrowseSourceViewModel(
     private val operationLog: TranslationOperationLog,
 ) : ViewModel() {
 
+    /**
+     * 4.7.13：还原模式下取出点漫画前存的图源浏览快照；正常进入图源页则清掉该图源的旧快照，
+     * 避免下次从书架返回时还原到过期的浏览位置。属性在构造期（主线程）取值，供 init 协程使用。
+     */
+    private val restoredSnapshot: BrowseSourceSnapshot? = if (restoreFromSnapshot) {
+        BrowseSourceSnapshotStore.get(sourceId)
+    } else {
+        BrowseSourceSnapshotStore.clear(sourceId)
+        null
+    }
+
     val state: StateFlow<BrowseSourceViewModel.State>
         field = MutableStateFlow<BrowseSourceViewModel.State>(
             State(
-                listing = Listing.valueOf(listingQuery),
+                listing = restoredSnapshot?.toInitialListing() ?: Listing.valueOf(listingQuery),
                 keywordBlock = KeywordBlockState(
                     enabled = sourcePreferences.keywordBlockEnabled.get(),
                     rules = sourcePreferences.keywordBlockRules.get()
                         .mapNotNull { KeywordRule.decode(it) }
                         .sortedBy { it.text.lowercase() },
                 ),
+                toolbarQuery = restoredSnapshot?.toolbarQuery,
+                scrollRestore = restoredSnapshot?.let {
+                    BrowseScrollRestore(index = it.scrollIndex, offset = it.scrollOffset)
+                },
             ),
         )
 
@@ -105,7 +122,11 @@ class BrowseSourceViewModel(
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     interface Factory : ManualViewModelAssistedFactory {
-        fun create(sourceId: Long, listingQuery: String?): BrowseSourceViewModel
+        fun create(
+            sourceId: Long,
+            listingQuery: String?,
+            restoreFromSnapshot: Boolean,
+        ): BrowseSourceViewModel
     }
 
     var displayMode by sourcePreferences.sourceDisplayMode.asState(viewModelScope)
@@ -115,20 +136,45 @@ class BrowseSourceViewModel(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceManager.getOrStub(sourceId)
+            val snapshot = restoredSnapshot
 
             state.update {
+                val freshFilters = source.getFilterList()
+
+                if (snapshot != null) {
+                    // 4.7.13：按快照还原页签（热门/最近更新/搜索）、搜索词、筛选状态与输入框文本。
+                    val restoredFilters = snapshot.filters
+                    val listing = when (snapshot.listingKind) {
+                        BrowseSourceSnapshot.ListingKind.POPULAR -> Listing.Popular
+                        BrowseSourceSnapshot.ListingKind.LATEST -> Listing.Latest
+                        BrowseSourceSnapshot.ListingKind.SEARCH -> Listing.Search(snapshot.query, restoredFilters)
+                    }
+                    return@update it.copy(
+                        source = source,
+                        listing = listing,
+                        filters = restoredFilters,
+                        toolbarQuery = snapshot.toolbarQuery,
+                    )
+                }
+
                 var query: String? = null
                 var listing = it.listing
 
                 if (listing is Listing.Search) {
                     query = listing.query
-                    listing = Listing.Search(query, source.getFilterList())
+                    listing = Listing.Search(query, freshFilters)
+                }
+
+                // 4.7.13：“返回《xxx》”没有快照（比如漫画是从书架/全局搜索打开的）时，
+                // 兜底落到图源默认列表，不再落成 Listing.Search(query = null) 的“筛选”页。
+                if (restoreFromSnapshot) {
+                    listing = if (source.supportsLatest) Listing.Latest else Listing.Popular
                 }
 
                 it.copy(
                     source = source,
                     listing = listing,
-                    filters = source.getFilterList(),
+                    filters = freshFilters,
                     toolbarQuery = query,
                 )
             }
@@ -137,6 +183,43 @@ class BrowseSourceViewModel(
                 sourcePreferences.lastUsedSource.set(source.id)
             }
         }
+    }
+
+    private fun BrowseSourceSnapshot.toInitialListing(): Listing = when (listingKind) {
+        BrowseSourceSnapshot.ListingKind.POPULAR -> Listing.Popular
+        BrowseSourceSnapshot.ListingKind.LATEST -> Listing.Latest
+        BrowseSourceSnapshot.ListingKind.SEARCH -> Listing.Search(query, filters)
+    }
+
+    /**
+     * 4.7.13：点开漫画前调一次，把当前列表页状态和滚动位置记进内存快照；
+     * 书架“返回《xxx》”重建本页时按它还原。
+     */
+    fun saveBrowseSnapshot(scrollIndex: Int, scrollOffset: Int) {
+        val current = state.value
+        if (current.source == null) return
+        val listing = current.listing
+        val kind = when (listing) {
+            is Listing.Popular -> BrowseSourceSnapshot.ListingKind.POPULAR
+            is Listing.Latest -> BrowseSourceSnapshot.ListingKind.LATEST
+            is Listing.Search -> BrowseSourceSnapshot.ListingKind.SEARCH
+        }
+        BrowseSourceSnapshotStore.save(
+            sourceId,
+            BrowseSourceSnapshot(
+                listingKind = kind,
+                query = (listing as? Listing.Search)?.query,
+                filters = current.filters,
+                toolbarQuery = current.toolbarQuery,
+                scrollIndex = scrollIndex,
+                scrollOffset = scrollOffset,
+            ),
+        )
+    }
+
+    /** 4.7.13：滚动定位完成后清掉一次性还原标记，避免重组/配置变更时重复定位。 */
+    fun consumeScrollRestore() {
+        state.update { it.copy(scrollRestore = null) }
     }
 
     /**
@@ -548,6 +631,8 @@ class BrowseSourceViewModel(
         val toolbarQuery: String? = null,
         val dialog: Dialog? = null,
         val keywordBlock: KeywordBlockState = KeywordBlockState(),
+        // 4.7.13：从快照还原页面时的一次性滚动定位目标（Compose 定位完调 consumeScrollRestore 清空）。
+        val scrollRestore: BrowseScrollRestore? = null,
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
     }

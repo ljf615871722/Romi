@@ -49,6 +49,8 @@ data object UpcomingRoute : NavKey
 data class BrowseSourceRoute(
     val sourceId: Long,
     val listingQuery: String?,
+    // 枫漫 4.7.13：书架“返回《xxx》”重建图源列表页时按内存快照还原原页签/筛选/滚动位置。
+    val restoreFromSnapshot: Boolean = false,
 ) : NavKey
 
 @Serializable
