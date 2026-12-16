@@ -63,11 +63,13 @@ data class KeywordBlockState(
 
     fun isBlocked(manga: Manga): Boolean {
         if (!enabled || rules.isEmpty()) return false
+        // 4.7.14 修订二：标签只在深度开关开时参与匹配；深度关时只查标题/作者/画师，
+        // 已缓存标签的漫画在关掉深度后重新出现（图源列表与全局搜索一致）。
         val fields = listOfNotNull(
             manga.title,
             manga.author,
             manga.artist,
-            manga.genre?.joinToString(" "),
+            if (deepEnabled) manga.genre?.joinToString(" ") else null,
         )
         return rules.any { it.matches(fields) }
     }

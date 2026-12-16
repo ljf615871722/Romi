@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -80,6 +81,8 @@ abstract class SearchViewModel(
     private val preferences: SourcePreferences,
     // 4.7.14：深度标签屏蔽检查器（单例，多源共用同一并发限流）。
     private val keywordDeepFilter: KeywordDeepFilter,
+    // 4.7.14 修订一：迁移搜索豁免全部关键词屏蔽（候选不应被屏蔽词藏掉）。
+    private val keywordBlockExempt: Boolean = false,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -121,6 +124,8 @@ abstract class SearchViewModel(
     }
 
     init {
+        // 4.7.14 修订一：豁免标记写进 State，供 filteredItems / keywordBlockedCount 使用。
+        state.update { it.copy(keywordBlockExempt = keywordBlockExempt) }
         viewModelScope.launch {
             preferences.globalSearchFilterState.changes().collectLatest { onlyShowHasResults ->
                 state.update { it.copy(onlyShowHasResults = onlyShowHasResults) }
@@ -170,10 +175,18 @@ abstract class SearchViewModel(
                 }
             }
         }
-        // 4.7.14 深度标签屏蔽开关：偏好改动即时反映。
+        // 4.7.14 修订二：深度开关即时反映；由关到开时对现有 items 里还没查过标签
+        // （genre == null）的条目补跑一次 enrich，当场生效、不必重搜；由开到关不用做事，
+        // State 一变 filteredItems 按 isBlocked（深度关时标签不参与匹配）自动放行。
+        var deepEnabledLast = preferences.keywordBlockDeepEnabled.get()
         viewModelScope.launch {
             preferences.keywordBlockDeepEnabled.changes().collectLatest { enabled ->
+                val turnedOn = enabled && !deepEnabledLast
+                deepEnabledLast = enabled
                 state.update { it.copy(keywordBlock = it.keywordBlock.copy(deepEnabled = enabled)) }
+                if (turnedOn) {
+                    enrichCurrentItems()
+                }
             }
         }
         // 同步初始值（changes() 不保证立即发射）
@@ -196,6 +209,39 @@ abstract class SearchViewModel(
 
     private fun parseHistory(raw: String): List<String> =
         raw.split('|').map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+
+    /**
+     * 4.7.14 修订一/二：全局搜索深度过滤只补标签不删条目；迁移搜索直接豁免（零额外请求）。
+     * 删除只由 State.filteredItems 的 isBlocked 统一做（非破坏性，可随开关即时恢复）。
+     */
+    private suspend fun deepEnrich(mangas: List<Manga>): List<Manga> {
+        if (keywordBlockExempt) return mangas
+        return keywordDeepFilter.enrich(mangas, state.value.keywordBlock)
+    }
+
+    /** 4.7.14 修订二：深度开关由关到开时，对现有结果补跑 enrich 并逐个源回写。 */
+    private suspend fun enrichCurrentItems() {
+        if (keywordBlockExempt) return
+        val block = state.value.keywordBlock
+        if (!block.enabled || block.rules.isEmpty() || !block.deepEnabled) return
+        val snapshot = state.value.items.toList()
+        coroutineScope {
+            snapshot.forEach { (source, result) ->
+                if (result !is SearchItemResult.Success) return@forEach
+                launch {
+                    val enriched = keywordDeepFilter.enrich(result.result, block)
+                    if (enriched === result.result) return@launch
+                    state.update { current ->
+                        // 期间被新搜索结果替换过就不再覆盖
+                        if (current.items[source] != result) return@update current
+                        val newResult = result.copy(result = enriched)
+                        val newItems = current.items + (source to newResult)
+                        current.copy(items = newItems.toSortedMap(sortComparator(newItems)))
+                    }
+                }
+            }
+        }
+    }
 
     /** 搜索词写入历史：去重、移到最前、最多 20 条。 */
     private fun recordHistory(query: String) {
@@ -271,7 +317,7 @@ abstract class SearchViewModel(
                     .map { it.toDomainManga(source.id) }
                     .distinctBy { it.url }
                     .let { networkToLocalManga(it) }
-                    .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
+                    .let { deepEnrich(it) }
                 updateItem(
                     source,
                     SearchItemResult.Success(
@@ -358,7 +404,7 @@ abstract class SearchViewModel(
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
-                            .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
+                            .let { deepEnrich(it) }
 
                         if (isActive) {
                             updateItem(
@@ -402,7 +448,7 @@ abstract class SearchViewModel(
                 val merged = (current.result + page.mangas.map { it.toDomainManga(source.id) })
                     .distinctBy { it.url }
                     .let { networkToLocalManga(it) }
-                    .let { keywordDeepFilter.filter(it, state.value.keywordBlock) }
+                    .let { deepEnrich(it) }
                 updateItem(
                     source,
                     SearchItemResult.Success(
@@ -461,10 +507,12 @@ abstract class SearchViewModel(
         val onlySearchPinned: Boolean = false,
         val pinnedSourceIds: Set<String> = emptySet(),
         val keywordBlock: KeywordBlockState = KeywordBlockState(),
+        // 4.7.14 修订一：迁移搜索豁免全部关键词屏蔽（深度补全、基础过滤、屏蔽计数都不生效）。
+        val keywordBlockExempt: Boolean = false,
     ) {
         // p50 屏蔽状态可见：本次搜索被关键词屏蔽过滤掉的条数。
         val keywordBlockedCount: Int = if (
-            keywordBlock.enabled && keywordBlock.rules.isNotEmpty()
+            !keywordBlockExempt && keywordBlock.enabled && keywordBlock.rules.isNotEmpty()
         ) {
             items.values.filterIsInstance<SearchItemResult.Success>()
                 .sumOf { result -> result.result.count { keywordBlock.isBlocked(it) } }
@@ -477,8 +525,8 @@ abstract class SearchViewModel(
         /** V4.5：来源范围 + 有结果筛选即时生效，不再重搜。 */
         val filteredItems: Map<Source, SearchItemResult> = items
             .mapValues { (_, result) ->
-                // p48 关键词屏蔽作用于全局搜索结果条目。
-                if (result is SearchItemResult.Success) {
+                // p48 关键词屏蔽作用于全局搜索结果条目；迁移搜索豁免。
+                if (!keywordBlockExempt && result is SearchItemResult.Success) {
                     result.copy(result = result.result.filterNot { keywordBlock.isBlocked(it) })
                 } else {
                     result

@@ -37,6 +37,8 @@ class MigrateSearchViewModel(
     getManga = getManga,
     preferences = preferences,
     keywordDeepFilter = keywordDeepFilter,
+    // 4.7.14 修订一：迁移是用户主动找候选源，豁免全部关键词屏蔽。
+    keywordBlockExempt = true,
 ) {
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey

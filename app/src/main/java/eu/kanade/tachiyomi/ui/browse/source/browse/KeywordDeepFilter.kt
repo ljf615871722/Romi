@@ -108,6 +108,57 @@ class KeywordDeepFilter(
     }
 
     /**
+     * 4.7.14 修订二（全局搜索用）：非破坏性补全——只并发查详情、写缓存、把标签填回条目，
+     * 全部原样返回；删除只由调用方 filteredItems 的 isBlocked 做（与基础屏蔽同一条路径）。
+     * 基础已命中或已有标签的条目不查详情（省请求）。
+     * 返回同一实例表示没有条目被补全（调用方可据此跳过更新）。
+     */
+    suspend fun enrich(mangas: List<Manga>, block: KeywordBlockState): List<Manga> {
+        if (mangas.isEmpty()) return mangas
+        if (!block.enabled || block.rules.isEmpty() || !block.deepEnabled) return mangas
+
+        val pending = ArrayList<Pair<Int, Manga>>()
+        mangas.forEachIndexed { index, manga ->
+            // 基础已命中（标题/作者/画师/已有标签）不用查详情，原样返回交给 filteredItems 删；
+            // genre 非空（缓存命中或列表自带）也不再查。
+            if (!block.isBlocked(manga) && manga.genre == null) {
+                pending += index to manga
+            }
+        }
+        if (pending.isEmpty()) return mangas
+
+        val fetched = coroutineScope {
+            pending.map { (index, manga) ->
+                async { index to fetchTags(manga) }
+            }.awaitAll()
+        }
+
+        var inspected = 0
+        var failed = 0
+        var changed = false
+        val enriched = mangas.toMutableList()
+        fetched.forEach { (index, genres) ->
+            if (genres == null) {
+                // 单本超时/失败：原样放行，不缓存失败结果（下次还会再查）。
+                failed++
+            } else {
+                inspected++
+                enriched[index] = mangas[index].copy(genre = genres)
+                changed = true
+            }
+        }
+
+        if (inspected > 0 || failed > 0) {
+            val basicBlocked = mangas.count { block.isBlocked(it) }
+            operationLog.log(
+                "深度标签屏蔽(补全)",
+                "本页=${mangas.size} 查详情=$inspected 基础命中=$basicBlocked 失败=$failed",
+            )
+        }
+        return if (changed) enriched else mangas
+    }
+
+    /**
      * 拉一本漫画详情的标签。返回 null 表示失败/超时（调用方放行且不缓存）；
      * 返回空表表示详情确实没标签（调用方缓存为空表，避免重复请求）。
      */

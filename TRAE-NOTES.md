@@ -460,3 +460,11 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - B 标签缓存：复用 manga 表 `remote_genre`，不建新表不加迁移。manga.sq 新增专用 `updateGenre`（只更新 `remote_genre`，且 `WHERE user_favorite_at IS NULL` 不改收藏书），`MangaRepository.updateGenre` / `MangaRepositoryImpl.updateGenre` 落地。不改 `initialized`、不碰其它列。缓存语义：`remote_genre IS NULL` = 没查过；空列表经 `StringListColumnAdapter` 编码为 `""`（非 NULL），读取解码回 `emptyList()`，表示「查过但详情没标签」，不再重查。
 - C 标签搜索竞态：`BrowseSourceViewModel` 新增 `pendingGenreSearch`（带锁，存/取并清空原子）；`searchGenre()` 时 source 未就绪就存 pending 返回，init 里 source 加载完并 state 更新后 `drainPendingGenreSearch()` 补执行一次。执行时机在 4.7.13 快照还原之后，刚点的标签搜索优先于还原 listing。source 已就绪时行为不变；标签找不到回退文字搜的旧行为保留。
 - 验证：本地 `:app:compileDebugKotlin` 通过（EXIT=0）；`scripts/fengman_design_check.py` 通过；仓库内无独立 verify 脚本。未推送、未构建、未打 tag、未发 Release，等 Boss 点头。
+
+### 4.7.14 修订（Rumi 核 819cb0d 后补，推前一起改，不分两版）
+
+- 修订一：迁移搜索豁免全部关键词屏蔽。`SearchViewModel` 新增构造参数 `keywordBlockExempt: Boolean = false` 并同步到 `State.keywordBlockExempt`；`MigrateSearchViewModel` 传 `true`，`GlobalSearchViewModel` 用默认 `false`。豁免时：①三处深度过滤调用直接跳过（零额外详情请求）；②`filteredItems` 不做 `filterNot isBlocked`；③`keywordBlockedCount` 恒为 0。
+- 修订二：全局搜索关深度开关即时恢复 + 图源列表关开关真恢复。
+  - `KeywordBlockState.isBlocked()`：`genre` 只在 `deepEnabled == true` 时参与匹配，深度关时只查标题/作者/画师（图源列表分页层兜底 filter 与全局搜索 filteredItems 同时受益）。
+  - `KeywordDeepFilter` 新增 `enrich(mangas, block)` 非破坏性补全：基础已命中或已有标签的条目不查详情，其余并发查详情、写缓存、把 genre 填回，全部返回（无补全时返回原列表实例）；删除只由 `filteredItems` 的 `isBlocked` 做。全局搜索三处调用从 `filter` 改为 `deepEnrich`（内部调 `enrich`）；图源列表分页层保持破坏性 `filter` + 开关变化重拉 Pager 不变。
+  - `SearchViewModel` 深度开关收集：记录上次值，由关到开时对现有 items 里 `genre == null` 的条目按源并发补跑 `enrich` 并回写（期间结果被新搜索替换则跳过覆盖），不必重搜；由开到关不做事，`filteredItems` 按 isBlocked 自动放行。迁移搜索豁免不补跑。
