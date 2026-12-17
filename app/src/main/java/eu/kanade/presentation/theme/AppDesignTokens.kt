@@ -232,6 +232,17 @@ internal object GlassTokens {
     val PrismBandWidth = 1.25.dp
     val PrismBandAlphaLight = 0.72f
     val PrismBandAlphaDark = 0.64f
+
+    // 4.7.23 底栏指示器玻璃气泡（spec 20261216 第二步路线 A）：
+    // 静止态常驻微小折射 + 边缘 7-tap 光谱色散（真折射，不再是描边平替）；
+    // 按压/拖动时折射与色散加强，静止高光保留一点顶部亮边。
+    val BubbleRestRefractionHeight = 3.dp
+    val BubbleRestRefractionAmount = 2.5.dp
+    val BubblePressRefractionHeight = 10.dp
+    val BubblePressRefractionAmount = 14.dp
+    val BubbleChromaticRest = 0.55f
+    val BubbleChromaticPress = 0.85f
+    val BubbleHighlightRestAlpha = 0.45f
 }
 
 /**

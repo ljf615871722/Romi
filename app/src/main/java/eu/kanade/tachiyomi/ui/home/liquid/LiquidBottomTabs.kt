@@ -20,6 +20,10 @@
  *   唯一内容 Row/透明手势层），删染色副本与裁剪。
  * - 4.7.19（Step 2）：指示器 Box 内叠一层 Canvas 边缘棱镜带
  *   （1.25dp sweep 渐变细边，随指示器缩放/位移，不采样内容）。
+ * - 4.7.22：底栏胶囊磨砂调参 blur 18dp / tint 0.6（token 改值）。
+ * - 4.7.23：指示器改 BubbleLens（Kyant runtimeShader 边缘 7-tap 色散
+ *   + 静止基础折射/高光），真折射气泡；SDK33+ 撤掉 Canvas 棱镜描边，
+ *   仅 SDK<33 静态降级保留。
  */
 package eu.kanade.tachiyomi.ui.home.liquid
 
@@ -252,15 +256,29 @@ fun LiquidBottomTabs(
                             shape = { capsuleShape },
                             effects = {
                                 val progress = dampedDragAnimation.pressProgress
-                                lens(
-                                    10f.dp.toPx() * progress,
-                                    14f.dp.toPx() * progress,
-                                    chromaticAberration = true
+                                // 4.7.23 玻璃气泡（路线 A）：静止也有微小折射 + 边缘光谱色散，
+                                // 按住时折射/色散增强；全部只作用于玻璃采样，内容层仍是唯一一份。
+                                val lensHeight = GlassTokens.BubbleRestRefractionHeight.toPx() +
+                                    (GlassTokens.BubblePressRefractionHeight.toPx() -
+                                        GlassTokens.BubbleRestRefractionHeight.toPx()) * progress
+                                val lensAmount = GlassTokens.BubbleRestRefractionAmount.toPx() +
+                                    (GlassTokens.BubblePressRefractionAmount.toPx() -
+                                        GlassTokens.BubbleRestRefractionAmount.toPx()) * progress
+                                val chromatic = GlassTokens.BubbleChromaticRest +
+                                    (GlassTokens.BubbleChromaticPress -
+                                        GlassTokens.BubbleChromaticRest) * progress
+                                bubbleLens(
+                                    refractionHeight = lensHeight,
+                                    refractionAmount = lensAmount,
+                                    chromaticAberration = chromatic,
                                 )
                             },
                             highlight = {
                                 val progress = dampedDragAnimation.pressProgress
-                                Highlight.Default.copy(alpha = progress)
+                                Highlight.Default.copy(
+                                    alpha = GlassTokens.BubbleHighlightRestAlpha +
+                                        (1f - GlassTokens.BubbleHighlightRestAlpha) * progress,
+                                )
                             },
                             // 2026-12-15 Boss：点按/切换底栏不要交互阴影（灰影），
                             // 去掉官方 pressed shadow / innerShadow，只保留玻璃高光与折射。
@@ -314,36 +332,37 @@ fun LiquidBottomTabs(
                 .height(GlassTokens.BottomBarIndicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
         ) {
-            // 4.7.19 Step 2：边缘棱镜带（方案 A）。
-            // 只画在指示器玻璃最外一圈细边上，中心透明；随指示器
-            // 自身 layerBlock 缩放/拖动一起走，不进内容层、不采样内容，
-            // 因此不会让图标文字发虚或重影。强度随按压/速度略增。
-            Canvas(Modifier.matchParentSize()) {
-                val press = dampedDragAnimation.pressProgress
-                val speedFactor = (abs(dampedDragAnimation.velocity) / 600f)
-                    .fastCoerceIn(0f, 1f)
-                val alpha = (
-                    (if (isLightTheme) {
-                        GlassTokens.PrismBandAlphaLight
-                    } else {
-                        GlassTokens.PrismBandAlphaDark
-                    }) + press * 0.18f + speedFactor * 0.10f
-                    ).fastCoerceIn(0f, 0.95f)
-                val band = GlassTokens.PrismBandWidth.toPx()
-                val inset = band / 2f
-                val bandWidth = size.width - band
-                val bandHeight = size.height - band
-                if (bandWidth > 0f && bandHeight > 0f) {
-                    drawRoundRect(
-                        brush = Brush.sweepGradient(
-                            colors = GlassTokens.PrismBandColors.map { it.copy(alpha = alpha) },
-                            center = Offset(size.width / 2f, size.height / 2f)
-                        ),
-                        topLeft = Offset(inset, inset),
-                        size = Size(bandWidth, bandHeight),
-                        cornerRadius = CornerRadius(bandHeight / 2f),
-                        style = Stroke(width = band)
-                    )
+            // 4.7.23：SDK 33+ 已由 bubbleLens 真折射边缘色散，4.7.19 的
+            // Canvas 棱镜描边撤下（避免描边 + 折射双彩虹）；仅 SDK<33 无
+            // 着色器降级路径继续保留这圈静态彩边。
+            if (!useGlass) {
+                Canvas(Modifier.matchParentSize()) {
+                    val press = dampedDragAnimation.pressProgress
+                    val speedFactor = (abs(dampedDragAnimation.velocity) / 600f)
+                        .fastCoerceIn(0f, 1f)
+                    val alpha = (
+                        (if (isLightTheme) {
+                            GlassTokens.PrismBandAlphaLight
+                        } else {
+                            GlassTokens.PrismBandAlphaDark
+                        }) + press * 0.18f + speedFactor * 0.10f
+                        ).fastCoerceIn(0f, 0.95f)
+                    val band = GlassTokens.PrismBandWidth.toPx()
+                    val inset = band / 2f
+                    val bandWidth = size.width - band
+                    val bandHeight = size.height - band
+                    if (bandWidth > 0f && bandHeight > 0f) {
+                        drawRoundRect(
+                            brush = Brush.sweepGradient(
+                                colors = GlassTokens.PrismBandColors.map { it.copy(alpha = alpha) },
+                                center = Offset(size.width / 2f, size.height / 2f)
+                            ),
+                            topLeft = Offset(inset, inset),
+                            size = Size(bandWidth, bandHeight),
+                            cornerRadius = CornerRadius(bandHeight / 2f),
+                            style = Stroke(width = band)
+                        )
+                    }
                 }
             }
         }
