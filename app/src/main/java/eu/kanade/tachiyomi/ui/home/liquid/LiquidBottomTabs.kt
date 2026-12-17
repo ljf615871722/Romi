@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,14 +58,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -75,6 +80,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import eu.kanade.presentation.theme.GlassTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -97,9 +103,13 @@ fun LiquidBottomTabs(
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
     val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val capsuleShape = RoundedCornerShape(percent = 50)
+    // 4.7.25：底栏实测尺寸；首帧未量出宽高前不画任何 drawBackdrop 玻璃层，
+    // 避免 Kyant 外扩采样层（lens padding）在尺寸未就绪时以直角矩形漏出。
+    var barSize by remember { mutableStateOf(IntSize.Zero) }
+    val hasValidBarSize = barSize.width > 0 && barSize.height > 0
 
     BoxWithConstraints(
-        modifier,
+        modifier.onSizeChanged { barSize = it },
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
@@ -225,10 +235,14 @@ fun LiquidBottomTabs(
             Modifier
                 .graphicsLayer {
                     translationX = panelOffset
+                    // 4.7.25：外层显式按胶囊形状裁剪，任何首帧外扩层/阴影都裁回胶囊轮廓，
+                    // 不会出现比胶囊大一圈的直角矩形框。
+                    shape = capsuleShape
+                    clip = true
                 }
                 .then(
-                    if (useGlass) {
-                        Modifier.drawBackdrop(
+                    when {
+                        useGlass && hasValidBarSize -> Modifier.drawBackdrop(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
@@ -239,10 +253,14 @@ fun LiquidBottomTabs(
                                     GlassTokens.LiquidGlassLens.toPx(),
                                 )
                             },
+                            // 4.7.25：显式关掉 Kyant 默认阴影（首帧 mask 未就绪时会露出
+                            // 灰色矩形阴影层，且底栏设计本就不要灰影）。
+                            shadow = { NoDropShadow },
                             onDrawSurface = { drawRect(containerColor) }
                         )
-                    } else {
-                        Modifier
+                        // 首帧尺寸未就绪：玻璃层先不画，等实际宽高量出后再绘制。
+                        useGlass -> Modifier
+                        else -> Modifier
                             .background(containerColor.copy(alpha = 0.85f), capsuleShape)
                             .border(
                                 width = 1.dp,
@@ -278,8 +296,8 @@ fun LiquidBottomTabs(
                     translationX = if (tx.isFinite()) tx else 0f
                 }
                 .then(
-                    if (useGlass) {
-                        Modifier.drawBackdrop(
+                    when {
+                        useGlass && hasValidBarSize -> Modifier.drawBackdrop(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
@@ -313,6 +331,8 @@ fun LiquidBottomTabs(
                             },
                             // 2026-12-15 Boss：点按/切换底栏不要交互阴影（灰影），
                             // 去掉官方 pressed shadow / innerShadow，只保留玻璃高光与折射。
+                            // 4.7.25：此前只省了参数、Kyant 默认阴影仍生效，这里显式关死。
+                            shadow = { NoDropShadow },
                             layerBlock = {
                                 applyDampedDragScale(dampedDragAnimation)
                             },
@@ -326,8 +346,9 @@ fun LiquidBottomTabs(
                                 drawRect(Color.Black.copy(alpha = (0.03f * progress).coerceIn(0f, 1f)))
                             }
                         )
-                    } else {
-                        Modifier
+                        // 首帧尺寸未就绪：玻璃层先不画。
+                        useGlass -> Modifier
+                        else -> Modifier
                             .graphicsLayer {
                                 applyDampedDragScale(dampedDragAnimation)
                             }
@@ -428,6 +449,17 @@ fun LiquidBottomTabs(
         )
     }
 }
+
+// 4.7.25：不投影的透明阴影。Kyant drawBackdrop 默认 Shadow.Default，
+// 首帧阴影 mask 未就绪时会露出一圈比胶囊大的直角灰色矩形；底栏设计
+// 本就不要灰影，显式传透明阴影彻底关掉。
+private val NoDropShadow = Shadow(
+    radius = 0.dp,
+    offset = DpOffset.Zero,
+    color = Color.Transparent,
+    alpha = 0f,
+    blendMode = BlendMode.SrcOver,
+)
 
 // 4.7.23 闪退修复：数值兜底工具。
 // NaN 会穿透 `<= 0` / `coerceIn` 等比较（返回 false / 原样返回），必须先 isFinite。
