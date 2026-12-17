@@ -24,6 +24,9 @@
  * - 4.7.23：指示器改 BubbleLens（Kyant runtimeShader 边缘 7-tap 色散
  *   + 静止基础折射/高光），真折射气泡；SDK33+ 撤掉 Canvas 棱镜描边，
  *   仅 SDK<33 静态降级保留。
+ * - 4.7.26：点按 Tab 加一次性"肥皂泡"反馈（泡体+高光内圈+小水珠，
+ *   覆盖在内容层之上画、不采样不碰单内容层）；气泡只是纯绘制，不参与
+ *   手势，拖拽超过 touchSlop 不触发。选中实心玫瑰图标在 HomeScreen。
  */
 package eu.kanade.tachiyomi.ui.home.liquid
 
@@ -31,7 +34,10 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -65,6 +71,8 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -146,6 +154,17 @@ fun LiquidBottomTabs(
             mutableIntStateOf(selectedTabIndex())
         }
 
+        // 4.7.26：点按肥皂泡状态。progress 1f = 空闲不画；每次点按从 0 跑到 1。
+        val tapBubbleProgress = remember { Animatable(1f) }
+        var tapBubbleCenter by remember { mutableStateOf(Offset.Unspecified) }
+        var tapBubbleSeq by remember { mutableIntStateOf(0) }
+        LaunchedEffect(tapBubbleSeq) {
+            if (tapBubbleSeq > 0) {
+                tapBubbleProgress.snapTo(0f)
+                tapBubbleProgress.animateTo(1f, tween(520, easing = EaseOut))
+            }
+        }
+
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -153,7 +172,8 @@ fun LiquidBottomTabs(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 70f / 50f,
+                // 4.7.26：按住鼓起的气泡放大一点（70 -> 76dp，参考视频泡感更明显）。
+                pressedScale = 76f / 50f,
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
@@ -420,10 +440,103 @@ fun LiquidBottomTabs(
                 }
                 .height(GlassTokens.BottomBarIndicatorHeight)
                 .fillMaxWidth()
+                // 4.7.26：初始轮次旁听按下/抬起（不消费事件，不影响子项 clickable 与
+                // 拖拽手势），位移未超过 touchSlop 才算一次点按，在触点冒肥皂泡。
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = down.position
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val dx = change.position.x - start.x
+                            val dy = change.position.y - start.y
+                            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble())
+                            if (!dist.isNaN() && dist > viewConfiguration.touchSlop) moved = true
+                        }
+                        if (!moved && start.x.isFinite() && start.y.isFinite()) {
+                            tapBubbleCenter = start
+                            tapBubbleSeq++
+                        }
+                    }
+                }
                 .padding(horizontal = 4f.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
+
+        // 4.7.26：肥皂泡覆盖层（画在内容层之上，纯 Canvas 不参与布局/手势）。
+        Canvas(Modifier.matchParentSize()) {
+            val raw = tapBubbleProgress.value
+            val center = tapBubbleCenter
+            if (!raw.isFinite() || raw <= 0f || raw >= 1f) return@Canvas
+            if (!center.x.isFinite() || !center.y.isFinite()) return@Canvas
+            val p = raw.coerceIn(0f, 1f)
+            val heightPx = size.height
+            if (!heightPx.isFinite() || heightPx <= 0f) return@Canvas
+            // 内容 Row 垂直居中于 58dp 胶囊里，触点坐标是 Row 局部坐标，补回顶边距。
+            val rowInset = ((heightPx - GlassTokens.BottomBarIndicatorHeight.toPx()) / 2f)
+                .takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+            val c = Offset(center.x, center.y + rowInset)
+            if (!c.x.isFinite() || !c.y.isFinite()) return@Canvas
+
+            val expand = 1f - (1f - p) * (1f - p)
+            val radius = (13f + 18f * expand).dp.toPx()
+            if (!radius.isFinite() || radius <= 0f) return@Canvas
+            val fadeIn = (p / 0.12f).coerceIn(0f, 1f)
+            val fadeOut = (1f - ((p - 0.45f) / 0.55f).coerceIn(0f, 1f))
+            val alpha = (fadeIn * fadeOut).coerceIn(0f, 1f)
+            if (alpha <= 0f) return@Canvas
+
+            val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
+            // 泡体：淡白+极淡玫瑰
+            drawCircle(
+                color = Color.White.copy(alpha = (if (isLightTheme) 0.26f else 0.10f) * alpha),
+                radius = radius,
+                center = c,
+            )
+            drawCircle(
+                color = rose.copy(alpha = 0.07f * alpha),
+                radius = radius,
+                center = c,
+            )
+            // 外圈玫瑰描边 + 内圈高光
+            drawCircle(
+                color = rose.copy(alpha = 0.42f * alpha),
+                radius = radius,
+                center = c,
+                style = Stroke(width = 1.5f.dp.toPx()),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.62f * alpha),
+                radius = radius * 0.86f,
+                center = c,
+                style = Stroke(width = 1f.dp.toPx()),
+            )
+            // 小水珠：泡右下角伴随，随泡向外散一点
+            val dropRadius = radius * 0.20f
+            val dropCenter = Offset(c.x + radius * 0.84f, c.y + radius * 0.44f)
+            if (dropRadius.isFinite() && dropRadius > 0f && dropCenter.x.isFinite() && dropCenter.y.isFinite()) {
+                drawCircle(
+                    color = rose.copy(alpha = 0.12f * alpha),
+                    radius = dropRadius,
+                    center = dropCenter,
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.34f * alpha),
+                    radius = dropRadius,
+                    center = dropCenter,
+                )
+                drawCircle(
+                    color = rose.copy(alpha = 0.45f * alpha),
+                    radius = dropRadius,
+                    center = dropCenter,
+                    style = Stroke(width = 1f.dp.toPx()),
+                )
+            }
+        }
 
         // 4) 透明手势层：只保留指示器范围的拖拽/点按，不参与绘制
         Box(

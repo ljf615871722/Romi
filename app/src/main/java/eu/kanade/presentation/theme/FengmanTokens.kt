@@ -93,6 +93,10 @@ object FengmanTokens {
     val RoseOnContainerDark = Color(0xFFF6E3E5)
     val RoseIconLight = Color(0xFF8C4653)
     val RoseIconDark = Color(0xFFE3B7BC)
+    // 4.7.26：底栏选中实心玫瑰块（浅色用雾玫瑰，深色单独配深玫瑰，统一白图标）。
+    val TabSolidRoseLight = Color(0xFF9E5563)
+    val TabSolidRoseDark = Color(0xFF8F4A58)
+    val TabOnSolidRose = Color(0xFFFFFFFF)
 
     // ── 交互反馈透明度 ──
     const val PressAlpha = 0.10f
