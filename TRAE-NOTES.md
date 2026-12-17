@@ -552,3 +552,4 @@ Boss 真机验收口径：打开书架第一眼是奶油实色卡 + 雾玫瑰点
 - 4.7.25 发布：草稿 Release v4.7.25（id `485887255`）转正（draft=false，make_latest=true），更新详情已写（修复启动头几帧底栏胶囊外灰色直角框：显式关默认阴影、首帧尺寸未就绪先不画、胶囊外层裁剪；含覆盖安装说明）。资产 `fengman-4.7.25-arm64-v8a.apk` + debug 保留。本条纯记录，不单独推 main。
 - 4.7.26 推送：`da0c697`（含 `cf6a99c` 功能提交 + 两条记录提交）推上 main，CI run `49987220129` 已排队（head da0c697），待跑完后查草稿 Release 产物。本条纯记录，不单独推 main。
 - 4.7.26 发布：CI run `49987220129` completed success；草稿 Release v4.7.26（id `485906917`）转正（draft=false，make_latest=true），更新详情已写（选中图标雾玫瑰实心块+白图标深色深玫瑰、文字玫瑰色、按压气泡放大 76/50 与折射 12/16dp、点按肥皂泡+小水珠反馈；含覆盖安装说明）。资产 `fengman-4.7.26-arm64-v8a.apk` + debug 保留。本条纯记录，不单独推 main。
+- 4.7.27（Boss 要求 4.7.26 效果退回 4.7.25）：四个源文件（HomeScreen.kt / LiquidBottomTabs.kt / AppDesignTokens.kt / FengmanTokens.kt）整文件恢复到 `4e3630f`（4.7.25）版本，撤掉雾玫瑰实心图标块/玫瑰文字/气泡放大 76-50 与 12-16dp/点按肥皂泡；版本号 `versionCode 170` / `versionName 4.7.27`（接在 4.7.26 之后不回退版本号）。本地 `:app:compileDebugKotlin` 通过（EXIT=0）、`scripts/fengman_design_check.py` 通过；未推送、未构建，等 Boss 点头。
