@@ -130,17 +130,22 @@ internal object GlassTokens {
     val TopBarCapsuleHeight = 48.dp
     val TopBarCapsuleBlur = 8.dp
     val TopBarCapsuleLens = 10.dp
+    // 4.7.22：LiquidGlassTintAlpha 调给底栏（0.6），顶栏胶囊显式保留 0.4 不受影响。
+    val TopBarCapsuleTintAlpha = 0.4f
 
     // p72（Boss：胶囊/菜单质感要跟底栏一致）：玻璃配方抽成
     // 一份 token，三处共用同一 tint 色（FAFAFA/121212）；
     // 胶囊用 Kyant 默认高光，菜单因 overscan 在裁剪形上画
     // 同款顶部高光 + 雾玫瑰描边。tint alpha 按场景分档：
-    // 底栏/胶囊 0.4；菜单小字密，另给 0.82/0.86 保对比度
-    // （验收要求，不复用 0.4）。
+    // 底栏 0.6（4.7.22 磨砂调参，顶栏胶囊另用 TopBarCapsuleTintAlpha 0.4）；
+    // 菜单小字密，另给 0.82/0.86 保对比度。
     val LiquidGlassTintLight = Color(0xFFFAFAFA)
     val LiquidGlassTintDark = Color(0xFF121212)
-    val LiquidGlassTintAlpha = 0.4f
-    val LiquidGlassBlur = 8.dp
+    // 4.7.22 底栏磨砂调参（spec 20261216 第一步）：blur 8->18dp、
+    // tint alpha 0.4->0.6，让底栏后面的密集文字糊成色块不抢字；
+    // 顶栏胶囊/书架胶囊各自传显式 TopBarCapsuleBlur，不受本组影响。
+    val LiquidGlassTintAlpha = 0.6f
+    val LiquidGlassBlur = 18.dp
     val LiquidGlassLens = 24.dp
 
     fun liquidGlassContainerColor(isLightTheme: Boolean): Color =

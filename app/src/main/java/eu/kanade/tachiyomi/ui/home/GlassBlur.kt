@@ -260,6 +260,8 @@ fun Modifier.glassActionCapsule(
     backdrop = backdrop,
     isLightTheme = isLightTheme,
     shape = RoundedCornerShape(percent = 50),
+    tint = GlassTokens.liquidGlassTintColor(isLightTheme)
+        .copy(alpha = GlassTokens.TopBarCapsuleTintAlpha),
     blurRadius = GlassTokens.TopBarCapsuleBlur,
     lensRadius = GlassTokens.TopBarCapsuleLens,
 )
