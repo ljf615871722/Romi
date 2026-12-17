@@ -64,7 +64,13 @@ class DampedDragAnimation(
     private val velocityTracker = VelocityTracker()
 
     val value: Float get() = valueAnimation.value
-    val progress: Float get() = (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+    val progress: Float
+        get() {
+            val span = valueRange.endInclusive - valueRange.start
+            if (!span.isFinite() || span == 0f) return 0f
+            val raw = (value - valueRange.start) / span
+            return if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
+        }
     val targetValue: Float get() = valueAnimation.targetValue
     val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
@@ -140,7 +146,13 @@ class DampedDragAnimation(
             SystemClock.uptimeMillis(),
             Offset(value, 0f)
         )
-        val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start)
+        val span = valueRange.endInclusive - valueRange.start
+        // 4.7.23 闪退修复：区间为 0 / 非有限时除零会出 NaN，宁可不更新速度。
+        if (!span.isFinite() || span == 0f) return
+        val rawVelocity = velocityTracker.calculateVelocity().x
+        if (!rawVelocity.isFinite()) return
+        val targetVelocity = rawVelocity / span
+        if (!targetVelocity.isFinite()) return
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
     }
 }

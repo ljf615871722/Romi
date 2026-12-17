@@ -35,16 +35,47 @@ fun BackdropEffectScope.bubbleLens(
     refractionAmount: Float,
     chromaticAberration: Float = 0f,
 ) {
-    if (refractionHeight <= 0f || refractionAmount <= 0f) return
+    // 4.7.23 闪退修复（Corner size in Px can't be negative (NaN)）：
+    // 首帧/布局过渡里 size 可能是 NaN，`<= 0f` 对 NaN 为 false 会放行，
+    // 一路传进 createOutline -> CornerSize.toPx 的 require 崩掉。所有入参
+    // 先做 isFinite 守卫，并 coerce 到合理范围，任何异常值直接跳过本帧。
     val width = size.width
     val height = size.height
-    if (width <= 0f || height <= 0f) return
-    val effectiveHeight = refractionHeight.coerceAtMost(minOf(width, height) * 0.5f)
-    if (effectiveHeight <= 0f) return
+    if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return
+
+    val safeRefractionHeight = refractionHeight
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: return
+    val safeRefractionAmount = refractionAmount
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: return
+    val safeChromatic = chromaticAberration
+        .takeIf { it.isFinite() }
+        ?.coerceIn(0f, 1f)
+        ?: 0f
+    if (safeRefractionHeight <= 0f || safeRefractionAmount <= 0f) return
+
+    val effectiveHeight = safeRefractionHeight.coerceAtMost(minOf(width, height) * 0.5f)
+    if (!effectiveHeight.isFinite() || effectiveHeight <= 0f) return
+
+    // 位移量不超过元素尺寸，避免异常大值把 padding/采样推出画布。
+    val safeAmount = safeRefractionAmount.coerceIn(0f, maxOf(width, height))
+    if (!safeAmount.isFinite()) return
 
     // 与 Kyant lens 一致：给内容采样留出折射位移所需的 padding。
-    if (padding < refractionAmount) padding = refractionAmount
-    val pad = padding
+    // 原 padding 若脏成 NaN，当 0 处理，不让脏值写回 scope。
+    val currentPadding = padding
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: 0f
+    val nextPadding = maxOf(currentPadding, safeAmount).coerceAtMost(maxOf(width, height))
+    if (!nextPadding.isFinite()) return
+    if (padding < safeAmount) padding = nextPadding
+    val pad = padding.takeIf { it.isFinite() }?.coerceIn(0f, maxOf(width, height)) ?: return
+    if (pad < 0f) return
+
     val radii = shape.cornerRadii(size, layoutDirection, this) ?: return
 
     runtimeShaderEffect(
@@ -57,8 +88,8 @@ fun BackdropEffectScope.bubbleLens(
         setFloatUniform("cornerRadii", radii)
         setFloatUniform("refractionHeight", effectiveHeight)
         // Kyant 的折射位移方向约定为负值（同内置 lens）。
-        setFloatUniform("refractionAmount", -refractionAmount)
-        setFloatUniform("chromaticAberration", chromaticAberration)
+        setFloatUniform("refractionAmount", -safeAmount)
+        setFloatUniform("chromaticAberration", safeChromatic)
         // 色散只落在边缘一圈：带宽容纳整个折射区，中心权重为 0。
         setFloatUniform("chromaticEdgeBand", effectiveHeight)
     }
@@ -69,15 +100,21 @@ private fun Shape.cornerRadii(
     layoutDirection: LayoutDirection,
     density: Density,
 ): FloatArray? {
-    val outline = createOutline(size, layoutDirection, density)
+    if (!size.width.isFinite() || !size.height.isFinite()) return null
+    val minDimension = size.minDimension
+    if (!minDimension.isFinite() || minDimension <= 0f) return null
+    val outline = runCatching { createOutline(size, layoutDirection, density) }.getOrNull() ?: return null
     if (outline !is Outline.Rounded) return null
     val rr = outline.roundRect
-    val maxRadius = size.minDimension / 2f
+    val maxRadius = (minDimension / 2f).coerceAtLeast(0f)
+    if (!maxRadius.isFinite() || maxRadius <= 0f) return null
+    // coerceIn 对 NaN 无效（比较全为 false 会原样返回 NaN），必须先判 isFinite。
+    fun Float.safeRadius(): Float = if (isFinite()) coerceIn(0f, maxRadius) else maxRadius
     return floatArrayOf(
-        rr.topLeftCornerRadius.x.coerceIn(0f, maxRadius),
-        rr.topRightCornerRadius.x.coerceIn(0f, maxRadius),
-        rr.bottomRightCornerRadius.x.coerceIn(0f, maxRadius),
-        rr.bottomLeftCornerRadius.x.coerceIn(0f, maxRadius),
+        rr.topLeftCornerRadius.x.safeRadius(),
+        rr.topRightCornerRadius.x.safeRadius(),
+        rr.bottomRightCornerRadius.x.safeRadius(),
+        rr.bottomLeftCornerRadius.x.safeRadius(),
     )
 }
 

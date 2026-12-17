@@ -70,24 +70,28 @@ class InteractiveHighlight(
 
     val modifier: Modifier =
         Modifier.drawWithContent {
-            val progress = pressProgressAnimation.value
+            val rawProgress = pressProgressAnimation.value
+            val progress = if (rawProgress.isFinite()) rawProgress.coerceIn(0f, 1f) else 0f
             if (progress > 0f) {
                 drawRect(
                     Color.White.copy(0.06f * progress),
                     blendMode = BlendMode.Plus
                 )
                 val shader = shader
-                if (shader != null) {
+                if (shader != null &&
+                    size.width.isFinite() && size.height.isFinite() &&
+                    size.width > 0f && size.height > 0f
+                ) {
                     shader.apply {
                         val currentPosition = position(size, positionAnimation.value)
-                        setFloatUniform("size", size.width, size.height)
+                        val width = size.width
+                        val height = size.height
+                        val px = if (currentPosition.x.isFinite()) currentPosition.x.fastCoerceIn(0f, width) else 0f
+                        val py = if (currentPosition.y.isFinite()) currentPosition.y.fastCoerceIn(0f, height) else 0f
+                        setFloatUniform("size", width, height)
                         setColorUniform("color", Color.White.copy(0.12f * progress).toArgb())
-                        setFloatUniform("radius", size.minDimension * 1.2f)
-                        setFloatUniform(
-                            "position",
-                            currentPosition.x.fastCoerceIn(0f, size.width),
-                            currentPosition.y.fastCoerceIn(0f, size.height)
-                        )
+                        setFloatUniform("radius", (size.minDimension * 1.2f).takeIf { it.isFinite() } ?: 0f)
+                        setFloatUniform("position", px, py)
                     }
                     drawRect(
                         ShaderBrush(shader),

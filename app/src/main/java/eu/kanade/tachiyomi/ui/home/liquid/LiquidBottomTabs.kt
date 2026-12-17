@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -102,9 +103,11 @@ fun LiquidBottomTabs(
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
-        val tabWidth = with(density) {
+        // 4.7.23 闪退修复：约束异常/首帧未定时避免除零出 NaN（tabWidth 兜底 1px）。
+        val rawTabWidth = with(density) {
             (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
         }
+        val tabWidth = rawTabWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
         // 高光层 Row 的绘制坐标从外框算起，内容区四周有 4dp padding，
         // 计算高光圆心时要补回来（否则比选中格中心偏左 4dp）。
         val edgePaddingPx = with(density) { 4.dp.toPx() }
@@ -112,9 +115,16 @@ fun LiquidBottomTabs(
         val offsetAnimation = remember { Animatable(0f) }
         val panelOffset by remember(density) {
             derivedStateOf {
-                val fraction = (offsetAnimation.value / constraints.maxWidth).fastCoerceIn(-1f, 1f)
-                with(density) {
-                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                val maxWidth = constraints.maxWidth.toFloat()
+                val rawOffset = offsetAnimation.value
+                if (!maxWidth.isFinite() || maxWidth <= 0f || !rawOffset.isFinite()) {
+                    0f
+                } else {
+                    val fraction = (rawOffset / maxWidth).fastCoerceIn(-1f, 1f)
+                    with(density) {
+                        (4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)))
+                            .takeIf { it.isFinite() } ?: 0f
+                    }
                 }
             }
         }
@@ -147,12 +157,15 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
-                    animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                    if (dragAmount.x.isFinite()) {
+                        val nextValue = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        if (nextValue.isFinite()) {
+                            updateValue(nextValue.fastCoerceIn(0f, (tabsCount - 1).toFloat()))
+                        }
+                        animationScope.launch {
+                            val nextOffset = offsetAnimation.value + dragAmount.x
+                            if (nextOffset.isFinite()) offsetAnimation.snapTo(nextOffset)
+                        }
                     }
                 }
             )
@@ -183,14 +196,21 @@ fun LiquidBottomTabs(
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, offset ->
-                    val raw = (dampedDragAnimation.value + 0.5f) * tabWidth
+                    val rawValue = dampedDragAnimation.value
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, (tabsCount - 1).coerceAtLeast(0).toFloat())
+                        ?: 0f
+                    val raw = (rawValue + 0.5f) * tabWidth
+                    val width = if (size.width.isFinite()) size.width else 0f
+                    val height = if (size.height.isFinite()) size.height else 0f
+                    val x = if (isLtr) {
+                        edgePaddingPx + raw + panelOffset
+                    } else {
+                        width - edgePaddingPx - raw + panelOffset
+                    }
                     Offset(
-                        if (isLtr) {
-                            edgePaddingPx + raw + panelOffset
-                        } else {
-                            size.width - edgePaddingPx - raw + panelOffset
-                        },
-                        size.height / 2f
+                        x = if (x.isFinite()) x else 0f,
+                        y = if (height.isFinite()) height / 2f else 0f,
                     )
                 }
             )
@@ -245,9 +265,17 @@ fun LiquidBottomTabs(
             Modifier
                 .padding(horizontal = 4f.dp)
                 .graphicsLayer {
-                    translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                    val rawValue = dampedDragAnimation.value
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, (tabsCount - 1).coerceAtLeast(0).toFloat())
+                        ?: 0f
+                    val layerWidth = if (size.width.isFinite()) size.width else 0f
+                    val tx = if (isLtr) {
+                        rawValue * tabWidth + panelOffset
+                    } else {
+                        layerWidth - (rawValue + 1f) * tabWidth + panelOffset
+                    }
+                    translationX = if (tx.isFinite()) tx else 0f
                 }
                 .then(
                     if (useGlass) {
@@ -255,18 +283,22 @@ fun LiquidBottomTabs(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
-                                val progress = dampedDragAnimation.pressProgress
+                                // 4.7.23 闪退修复：progress/位移/色散全部先过 isFinite
+                                // 与 coerceIn，任何 NaN 都回落安全值，不再流进 shader 和圆角计算。
+                                val progress = dampedDragAnimation.pressProgress.safeUnit()
                                 // 4.7.23 玻璃气泡（路线 A）：静止也有微小折射 + 边缘光谱色散，
                                 // 按住时折射/色散增强；全部只作用于玻璃采样，内容层仍是唯一一份。
-                                val lensHeight = GlassTokens.BubbleRestRefractionHeight.toPx() +
-                                    (GlassTokens.BubblePressRefractionHeight.toPx() -
-                                        GlassTokens.BubbleRestRefractionHeight.toPx()) * progress
-                                val lensAmount = GlassTokens.BubbleRestRefractionAmount.toPx() +
-                                    (GlassTokens.BubblePressRefractionAmount.toPx() -
-                                        GlassTokens.BubbleRestRefractionAmount.toPx()) * progress
-                                val chromatic = GlassTokens.BubbleChromaticRest +
-                                    (GlassTokens.BubbleChromaticPress -
-                                        GlassTokens.BubbleChromaticRest) * progress
+                                val restHeight = GlassTokens.BubbleRestRefractionHeight.toPx().safeNonNegative()
+                                val pressHeight = GlassTokens.BubblePressRefractionHeight.toPx().safeNonNegative()
+                                val restAmount = GlassTokens.BubbleRestRefractionAmount.toPx().safeNonNegative()
+                                val pressAmount = GlassTokens.BubblePressRefractionAmount.toPx().safeNonNegative()
+                                val lensHeight = lerpSafe(restHeight, pressHeight, progress)
+                                val lensAmount = lerpSafe(restAmount, pressAmount, progress)
+                                val chromatic = lerpSafe(
+                                    GlassTokens.BubbleChromaticRest.safeUnit(),
+                                    GlassTokens.BubbleChromaticPress.safeUnit(),
+                                    progress,
+                                )
                                 bubbleLens(
                                     refractionHeight = lensHeight,
                                     refractionAmount = lensAmount,
@@ -274,41 +306,30 @@ fun LiquidBottomTabs(
                                 )
                             },
                             highlight = {
-                                val progress = dampedDragAnimation.pressProgress
-                                Highlight.Default.copy(
-                                    alpha = GlassTokens.BubbleHighlightRestAlpha +
-                                        (1f - GlassTokens.BubbleHighlightRestAlpha) * progress,
-                                )
+                                val progress = dampedDragAnimation.pressProgress.safeUnit()
+                                val restAlpha = GlassTokens.BubbleHighlightRestAlpha.safeUnit()
+                                val alpha = lerpSafe(restAlpha, 1f, progress).coerceIn(0f, 1f)
+                                Highlight.Default.copy(alpha = alpha)
                             },
                             // 2026-12-15 Boss：点按/切换底栏不要交互阴影（灰影），
                             // 去掉官方 pressed shadow / innerShadow，只保留玻璃高光与折射。
                             layerBlock = {
-                                scaleX = dampedDragAnimation.scaleX
-                                scaleY = dampedDragAnimation.scaleY
-
-                                val velocity = dampedDragAnimation.velocity / 10f
-                                scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                                scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                                applyDampedDragScale(dampedDragAnimation)
                             },
                             onDrawSurface = {
-                                val progress = dampedDragAnimation.pressProgress
+                                val progress = dampedDragAnimation.pressProgress.safeUnit()
                                 drawRect(
                                     if (isLightTheme) Color.Black.copy(0.1f)
                                     else Color.White.copy(0.1f),
-                                    alpha = 1f - progress
+                                    alpha = (1f - progress).coerceIn(0f, 1f)
                                 )
-                                drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                                drawRect(Color.Black.copy(alpha = (0.03f * progress).coerceIn(0f, 1f)))
                             }
                         )
                     } else {
                         Modifier
                             .graphicsLayer {
-                                scaleX = dampedDragAnimation.scaleX
-                                scaleY = dampedDragAnimation.scaleY
-
-                                val velocity = dampedDragAnimation.velocity / 10f
-                                scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                                scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                                applyDampedDragScale(dampedDragAnimation)
                             }
                             .background(
                                 if (isLightTheme) {
@@ -337,21 +358,24 @@ fun LiquidBottomTabs(
             // 着色器降级路径继续保留这圈静态彩边。
             if (!useGlass) {
                 Canvas(Modifier.matchParentSize()) {
-                    val press = dampedDragAnimation.pressProgress
-                    val speedFactor = (abs(dampedDragAnimation.velocity) / 600f)
-                        .fastCoerceIn(0f, 1f)
-                    val alpha = (
-                        (if (isLightTheme) {
-                            GlassTokens.PrismBandAlphaLight
-                        } else {
-                            GlassTokens.PrismBandAlphaDark
-                        }) + press * 0.18f + speedFactor * 0.10f
-                        ).fastCoerceIn(0f, 0.95f)
-                    val band = GlassTokens.PrismBandWidth.toPx()
+                    val press = dampedDragAnimation.pressProgress.safeUnit()
+                    val rawSpeed = dampedDragAnimation.velocity / 600f
+                    val speedFactor = if (rawSpeed.isFinite()) rawSpeed.fastCoerceIn(0f, 1f) else 0f
+                    val baseAlpha = if (isLightTheme) {
+                        GlassTokens.PrismBandAlphaLight.safeUnit()
+                    } else {
+                        GlassTokens.PrismBandAlphaDark.safeUnit()
+                    }
+                    val alpha = (baseAlpha + press * 0.18f + speedFactor * 0.10f)
+                        .takeIf { it.isFinite() }?.fastCoerceIn(0f, 0.95f) ?: 0f
+                    val band = GlassTokens.PrismBandWidth.toPx().safeNonNegative()
                     val inset = band / 2f
                     val bandWidth = size.width - band
                     val bandHeight = size.height - band
-                    if (bandWidth > 0f && bandHeight > 0f) {
+                    if (band.isFinite() && band > 0f &&
+                        bandWidth.isFinite() && bandHeight.isFinite() &&
+                        bandWidth > 0f && bandHeight > 0f
+                    ) {
                         drawRoundRect(
                             brush = Brush.sweepGradient(
                                 colors = GlassTokens.PrismBandColors.map { it.copy(alpha = alpha) },
@@ -385,9 +409,17 @@ fun LiquidBottomTabs(
             Modifier
                 .padding(horizontal = 4f.dp)
                 .graphicsLayer {
-                    translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                    val rawValue = dampedDragAnimation.value
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, (tabsCount - 1).coerceAtLeast(0).toFloat())
+                        ?: 0f
+                    val layerWidth = if (size.width.isFinite()) size.width else 0f
+                    val tx = if (isLtr) {
+                        rawValue * tabWidth + panelOffset
+                    } else {
+                        layerWidth - (rawValue + 1f) * tabWidth + panelOffset
+                    }
+                    translationX = if (tx.isFinite()) tx else 0f
                 }
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
@@ -395,4 +427,32 @@ fun LiquidBottomTabs(
                 .fillMaxWidth(1f / tabsCount)
         )
     }
+}
+
+// 4.7.23 闪退修复：数值兜底工具。
+// NaN 会穿透 `<= 0` / `coerceIn` 等比较（返回 false / 原样返回），必须先 isFinite。
+private fun Float.safeUnit(): Float = if (isFinite()) coerceIn(0f, 1f) else 0f
+
+private fun Float.safeNonNegative(): Float = if (isFinite()) coerceAtLeast(0f) else 0f
+
+private fun lerpSafe(a: Float, b: Float, fraction: Float): Float {
+    if (!a.isFinite() || !b.isFinite()) return if (a.isFinite()) a else 0f
+    val t = fraction.safeUnit()
+    val v = a + (b - a) * t
+    return if (v.isFinite()) v.coerceIn(minOf(a, b), maxOf(a, b)) else a
+}
+
+private fun GraphicsLayerScope.applyDampedDragScale(animation: DampedDragAnimation) {
+    val baseScaleX = scaleX.takeIf { it.isFinite() }?.coerceIn(0.25f, 3f) ?: 1f
+    val baseScaleY = scaleY.takeIf { it.isFinite() }?.coerceIn(0.25f, 3f) ?: 1f
+    val velocity = (animation.velocity / 10f)
+        .takeIf { it.isFinite() }
+        ?.coerceIn(-1f, 1f)
+        ?: 0f
+    val squeezeX = (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+    val squeezeY = (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+    val denomX = (1f - squeezeX).coerceAtLeast(0.1f)
+    val denomY = (1f - squeezeY).coerceAtLeast(0.1f)
+    scaleX = (baseScaleX / denomX).takeIf { it.isFinite() }?.coerceIn(0.25f, 3f) ?: 1f
+    scaleY = (baseScaleY * denomY).takeIf { it.isFinite() }?.coerceIn(0.25f, 3f) ?: 1f
 }
