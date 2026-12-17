@@ -205,10 +205,6 @@ internal object GlassTokens {
     // 雾玫瑰（偏灰高级，不艳俗；旧紫退役）。色值唯一出处：FengmanTokens。
     val RosePrimary = FengmanTokens.RosePrimary
     val RosePrimaryDark = FengmanTokens.RosePrimaryDark
-    // 4.7.26：底栏选中实心玫瑰块（浅色雾玫瑰 / 深色深玫瑰）+ 白图标。
-    val TabSolidRoseLight = FengmanTokens.TabSolidRoseLight
-    val TabSolidRoseDark = FengmanTokens.TabSolidRoseDark
-    val TabOnSolidRose = FengmanTokens.TabOnSolidRose
     val RoseContainer = FengmanTokens.RoseContainer
     val RoseContainerDark = FengmanTokens.RoseContainerDark
     val RoseOnContainer = FengmanTokens.RoseOnContainer
@@ -242,9 +238,8 @@ internal object GlassTokens {
     // 按压/拖动时折射与色散加强，静止高光保留一点顶部亮边。
     val BubbleRestRefractionHeight = 3.dp
     val BubbleRestRefractionAmount = 2.5.dp
-    // 4.7.26：按住气泡放大后，按压折射/色散同步略增一点。
-    val BubblePressRefractionHeight = 12.dp
-    val BubblePressRefractionAmount = 16.dp
+    val BubblePressRefractionHeight = 10.dp
+    val BubblePressRefractionAmount = 14.dp
     val BubbleChromaticRest = 0.55f
     val BubbleChromaticPress = 0.85f
     val BubbleHighlightRestAlpha = 0.45f

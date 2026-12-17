@@ -2,12 +2,10 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
@@ -47,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -507,46 +503,17 @@ private fun LiquidGlassBottomBar(
                     }
                 },
             ) {
-                // 4.7.26：选中态改雾玫瑰实心圆角块 + 白图标（参考视频的实心图标，
-                // 配色用枫漫自己的玫瑰 token；深色单独配深玫瑰保住白图标对比）。
-                val iconBlockColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        if (isLightBar) GlassTokens.TabSolidRoseLight else GlassTokens.TabSolidRoseDark
-                    } else {
-                        Color.Transparent
-                    },
-                    label = "fengmanTabIconBlock",
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) {
-                        GlassTokens.TabOnSolidRose
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    },
-                    label = "fengmanTabIconTint",
-                )
-                val labelColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    },
-                    label = "fengmanTabLabelColor",
-                )
                 Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .background(iconBlockColor, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = tabIcon(tab, selected),
-                            contentDescription = title,
-                            modifier = Modifier.size(20.dp),
-                            tint = iconTint,
-                        )
-                    }
+                    Icon(
+                        imageVector = tabIcon(tab, selected),
+                        contentDescription = title,
+                        modifier = Modifier.size(26.dp),
+                        tint = if (selected) {
+                            if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                        },
+                    )
                     // 角标只画可见层；副本层开关为 false 时连
                     // produceState 都不跑，角标不进染色副本。
                     if (LocalLiquidBottomTabShowsBadge.current) {
@@ -568,8 +535,11 @@ private fun LiquidGlassBottomBar(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    // 4.7.26：选中文字跟着变玫瑰色（浅色 RoseIconLight / 深色 RoseIconDark）。
-                    color = labelColor,
+                    color = if (selected) {
+                        if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    },
                 )
             }
         }
