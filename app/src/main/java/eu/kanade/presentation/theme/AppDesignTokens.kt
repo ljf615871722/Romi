@@ -169,10 +169,10 @@ internal object GlassTokens {
     // 不读本组（Boss 2026-12-14 定）。
     val DialogBlur = 18.dp
     val DialogLens = 8.dp
-    val DialogTintAlphaLight = 0.85f
-    val DialogTintAlphaDark = 0.88f
+    val DialogTintAlphaLight = 0.96f
+    val DialogTintAlphaDark = 0.96f
     // 菜单面积小、压锐利内容，tint 再实一档保字。
-    val MenuTintAlpha = 0.88f
+    val MenuTintAlpha = 0.96f
     // p65 菜单 overlay 化同窗 Kyant 真采样（透色不透形）：
     // 有真模糊压形；无 host 的屏仍走上面 0.88 降级面。
     // p72 验收修正：菜单 tint 色与底栏/胶囊相同（FAFAFA/121212），
