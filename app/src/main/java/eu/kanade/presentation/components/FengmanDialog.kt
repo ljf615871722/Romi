@@ -182,7 +182,7 @@ internal fun fengmanDialogFogAlpha(isLightTheme: Boolean): Float =
         GlassTokens.DialogTintAlphaDark
     }
 
-/** 弹窗雾面装饰：顶部白高光渐隐 + 1dp 白 rim + 1dp 淡雾玫瑰发丝线。 */
+/** 弹窗雾面装饰：顶部白高光渐隐 + 1dp 白 rim。 */
 fun Modifier.fengmanDialogFogDecor(isLightTheme: Boolean): Modifier = drawBehind {
     drawRect(
         brush = Brush.verticalGradient(
@@ -198,12 +198,6 @@ fun Modifier.fengmanDialogFogDecor(isLightTheme: Boolean): Modifier = drawBehind
                 GlassTokens.DialogRimAlphaDark
             },
         ),
-        size = Size(size.width, 1.dp.toPx()),
-    )
-    val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
-    drawRect(
-        color = rose.copy(alpha = GlassTokens.DialogRoseHairlineAlpha),
-        topLeft = Offset(0f, 1.dp.toPx()),
         size = Size(size.width, 1.dp.toPx()),
     )
 }
