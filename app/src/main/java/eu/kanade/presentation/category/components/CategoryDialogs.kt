@@ -317,7 +317,7 @@ fun ChangeCategoryDialog(
             }
         },
         text = {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
