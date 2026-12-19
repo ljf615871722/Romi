@@ -204,7 +204,8 @@ fun Modifier.glassTopBar(
  * p72 统一玻璃面：与底栏 Kyant 官方 LiquidBottomTabs 共用同一
  * tint 色（FAFAFA/121212）、同一高光（Highlight.Default）和同一
  * vibrancy；blur/lens 按元素尺寸传入（胶囊 lens 收到 10dp）。
- * SDK<33 同底栏降级口径：静态半透明面 + 一圈细边。
+ * SDK<33 无采样源降级：静态半透明面（LiquidGlassFallbackAlpha
+ * 0.96，与弹窗/菜单同档）+ 一圈细边。
  */
 fun Modifier.liquidGlassSurface(
     backdrop: Backdrop?,
@@ -216,7 +217,7 @@ fun Modifier.liquidGlassSurface(
 ): Modifier {
     if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return this
-            .background(tint.copy(alpha = 0.85f), shape)
+            .background(tint.copy(alpha = GlassTokens.LiquidGlassFallbackAlpha), shape)
             .border(
                 width = 1.dp,
                 color = if (isLightTheme) {
@@ -268,7 +269,7 @@ fun Modifier.glassActionCapsule(
 
 /**
  * p68 独立窗短弹窗统一容器色：surfaceContainerHigh +
- * DialogTint（浅 0.85 / 深 0.88），与 AdaptiveSheet
+ * DialogTint（0.96），与 AdaptiveSheet
  * 短弹窗同档。AlertDialog 等散落短弹窗一律读这里，
  * 不再默认实色/硬编码 alpha。长文本不读（实色）。
  */
@@ -287,7 +288,7 @@ fun glassDialogContainerColor(): Color {
 /**
  * p63 玻璃弹窗面（规范 §4.2 弹窗档）：同窗浮层传 [backdrop]
  * 走 Kyant 单引擎真采样（vibrancy + blur20 + lens16 + tint +
- * 顶部高光 + rim 高光 + 雾玫瑰顶边发丝线）；[backdrop] 为
+ * 顶部高光 + rim 高光，不画雾玫瑰发丝线）；[backdrop] 为
  * null 或 SDK<33 走 §4.6 降级面（半透明 tint + 高光 + rim）。
  *
  * 禁止把 contentBackdrop 传进 Dialog/Popup 窗口内采样：
@@ -335,7 +336,7 @@ fun Modifier.glassDialogSurface(
     }
     if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         // p68 三方核验：无模糊降级面不许用真采样档 tint
-        // （0.68/0.78 压锐利内容吃字），强制抬到 0.88。
+        // （0.68/0.78 压锐利内容吃字），强制抬到 0.96。
         val fallbackAlpha = maxOf(tintAlpha, GlassTokens.MenuTintAlpha)
         return this
             .clip(shape)
@@ -426,7 +427,7 @@ fun Modifier.glassDialogSurface(
  * Boss 4.7 真机：菜单打开整屏糊、双层错位。三方会诊
  * （Rumi+Gemini+DeepSeek）一致：该 flag 是窗口级，裁不到
  * 菜单/弹窗形状，vivo 上整屏糊。独立窗口又采不了 Kyant
- * backdrop，故弹窗/菜单走单层 tint 降级面（0.85-0.88
+ * backdrop，故弹窗/菜单走单层 tint 降级面（0.96
  * 透色不透形）；真局部模糊等 overlay 化进同窗再接
  * glassDialogSurface。禁止把 contentBackdrop 传进
  * Dialog/Popup（跨窗坐标抛错，4.6.98 教训）。

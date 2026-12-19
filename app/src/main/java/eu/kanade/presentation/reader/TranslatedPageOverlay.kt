@@ -26,8 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +64,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -668,48 +669,52 @@ fun TranslatedPageOverlay(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (imageBitmap != null && !effectiveOriginal) {
+        if (imageBitmap != null) {
+            // 采样源常驻：切原图/长按预览时不卸载录制层，只隐藏译图内容，
+            // 避免玻璃按钮的 layerBackdrop 失去宿主节点。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(pageBackdrop)
-                    .background(if (bitmap != null) backgroundColor else Color.Transparent),
+                    .background(if (effectiveOriginal) Color.Transparent else backgroundColor),
                 contentAlignment = Alignment.Center,
             ) {
-                // p39 与原图同尺寸：按裁边区 + 缩放档绘制，
-                // imageModifier 带 viewer 同款 insets 边距。
-                Canvas(
-                    modifier = imageModifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x + swipeOffset.value.x
-                            translationY = offset.y + swipeOffset.value.y
-                        },
-                ) {
-                    val rect = cropRect ?: return@Canvas
-                    val (dstOffset, dstSize) = overlayDstRect(
-                        srcWidth = rect.width,
-                        srcHeight = rect.height,
-                        containerWidth = size.width.roundToInt(),
-                        containerHeight = size.height.roundToInt(),
-                        scaleTypeValue = imageScaleTypeValue,
-                    )
-                    drawImage(
-                        image = imageBitmap,
-                        srcOffset = IntOffset(rect.left, rect.top),
-                        srcSize = IntSize(rect.width, rect.height),
-                        dstOffset = IntOffset(
-                            dstOffset.x.roundToInt(),
-                            dstOffset.y.roundToInt(),
-                        ),
-                        dstSize = IntSize(
-                            dstSize.width.roundToInt(),
-                            dstSize.height.roundToInt(),
-                        ),
-                        filterQuality = FilterQuality.Medium,
-                    )
+                if (!effectiveOriginal) {
+                    // p39 与原图同尺寸：按裁边区 + 缩放档绘制，
+                    // imageModifier 带 viewer 同款 insets 边距。
+                    Canvas(
+                        modifier = imageModifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x + swipeOffset.value.x
+                                translationY = offset.y + swipeOffset.value.y
+                            },
+                    ) {
+                        val rect = cropRect ?: return@Canvas
+                        val (dstOffset, dstSize) = overlayDstRect(
+                            srcWidth = rect.width,
+                            srcHeight = rect.height,
+                            containerWidth = size.width.roundToInt(),
+                            containerHeight = size.height.roundToInt(),
+                            scaleTypeValue = imageScaleTypeValue,
+                        )
+                        drawImage(
+                            image = imageBitmap,
+                            srcOffset = IntOffset(rect.left, rect.top),
+                            srcSize = IntSize(rect.width, rect.height),
+                            dstOffset = IntOffset(
+                                dstOffset.x.roundToInt(),
+                                dstOffset.y.roundToInt(),
+                            ),
+                            dstSize = IntSize(
+                                dstSize.width.roundToInt(),
+                                dstSize.height.roundToInt(),
+                            ),
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
                 }
             }
         }
@@ -802,32 +807,24 @@ fun TranslatedPageOverlay(
                 }
             }
         } else if (bitmap != null) {
-            Surface(
-                onClick = {
-                    onControlTap()
-                    controlsVisible = true
-                    detailExpanded = !detailExpanded
-                },
-                enabled = controlsVisible || menuVisible || detailExpanded,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .graphicsLayer { alpha = controlsAlpha }
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp)
-                    .then(
-                        if (detailExpanded) {
-                            Modifier
-                        } else {
-                            Modifier.liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape)
-                        },
-                    ),
-                shape = if (detailExpanded) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else CircleShape,
-                color = if (detailExpanded) cardColor else Color.Transparent,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = if (detailExpanded) cardBorder else null,
-            ) {
-                if (detailExpanded) {
+            if (detailExpanded) {
+                Surface(
+                    onClick = {
+                        onControlTap()
+                        controlsVisible = true
+                        detailExpanded = !detailExpanded
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .graphicsLayer { alpha = controlsAlpha }
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    color = cardColor,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = cardBorder,
+                ) {
                     Column(
                         modifier = Modifier
                             .width(264.dp)
@@ -835,7 +832,7 @@ fun TranslatedPageOverlay(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(28.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -843,6 +840,7 @@ fun TranslatedPageOverlay(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(
@@ -857,6 +855,8 @@ fun TranslatedPageOverlay(
                                 text = diagnostics,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         HorizontalDivider(
@@ -877,24 +877,29 @@ fun TranslatedPageOverlay(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
-                                modifier = Modifier.weight(1f).height(40.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
                                         text = "重新翻译",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                             Surface(
                                 onClick = {
                                     onControlTap()
+                                    detailExpanded = false
                                     if (pretranslateRunning) {
                                         onCancelPretranslate()
                                     } else {
-                                        detailExpanded = false
                                         onPretranslateChapter()
                                     }
                                 },
@@ -902,26 +907,53 @@ fun TranslatedPageOverlay(
                                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
-                                modifier = Modifier.weight(1f).height(40.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
                                         text = if (pretranslateRunning) "取消预译" else "预译本章",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                         }
                     }
-                } else {
-                    // Boss 定：感叹号详情按钮，平时只有它，
-                    // 引擎/耗时/失败原因点开才看。
+                }
+            } else {
+                // Boss 定：感叹号详情按钮，平时只有它，
+                // 引擎/耗时/失败原因点开才看。
+                // 48dp 点击区 + 40dp 圆形视觉；外层 padding 减 4dp 保持圆心原位。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .graphicsLayer { alpha = controlsAlpha }
+                        .statusBarsPadding()
+                        .padding(
+                            start = 12.dp,
+                            end = 16.dp,
+                            top = controlTopPadding - 4.dp,
+                            bottom = 16.dp,
+                        )
+                        .size(48.dp)
+                        .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
+                            onControlTap()
+                            controlsVisible = true
+                            detailExpanded = true
+                        }
+                        .semantics { contentDescription = "翻译详情" },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .semantics { contentDescription = "翻译详情" },
+                            .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -966,36 +998,48 @@ fun TranslatedPageOverlay(
         // 小牌），不再是实心 primary 大按钮；翻译中无译图
         // 可切，按钮作「取消」逃生口，仍在手势层外（p32）。
         if (bitmap != null) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .graphicsLayer { alpha = controlsAlpha }
-                .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp)
-                .size(40.dp)
-                .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape)
-                .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
-                    onControlTap()
-                    controlsVisible = true
-                    showingOriginal = !showingOriginal
-                    onOriginalToggle(showingOriginal, false)
+            // 48dp 点击区 + 40dp 圆形视觉；外层 padding 减 4dp 保持圆心原位。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer { alpha = controlsAlpha }
+                    .statusBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 12.dp,
+                        top = controlTopPadding - 4.dp,
+                        bottom = 16.dp,
+                    )
+                    .size(48.dp)
+                    .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
+                        onControlTap()
+                        controlsVisible = true
+                        showingOriginal = !showingOriginal
+                        onOriginalToggle(showingOriginal, false)
+                    }
+                    .semantics {
+                        contentDescription = if (effectiveOriginal) "看译图" else "看原图"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Image,
+                        contentDescription = null,
+                        tint = if (effectiveOriginal) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
-                .semantics {
-                    contentDescription = if (effectiveOriginal) "看译图" else "看原图"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = MaterialSymbols.Rounded.Image,
-                contentDescription = null,
-                tint = if (effectiveOriginal) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.size(22.dp),
-            )
-        }
+            }
         }
     }
 }

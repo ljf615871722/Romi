@@ -7,13 +7,17 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -317,11 +322,21 @@ fun ChangeCategoryDialog(
             }
         },
         text = {
-            Box(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+                val availableHeight = if (maxHeight.value.isFinite()) {
+                    maxHeight
+                } else {
+                    LocalConfiguration.current.screenHeightDp.dp
+                }
+                // 按可用高度收缩列表，给标题/按钮/内边距预留空间，
+                // 避免横屏或键盘弹出时弹窗内容溢出屏幕。
+                val listMaxHeight = (availableHeight - imeBottom - 160.dp)
+                    .coerceIn(96.dp, 420.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                        .heightIn(max = listMaxHeight)
                         .padding(end = 16.dp)
                         .verticalScroll(scrollState),
                 ) {

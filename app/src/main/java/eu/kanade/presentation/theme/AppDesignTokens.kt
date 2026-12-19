@@ -147,6 +147,9 @@ internal object GlassTokens {
     val LiquidGlassTintAlpha = 0.6f
     val LiquidGlassBlur = 18.dp
     val LiquidGlassLens = 24.dp
+    // SDK<33 或无采样源时液体玻璃降级面统一不透明度，
+    // 与弹窗/菜单 0.96 对齐防透字（4.7.28 起口径）。
+    val LiquidGlassFallbackAlpha = 0.96f
 
     fun liquidGlassContainerColor(isLightTheme: Boolean): Color =
         (if (isLightTheme) LiquidGlassTintLight else LiquidGlassTintDark)
@@ -159,12 +162,10 @@ internal object GlassTokens {
     // 模糊 16-24 / 折射 12-20 / tint 0.55-0.70 指同窗采样面；
     // Dialog/Popup 是独立窗口，跨窗采 contentBackdrop 坐标
     // 不成立（localPositionOf 跨根抛错，对照实现需 try/catch
-    // 兜底），强采有闪退风险。故弹窗窗内走 §4.6 降级面：
-    // tint 0.68/0.78 压在窗口模糊上（透色不透形）（无模糊采样时低
-    // alpha 会透出锐利内容吃字），rim 高光 + 顶部高光 +
-    // 雾玫瑰发丝线给玻璃感（vivo 相册菜单参考：大圆角
-    // 强透白、发丝分隔线、字清晰，Boss 2026-12-15 图）；
-    // 同窗浮层走 glassDialogSurface
+    // 兜底），强采有闪退风险。故弹窗/底弹窗内走 §4.6 降级面：
+    // 4.7.28 起 tint 统一 0.96 压锐利内容防透字；rim 高光 +
+    // 顶部高光给玻璃感，不再画雾玫瑰发丝线（与 FengmanDialog /
+    // AdaptiveSheet 一致）。同窗浮层走 glassDialogSurface
     // Kyant 真采样（blur/lens 下值）。长文本/阅读设置实色，
     // 不读本组（Boss 2026-12-14 定）。
     val DialogBlur = 18.dp
@@ -174,7 +175,7 @@ internal object GlassTokens {
     // 菜单面积小、压锐利内容，tint 再实一档保字。
     val MenuTintAlpha = 0.96f
     // p65 菜单 overlay 化同窗 Kyant 真采样（透色不透形）：
-    // 有真模糊压形；无 host 的屏仍走上面 0.88 降级面。
+    // 有真模糊压形；无 host 的屏仍走 0.96 降级面。
     // p72 验收修正：菜单 tint 色与底栏/胶囊相同（FAFAFA/121212），
     // 但 alpha 单独回 0.82/0.86 保字（小字密，规范 4.5:1）；
     // blur 18dp；lens 关（24dp 折射环会在菜单边缘再描一圈）；
@@ -191,12 +192,11 @@ internal object GlassTokens {
     val DialogCornerRadius = 28.dp
     // p64：窗口跨窗模糊已删。FLAG_BLUR_BEHIND 是窗口级，
     // Boss 机（vivo）菜单打开整屏糊、菜单双层（4.7 截图），
-    // 裁不到菜单形状。无模糊时 tint 提到 0.85-0.88 透色
-    // 不透形、字压得住；真局部模糊须菜单 overlay 化进
-    // 同窗采 Kyant backdrop（glassDialogSurface 已备）。
+    // 裁不到菜单形状。无模糊时 tint 统一 0.96 透色不透形、
+    // 字压得住；真局部模糊须菜单 overlay 化进同窗采 Kyant
+    // backdrop（glassDialogSurface 已备）。
     val DialogRimAlphaLight = 0.45f
     val DialogRimAlphaDark = 0.22f
-    val DialogRoseHairlineAlpha = 0.35f
     // p70/p72c：菜单只留克制玫瑰面雾；全周雾玫瑰描边已按
     // Boss 4.7.5 反馈删除，边缘改中性玻璃高光细边（底栏同款）。
     val MenuRoseMistAlphaLight = 0.10f

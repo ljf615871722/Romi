@@ -37,8 +37,9 @@ import eu.kanade.presentation.theme.GlassTokens
  *
  * 口径（Boss 2026-12-16 定）：
  * - 圆角统一 28dp（GlassTokens.DialogCornerRadius）；
- * - 短弹窗/确认框 = 雾面：surfaceContainerHigh @ 0.85/0.88 + 顶部白高光
- *   + 1dp 白 rim + 1dp 淡雾玫瑰发丝线；不模糊、不采样（Dialog 独立窗口）；
+ * - 短弹窗/确认框 = 雾面：surfaceContainerHigh @ 0.96 + 顶部白高光
+ *   + 1dp 白 rim（4.7.28 起不再画淡雾玫瑰发丝线）；不模糊、不采样
+ *   （Dialog 独立窗口）；
  * - 长文本/密集列表/输入表单 = 实色（[solid] = true）：surfaceContainerHigh
  *   不透明，不加高光/发丝线，保小字对比度；仍关 tonal/shadow elevation，
  *   防 M3 紫色 surfaceTint 漂色。

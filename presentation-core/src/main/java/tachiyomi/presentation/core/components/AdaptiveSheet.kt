@@ -63,14 +63,13 @@ fun AdaptiveSheet(
     // 漫画不透出来字才看得清；null 保持玻璃半透明，
     // 只给顶栏/底栏/短弹窗。Boss 2026-12-14 定。
     containerColor: Color? = null,
-    // p63 玻璃弹窗面：app 层按 GlassTokens 算好 tint/rim/
-    // 雾玫瑰发丝线传入（本模块读不到 app token）。长文本
-    // 实色面 isGlassSurface=false，不画高光/rim/发丝线。
+    // p63 玻璃弹窗面：app 层按 GlassTokens 算好 tint/rim
+    // 传入（本模块读不到 app token）。长文本
+    // 实色面 isGlassSurface=false，不画高光/rim。
     // Dialog 独立窗口不采 Kyant backdrop（跨窗坐标抛错，
     // 见 GlassBlur.glassDialogSurface 注释），窗内降级面。
     isGlassSurface: Boolean = containerColor == null,
     rimColor: Color = Color.White.copy(alpha = 0.45f),
-    hairlineColor: Color = Color.Transparent,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -117,7 +116,7 @@ fun AdaptiveSheet(
                 // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
                 shape = RoundedCornerShape(28.dp),
                 color = containerColor
-                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
@@ -137,14 +136,9 @@ fun AdaptiveSheet(
                                         0.35f to Color.Transparent,
                                     ),
                                 )
-                                // rim 高光顶边 + 雾玫瑰发丝线（p63）。
+                                // rim 高光顶边（不再画雾玫瑰发丝线，与 FengmanDialog 统一）。
                                 drawRect(
                                     color = rimColor,
-                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
-                                )
-                                drawRect(
-                                    color = hairlineColor,
-                                    topLeft = Offset(0f, 1.dp.toPx()),
                                     size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                                 )
                             }
@@ -234,7 +228,7 @@ fun AdaptiveSheet(
                 // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
                 shape = RoundedCornerShape(28.dp),
                 color = containerColor
-                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                    ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && anchoredDraggableState.targetValue == 0,
@@ -252,14 +246,9 @@ fun AdaptiveSheet(
                                         0.35f to Color.Transparent,
                                     ),
                                 )
-                                // rim 高光顶边 + 雾玫瑰发丝线（p63）。
+                                // rim 高光顶边（不再画雾玫瑰发丝线，与 FengmanDialog 统一）。
                                 drawRect(
                                     color = rimColor,
-                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
-                                )
-                                drawRect(
-                                    color = hairlineColor,
-                                    topLeft = Offset(0f, 1.dp.toPx()),
                                     size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                                 )
                             }
