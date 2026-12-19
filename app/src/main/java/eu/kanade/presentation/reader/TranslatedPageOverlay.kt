@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +53,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +64,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Image
+import mihon.icons.materialsymbols.rounded.Info
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlinx.coroutines.delay
@@ -335,6 +344,8 @@ fun TranslatedPageOverlay(
     // 包装 remember 住，位移改 graphicsLayer lambda 延迟读取，
     // 跟手只走图层变换不重组 Image。
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val pageBackdrop = rememberLayerBackdrop()
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     // p39 裁边区只随 bitmap/开关算一次，不每帧扫像素。
     val cropRect = remember(bitmap, cropBorders) {
         bitmap?.let { overlayCropRect(it, cropBorders) }
@@ -658,6 +669,7 @@ fun TranslatedPageOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .layerBackdrop(pageBackdrop)
                     .background(if (bitmap != null) backgroundColor else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
@@ -798,12 +810,19 @@ fun TranslatedPageOverlay(
                     .align(Alignment.TopStart)
                     .graphicsLayer { alpha = controlsAlpha }
                     .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
-                shape = MaterialTheme.shapes.large,
-                color = cardColor,
+                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp)
+                    .then(
+                        if (detailExpanded) {
+                            Modifier
+                        } else {
+                            Modifier.liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape)
+                        },
+                    ),
+                shape = if (detailExpanded) MaterialTheme.shapes.large else CircleShape,
+                color = if (detailExpanded) cardColor else Color.Transparent,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                border = cardBorder,
+                border = if (detailExpanded) cardBorder else null,
             ) {
                 if (detailExpanded) {
                     Column(
@@ -879,14 +898,15 @@ fun TranslatedPageOverlay(
                     // 引擎/耗时/失败原因点开才看。
                     Box(
                         modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(40.dp)
                             .semantics { contentDescription = "翻译详情" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "！",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -924,51 +944,34 @@ fun TranslatedPageOverlay(
         // 小牌），不再是实心 primary 大按钮；翻译中无译图
         // 可切，按钮作「取消」逃生口，仍在手势层外（p32）。
         if (bitmap != null) {
-        Button(
-            onClick = {
-                onControlTap()
-                controlsVisible = true
-                showingOriginal = !showingOriginal
-                onOriginalToggle(showingOriginal, false)
-            },
-            enabled = controlsVisible || menuVisible || detailExpanded,
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .graphicsLayer { alpha = controlsAlpha }
                 .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
-            shape = MaterialTheme.shapes.large,
-            colors = ButtonDefaults.buttonColors(
-                // p40 原图模式弱提示：按钮换主色容器色，
-                // 一眼知道现在看的是原图、后台仍在翻译。
-                containerColor = if (showingOriginal) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
-                } else {
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp)
+                .size(40.dp)
+                .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape)
+                .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
+                    onControlTap()
+                    controlsVisible = true
+                    showingOriginal = !showingOriginal
+                    onOriginalToggle(showingOriginal, false)
+                }
+                .semantics {
+                    contentDescription = if (effectiveOriginal) "看译图" else "看原图"
                 },
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
-                hoveredElevation = 0.dp,
-                focusedElevation = 0.dp,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                // p40 文案跟实际显示走：长按预览原图时写
-                // 「看译图」，不说谎。
-                text = if (effectiveOriginal) {
-                    "看译图"
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Image,
+                contentDescription = null,
+                tint = if (effectiveOriginal) {
+                    MaterialTheme.colorScheme.primary
                 } else {
-                    stringResource(MR.strings.action_show_original_page)
+                    MaterialTheme.colorScheme.onSurface
                 },
-                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.size(22.dp),
             )
         }
         }
