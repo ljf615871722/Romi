@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +70,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Image
 import mihon.icons.materialsymbols.rounded.Info
 import tachiyomi.i18n.MR
@@ -723,7 +726,7 @@ fun TranslatedPageOverlay(
             animationSpec = tween(200),
             label = "overlayControlTop",
         )
-        val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
         val cardBorder = BorderStroke(
             width = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
@@ -734,7 +737,7 @@ fun TranslatedPageOverlay(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
-                shape = MaterialTheme.shapes.large,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 color = cardColor,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -742,8 +745,8 @@ fun TranslatedPageOverlay(
             ) {
                 Column(
                     modifier = Modifier
-                        .widthIn(min = 200.dp, max = 260.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .width(264.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -818,7 +821,7 @@ fun TranslatedPageOverlay(
                             Modifier.liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape)
                         },
                     ),
-                shape = if (detailExpanded) MaterialTheme.shapes.large else CircleShape,
+                shape = if (detailExpanded) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else CircleShape,
                 color = if (detailExpanded) cardColor else Color.Transparent,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -827,19 +830,28 @@ fun TranslatedPageOverlay(
                 if (detailExpanded) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = 280.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                            .width(264.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = if (engineLabel != null) {
-                                "译：$engineLabel"
-                            } else {
-                                "译图"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(28.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = engineLabel ?: "译图",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Close,
+                                contentDescription = "收起",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                         if (diagnostics != null) {
                             Text(
                                 text = diagnostics,
@@ -847,50 +859,60 @@ fun TranslatedPageOverlay(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = "长按画面看对侧，松手恢复；右上角按钮切换原图/译图",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
                                 onClick = {
                                     onControlTap()
                                     detailExpanded = false
                                     onRetry()
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.weight(1f).height(40.dp),
                             ) {
-                                Text("重新翻译")
-                            }
-                            // p43 整章预译入口放详情里，不占画面。
-                            if (pretranslateRunning) {
-                                TextButton(
-                                    onClick = {
-                                        onControlTap()
-                                        onCancelPretranslate()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                ) {
-                                    Text("取消预译")
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "重新翻译",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                    )
                                 }
-                            } else {
-                                TextButton(
-                                    onClick = {
-                                        onControlTap()
+                            }
+                            Surface(
+                                onClick = {
+                                    onControlTap()
+                                    if (pretranslateRunning) {
+                                        onCancelPretranslate()
+                                    } else {
                                         detailExpanded = false
                                         onPretranslateChapter()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                ) {
-                                    Text("预译本章")
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.weight(1f).height(40.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (pretranslateRunning) "取消预译" else "预译本章",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
-                            Text(
-                                text = "点卡片收起",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 } else {
@@ -936,7 +958,7 @@ fun TranslatedPageOverlay(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
-                        horizontal = 10.dp, vertical = 6.dp),
+                        horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
