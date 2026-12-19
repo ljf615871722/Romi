@@ -144,8 +144,8 @@ internal object GlassTokens {
     // 4.7.22 底栏磨砂调参（spec 20261216 第一步）：blur 8->18dp、
     // tint alpha 0.4->0.6，让底栏后面的密集文字糊成色块不抢字；
     // 顶栏胶囊/书架胶囊各自传显式 TopBarCapsuleBlur，不受本组影响。
-    val LiquidGlassTintAlpha = 0.6f
-    val LiquidGlassBlur = 18.dp
+    val LiquidGlassTintAlpha = 0.25f
+    val LiquidGlassBlur = 40.dp
     val LiquidGlassLens = 24.dp
     // SDK<33 或无采样源时液体玻璃降级面统一不透明度，
     // 与弹窗/菜单 0.96 对齐防透字（4.7.28 起口径）。
