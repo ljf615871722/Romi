@@ -69,6 +69,7 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -136,8 +137,12 @@ val LocalGlassBackdrop: ProvidableCompositionLocal<Backdrop?> =
 /** 各 tab 屏 content 区录制入口：无主页 backdrop 时原样返回。 */
 @Composable
 fun Modifier.glassContentBackdrop(): Modifier {
-    val backdrop = LocalGlassContentBackdrop.current ?: return this
-    return this.layerBackdrop(backdrop)
+    val backdrop = LocalGlassContentBackdrop.current
+    val haze = LocalGlassHazeState.current
+    var m: Modifier = this
+    if (backdrop != null) m = m.layerBackdrop(backdrop)
+    if (haze != null) m = m.hazeSource(haze)
+    return m
 }
 
 /** 只许包各屏 Scaffold 的 topBar 槽内容（记录层外 overlay）。 */

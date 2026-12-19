@@ -290,6 +290,7 @@ fun HomeScreen() {
     }
     // p65 菜单 overlay 宿主：根层渲染、记录层外采 contentBackdrop。
     val glassMenuHost = rememberGlassMenuHost()
+    val homeHazeState = rememberGlassHazeState()
 
     if (tabletUi) {
         NavigationSuiteScaffold(
@@ -307,6 +308,7 @@ fun HomeScreen() {
             Box(modifier = Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
+                    LocalGlassHazeState provides homeHazeState,
                     LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()
@@ -335,6 +337,7 @@ fun HomeScreen() {
             ) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
+                    LocalGlassHazeState provides homeHazeState,
                     LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()

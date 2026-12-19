@@ -202,21 +202,20 @@ fun AppBar(
     // 闪退（4.6.98）结构上不可能再发生。无 Kyant 时回落 Haze
     // 旧路（详情/图源等未迁屏自传 hazeState），再无则实色。
     val glassBackdrop = LocalGlassBackdrop.current
-    val effectiveHazeState =
-        if (glassBackdrop == null) hazeState ?: LocalGlassHazeState.current else null
+    val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
     val hasGlass = glassBackdrop != null || effectiveHazeState != null
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Column(
         modifier = modifier.then(
             when {
+                effectiveHazeState != null ->
+                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 glassBackdrop != null -> Modifier.glassTopBar(
                     glassBackdrop,
                     tint = surfaceColor,
                     isLightTheme = isLightTheme,
                 )
-                effectiveHazeState != null ->
-                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)
             },
         ),
