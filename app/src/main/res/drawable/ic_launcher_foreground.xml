@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动图标前景层：v3 折角 F（Boss 2026-12-05 定稿），米白 F + 右上角紫蓝折角，墨黑底，432×432 位图。背景为同色墨黑，保证任意桌面遮罩形状下都是墨黑。 -->
+<!-- 岚漫 Romi 启动图标前景层：奶白少女侧脸剪影 + 发间小玫瑰 + 爱心气泡（品牌最终版 LOGO），
+     透明底，居中落在自适应图标安全区内。 -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/ic_launcher_foreground_bitmap"
     android:gravity="fill" />

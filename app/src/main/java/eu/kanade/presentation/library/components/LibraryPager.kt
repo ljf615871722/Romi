@@ -135,7 +135,7 @@ private fun LibraryPagerEmptyScreen(
     onGlobalSearchClicked: () -> Unit,
 ) {
     val msg = when {
-        !searchQuery.isNullOrEmpty() -> MR.strings.no_results_found
+        !searchQuery.isNullOrEmpty() -> MR.strings.library_search_no_results
         hasActiveFilters -> MR.strings.error_no_match
         else -> MR.strings.information_no_manga_category
     }

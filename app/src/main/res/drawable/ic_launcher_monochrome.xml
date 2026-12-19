@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 主题图标单色层（monochrome）：透明底上的白色 F 剪影（折角并入剪影），Android 13+ 由系统按主题色染色。 -->
+<!-- 主题图标单色层（monochrome）：透明底上的白色少女剪影 + 爱心气泡（爱心镂空），Android 13+ 由系统按主题色染色。 -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/ic_launcher_monochrome_bitmap"
     android:gravity="fill" />

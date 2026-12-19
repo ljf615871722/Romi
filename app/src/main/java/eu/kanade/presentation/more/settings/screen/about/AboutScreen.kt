@@ -296,7 +296,7 @@ fun getVersionName(withBuildDate: Boolean): String {
             }
         }
         else -> {
-            val channel = if (isFossBuildType) "枫漫 FOSS" else "枫漫 稳定版"
+            val channel = if (isFossBuildType) "岚漫 Romi FOSS" else "岚漫 Romi 稳定版"
             "$channel v${BuildConfig.VERSION_NAME}".let {
                 if (withBuildDate) {
                     "$it (${getFormattedBuildTime()})"

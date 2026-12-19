@@ -1,34 +1,44 @@
 <div align="center">
 
 <a href="https://github.com/ljf615871722/fengman/releases">
-    <img src="./.github/assets/logo.png" alt="枫漫 logo" title="枫漫 logo" width="80"/>
+    <img src="./.github/assets/logo.png" alt="岚漫 Romi logo" title="岚漫 Romi logo" width="80"/>
 </a>
 
-# 枫漫
+# 岚漫 Romi
 
-### 为大书库和日漫阅读打磨的个人漫画阅读器
+### 雾里有玫瑰，漫里有心动。
 
-基于 Mihon v0.21.3 的个人 fork，界面与功能按自己的使用习惯持续改。
+雾玫瑰色的日漫小屋：基于 Mihon v0.21.3 的个人漫画阅读器 fork，界面与功能按自己的使用习惯持续改。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-0877d2)](./LICENSE)
 [![Release](https://img.shields.io/github/v/release/ljf615871722/fengman?label=Release)](https://github.com/ljf615871722/fengman/releases)
 
 </div>
 
+## 品牌语言
+
+岚漫 / Romi 的整套品牌语言（名称释义、品牌主张、语气语调、文案示例、视觉语言、模块命名、应用商店文案）见 [docs/brand/index.html](./docs/brand/index.html)，最终版 LOGO 见 [docs/brand/assets/anime-app-logo-final.jpg](./docs/brand/assets/anime-app-logo-final.jpg)。
+
+- **名称**：岚漫 / Romi（Rose + Manga）。岚是山岚雾气，漫是漫画，Romi 像一个可以悄悄分享秘密的朋友。
+- **主张**：雾里有玫瑰，漫里有心动。
+- **定位**：雾玫瑰色的日漫小屋；温柔 · 微醺 · 私语 · 不打扰。
+- **主色**：雾玫瑰 `#EFA9AB`、奶白 `#FDF0DD`、深梅紫 `#884862`、墨梅紫 `#4A2538`、雾面浅粉 `#F7DEDC`。
+- **模块语言**：书架 → 花房、追更 → 等花开、阅读历史 → 走过的雾、分类发现 → 漫游。
+
 ## 这是什么
 
-枫漫是 Mihon 的个人 fork。Mihon 原有的本地阅读、条漫、多种阅读模式与方向、分类书架、定时更新、亮色 / 暗色主题、本地备份、追踪器（MangaBaka、MyAnimeList、AniList、Kitsu、MangaUpdates、Shikimori、Bangumi、Hikka）等功能都保留，在此之上针对两件事做了大量改动：**管好一个 2000+ 本的书库**，和**把日漫直接翻译在图上看**。
+岚漫 Romi 是 Mihon 的个人 fork。Mihon 原有的本地阅读、条漫、多种阅读模式与方向、分类书架、定时更新、亮色 / 暗色主题、本地备份、追踪器（MangaBaka、MyAnimeList、AniList、Kitsu、MangaUpdates、Shikimori、Bangumi、Hikka）等功能都保留，在此之上针对两件事做了大量改动：**管好一个 2000+ 本的书库**，和**把日漫直接翻译在图上看**。
 
 ## 特点
 
-### 书架：按作者找书，不用打字
+### 花房：按作者找书，不用打字
 
 - 书架按作者分组：分组可设**中文备注名**、罗马音副标题，封面认人、从书跳作者、置顶 / 最近。
 - 作者页、全局搜索、组内筛选、A–Z 索引；中文别名查库、标题本地翻译（ML Kit 离线）。
 - 书架显示模式：紧凑网格 / 舒适网格 / 仅封面 / 列表。
 - 全局搜索跨源合并去重，带搜索历史、源状态角标，筛选即时生效。
 - 详情页相关推荐、封面取色主题、订阅 Feed、更新列表按来源分组。
-- 界面标签全部使用中文。
+- 界面标签全部使用中文；追更列表叫「等花开」，历史叫「走过的雾」，逛分类叫「漫游」。
 
 ### 日漫翻译：译文直接嵌进图里
 
@@ -43,7 +53,7 @@
 
 - **智能背景**：背景色跟着当前页走，白页白底、黑页黑底，上下空档与页面同色，不再是刺眼的大黑边；也可手动选黑 / 灰 / 白 / 自动。
 - 高清阅读器（可开关）、章节缓存 TTL、WebView 修复。
-- 液态玻璃顶栏真模糊，卡片、弹窗、底栏磨砂。
+- 液态玻璃顶栏真模糊，卡片、弹窗、底栏磨砂；雾玫瑰主色，奶油实色内容层。
 - 「我的二维码」：更多页可查看作者的收款二维码，喜欢的话请杯咖啡。
 
 ## 下载安装
@@ -54,13 +64,13 @@
 
 ## 扩展源
 
-枫漫没有内置扩展商店，扩展仓库地址需手动添加一次：
+岚漫 Romi 没有内置扩展商店，扩展仓库地址需手动添加一次：
 
 ```
 https://github.com/keiyoushi/extensions/raw/repo/index.pb
 ```
 
-添加方法：浏览 → 扩展 → 添加仓库，粘贴上面的地址，然后搜索安装需要的扩展。扩展由用户自行选择安装。
+添加方法：漫游 → 插件 → 添加仓库，粘贴上面的地址，然后搜索安装需要的扩展。扩展由用户自行选择安装。
 
 ## 说明
 
@@ -73,7 +83,7 @@ https://github.com/keiyoushi/extensions/raw/repo/index.pb
 
 ## License
 
-This fork (the "Fengman" fork) is distributed under the **GNU General Public License v3.0**.
+This fork (the "Fengman" fork, branded 岚漫 Romi) is distributed under the **GNU General Public License v3.0**.
 See [LICENSE](./LICENSE) and [NOTICE](./NOTICE) for the full terms and attribution.
 
 <pre>

@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>岚漫 Romi · 品牌语言手册</title>
+<style>
+  :root{
+    --rose:#EFA9AB;          /* 雾玫瑰 · 主色 */
+    --rose-soft:#F7DEDC;     /* 雾玫瑰浅 */
+    --rose-mist:#FBF1EE;     /* 雾面底 */
+    --cream:#FDF0DD;         /* 奶白 */
+    --plum:#884862;          /* 深梅紫 */
+    --plum-deep:#4A2538;     /* 深梅紫 · 文字 */
+    --plum-ink:#2E1622;      /* 墨紫 */
+    --line:#EBC9C8;
+    --white:#FFFFFF;
+    --radius:22px;
+    --max:1080px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    color:var(--plum-deep);
+    background:
+      radial-gradient(1200px 600px at 85% -10%, #F9DAD8 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 30%, #FBE7E3 0%, transparent 55%),
+      var(--rose-mist);
+    line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 28px;}
+  a{color:var(--plum);text-decoration:none;}
+
+  /* ---------- 顶部导航 ---------- */
+  nav{
+    position:sticky;top:0;z-index:20;
+    backdrop-filter:blur(14px);
+    background:rgba(251,241,238,.82);
+    border-bottom:1px solid var(--line);
+  }
+  nav .wrap{display:flex;align-items:center;gap:22px;height:60px;font-size:14px;}
+  nav .brand{font-weight:800;letter-spacing:.06em;color:var(--plum-deep);margin-right:auto;}
+  nav .brand span{color:var(--plum);font-weight:600;margin-left:6px;letter-spacing:.12em;}
+  nav a.link{color:#8A5B6B;padding:6px 2px;border-bottom:2px solid transparent;transition:.2s;}
+  nav a.link:hover{color:var(--plum-deep);border-color:var(--rose);}
+
+  /* ---------- 封面 ---------- */
+  header.cover{
+    padding:78px 0 70px;
+    display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center;
+  }
+  .kicker{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12px;letter-spacing:.24em;color:var(--plum);
+    background:rgba(239,169,171,.18);
+    border:1px solid rgba(136,72,98,.16);
+    padding:6px 14px;border-radius:999px;margin-bottom:22px;
+  }
+  h1{
+    font-size:66px;line-height:1.1;letter-spacing:.04em;font-weight:800;color:var(--plum-ink);
+    margin-bottom:8px;
+  }
+  h1 em{font-style:normal;color:var(--plum);}
+  .en-name{
+    font-family:"Quicksand","Avenir Next","Trebuchet MS",sans-serif;
+    font-size:30px;letter-spacing:.32em;text-transform:uppercase;color:var(--plum);
+    font-weight:700;margin-bottom:26px;
+  }
+  .slogan{font-size:22px;font-weight:700;color:var(--plum-deep);margin-bottom:12px;letter-spacing:.04em;}
+  .slogan-sub{font-size:15px;color:#8A5B6B;margin-bottom:30px;}
+  .tags{display:flex;flex-wrap:wrap;gap:10px;}
+  .tag{
+    font-size:13px;padding:6px 14px;border-radius:999px;
+    background:var(--white);border:1px solid var(--line);color:var(--plum);
+  }
+  .cover-art{
+    position:relative;display:flex;justify-content:center;align-items:center;
+  }
+  .cover-art::before{
+    content:"";position:absolute;width:78%;height:78%;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #F7C9C8, var(--rose) 70%);
+    filter:blur(4px);opacity:.55;
+  }
+  .cover-art img{
+    position:relative;width:100%;max-width:380px;border-radius:34%;
+    box-shadow:0 30px 60px -22px rgba(74,37,56,.45), 0 0 0 8px rgba(255,255,255,.5);
+  }
+
+  /* ---------- 通用区块 ---------- */
+  section{padding:56px 0;border-top:1px solid var(--line);}
+  .sec-head{display:flex;align-items:baseline;gap:16px;margin-bottom:12px;}
+  .sec-num{
+    font-family:"Quicksand","Avenir Next",sans-serif;
+    font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--rose);
+    background:var(--plum);padding:3px 10px;border-radius:8px;color:var(--cream);
+  }
+  h2{font-size:30px;letter-spacing:.04em;color:var(--plum-ink);font-weight:800;}
+  .lead{font-size:15px;color:#7C5262;margin-bottom:30px;max-width:760px;}
+
+  .grid{display:grid;gap:18px;}
+  .g2{grid-template-columns:repeat(2,1fr);}
+  .g3{grid-template-columns:repeat(3,1fr);}
+  .g4{grid-template-columns:repeat(4,1fr);}
+
+  .card{
+    background:rgba(255,255,255,.72);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:24px 24px 22px;
+    box-shadow:0 10px 26px -20px rgba(74,37,56,.35);
+  }
+  .card h3{font-size:17px;color:var(--plum-ink);margin-bottom:8px;letter-spacing:.03em;}
+  .card p{font-size:14px;color:#6F4858;}
+  .card .mini{font-size:12px;letter-spacing:.14em;color:var(--plum);font-weight:700;margin-bottom:8px;display:block;}
+
+  /* 名称释义 */
+  .name-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:22px;}
+  .name-card{
+    background:var(--white);border:1px solid var(--line);border-radius:var(--radius);
+    padding:26px;text-align:center;position:relative;overflow:hidden;
+  }
+  .name-card::after{
+    content:"";position:absolute;right:-30px;bottom:-30px;width:110px;height:110px;border-radius:50%;
+    background:radial-gradient(circle,#F7D3D1,transparent 70%);
+  }
+  .name-card .big{font-size:44px;font-weight:800;color:var(--plum-ink);line-height:1.15;letter-spacing:.06em;}
+  .name-card .en{
+    font-family:"Quicksand","Avenir Next",sans-serif;font-size:15px;letter-spacing:.26em;
+    color:var(--plum);font-weight:700;margin:6px 0 12px;
+  }
+  .name-card p{font-size:13.5px;color:#7C5262;position:relative;z-index:1;}
+
+  /* 主张 */
+  .claim{
+    background:linear-gradient(135deg,var(--plum) 0%, #6B3550 100%);
+    color:var(--cream);border-radius:28px;padding:44px 46px;position:relative;overflow:hidden;
+  }
+  .claim::before,.claim::after{
+    content:"";position:absolute;border-radius:50%;background:rgba(239,169,171,.22);
+  }
+  .claim::before{width:260px;height:260px;right:-70px;top:-90px;}
+  .claim::after{width:170px;height:170px;right:110px;bottom:-90px;background:rgba(253,240,221,.10);}
+  .claim .q{font-size:34px;font-weight:800;letter-spacing:.06em;line-height:1.35;position:relative;z-index:1;}
+  .claim .q small{display:block;font-size:15px;font-weight:500;letter-spacing:.16em;opacity:.8;margin-top:14px;}
+  .claim .alts{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;position:relative;z-index:1;}
+  .claim .alts span{
+    font-size:13px;padding:5px 13px;border-radius:999px;
+    border:1px solid rgba(253,240,221,.32);color:rgba(253,240,221,.92);
+  }
+
+  /* 语气 Do / Don't */
+  .dd{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .dd .do,.dd .dont{border-radius:var(--radius);padding:24px;border:1px solid var(--line);}
+  .dd .do{background:#FFF8F3;}
+  .dd .dont{background:#F8ECEC;}
+  .dd h3{font-size:16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .do .dot{background:#7FAE8B;}
+  .dont .dot{background:#C56B72;}
+  .dd ul{list-style:none;font-size:14px;color:#6F4858;}
+  .dd li{padding:6px 0 6px 18px;position:relative;}
+  .dd li::before{content:"";position:absolute;left:0;top:14px;width:7px;height:2px;border-radius:2px;background:currentColor;opacity:.5;}
+
+  .wordbank{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+  .word{font-size:13px;padding:5px 12px;border-radius:999px;background:rgba(239,169,171,.16);color:var(--plum);border:1px solid rgba(136,72,98,.12);}
+  .word.no{background:rgba(136,72,98,.06);color:#9A7A86;text-decoration:line-through;border-color:transparent;}
+
+  /* 文案示例 */
+  .copy-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;}
+  .copy{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:18px 20px;}
+  .copy .scene{font-size:12px;letter-spacing:.12em;color:var(--rose);font-weight:700;margin-bottom:6px;}
+  .copy .txt{font-size:15px;color:var(--plum-ink);font-weight:600;}
+  .copy .note{font-size:12.5px;color:#8A6B78;margin-top:6px;font-weight:400;}
+
+  /* 色板 */
+  .swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:26px;}
+  .sw{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--white);}
+  .sw .chip{height:96px;}
+  .sw .meta{padding:12px 14px 14px;font-size:12.5px;color:#7C5262;}
+  .sw .meta b{display:block;font-size:14px;color:var(--plum-ink);margin-bottom:2px;}
+  .sw .meta code{font-family:"Quicksand","Avenir Next",monospace;letter-spacing:.06em;color:var(--plum);}
+
+  /* 字体 */
+  .type-row{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .type-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);padding:24px;}
+  .type-card .label{font-size:12px;letter-spacing:.16em;color:var(--rose);font-weight:700;margin-bottom:10px;}
+  .type-card .sample-cn{font-size:30px;font-weight:800;color:var(--plum-ink);letter-spacing:.06em;}
+  .type-card .sample-en{font-family:"Quicksand","Avenir Next",sans-serif;font-size:26px;font-weight:700;letter-spacing:.22em;color:var(--plum);margin-top:6px;}
+  .type-card p{font-size:13px;color:#7C5262;margin-top:10px;}
+
+  /* 图形语言 */
+  .graphics{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+  .gfx{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);padding:20px;text-align:center;}
+  .gfx .shape{height:74px;display:flex;align-items:center;justify-content:center;margin-bottom:10px;}
+  .gfx h4{font-size:14.5px;color:var(--plum-ink);margin-bottom:4px;}
+  .gfx p{font-size:12.5px;color:#8A6B78;}
+
+  /* LOGO 使用 */
+  .logo-rules{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;align-items:stretch;}
+  .logo-box{
+    background:var(--white);border:1px solid var(--line);border-radius:var(--radius);
+    padding:26px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;
+  }
+  .logo-box img{width:190px;border-radius:34%;box-shadow:0 18px 34px -20px rgba(74,37,56,.45);}
+  .logo-box .wordmark{font-size:30px;font-weight:800;letter-spacing:.12em;color:var(--plum-ink);}
+  .logo-box .wordmark small{font-family:"Quicksand",sans-serif;font-size:14px;letter-spacing:.3em;color:var(--plum);display:block;margin-top:2px;font-weight:700;}
+  .logo-box .cap{font-size:12.5px;color:#8A6B78;}
+  .rules-list{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);padding:24px 26px;}
+  .rules-list h4{font-size:15px;color:var(--plum-ink);margin-bottom:10px;}
+  .rules-list ul{list-style:none;font-size:14px;color:#6F4858;}
+  .rules-list li{padding:5px 0 5px 18px;position:relative;}
+  .rules-list li::before{content:"";position:absolute;left:0;top:14px;width:7px;height:7px;border-radius:50%;background:var(--rose);}
+
+  /* 模块命名 */
+  table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;background:var(--white);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}
+  th,td{padding:13px 18px;text-align:left;border-bottom:1px solid #F3E2E1;}
+  th{background:rgba(239,169,171,.16);color:var(--plum);font-size:12.5px;letter-spacing:.12em;font-weight:700;}
+  tr:last-child td{border-bottom:none;}
+  td b{color:var(--plum-ink);}
+  td span{color:#8A6B78;font-size:13px;}
+
+  /* 商店文案 */
+  .store{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .store .card p{font-size:14px;line-height:1.9;}
+  .store .card p b{color:var(--plum-ink);}
+
+  footer{
+    padding:46px 0 60px;border-top:1px solid var(--line);text-align:center;
+    font-size:13px;color:#9A7A86;
+  }
+  footer .mark{font-weight:800;letter-spacing:.14em;color:var(--plum);font-size:15px;margin-bottom:6px;}
+
+  @media (max-width:860px){
+    header.cover{grid-template-columns:1fr;gap:34px;padding:48px 0 44px;}
+    h1{font-size:48px;}
+    .g3,.g4,.swatches,.graphics{grid-template-columns:repeat(2,1fr);}
+    .name-grid,.dd,.copy-grid,.type-row,.logo-rules,.store,.g2{grid-template-columns:1fr;}
+    nav .wrap{overflow-x:auto;gap:16px;}
+    nav a.link{white-space:nowrap;}
+  }
+  @media print{
+    nav{display:none;}
+    body{background:#fff;}
+    section{break-inside:avoid;}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <div class="brand">岚漫<span>ROMI</span></div>
+    <a class="link" href="#core">品牌核心</a>
+    <a class="link" href="#claim">品牌主张</a>
+    <a class="link" href="#voice">语气语调</a>
+    <a class="link" href="#copy">文案示例</a>
+    <a class="link" href="#visual">视觉语言</a>
+    <a class="link" href="#modules">模块命名</a>
+    <a class="link" href="#store">商店文案</a>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <!-- ================= 封面 ================= -->
+  <header class="cover">
+    <div>
+      <div class="kicker">BRAND LANGUAGE · 品牌语言手册 V1.0</div>
+      <h1>岚<em>漫</em></h1>
+      <div class="en-name">Romi</div>
+      <div class="slogan">雾里有玫瑰，漫里有心动。</div>
+      <div class="slogan-sub">一个藏在雾玫瑰色里的小小漫画世界，翻开一页，心动一页。</div>
+      <div class="tags">
+        <span class="tag">日漫阅读</span>
+        <span class="tag">雾玫瑰色系</span>
+        <span class="tag">私密小空间</span>
+        <span class="tag">温柔微醺</span>
+        <span class="tag">少女心事</span>
+      </div>
+    </div>
+    <div class="cover-art">
+      <img src="assets/anime-app-logo-final.jpg" alt="岚漫 Romi 应用图标">
+    </div>
+  </header>
+
+  <!-- ================= 01 品牌核心 ================= -->
+  <section id="core">
+    <div class="sec-head"><span class="sec-num">01</span><h2>品牌核心</h2></div>
+    <p class="lead">岚漫 / Romi 是一个以日漫阅读为核心、以雾玫瑰色为识别符号的漫画 App。名字里有山岚的朦胧，也有漫画的轻盈；英文 Romi 取自 Rose + Manga，读起来像一个可以悄悄分享秘密的朋友。</p>
+
+    <div class="name-grid">
+      <div class="name-card">
+        <div class="big">岚</div>
+        <div class="en">LAN · MIST</div>
+        <p>山间雾气，对应 LOGO 的雾玫瑰主色。是朦胧、是氛围，也是"只有自己知道"的私密感。</p>
+      </div>
+      <div class="name-card">
+        <div class="big">漫</div>
+        <div class="en">MAN · MANGA</div>
+        <p>漫画、漫游、漫不经心。直接点明产品属性：一个用来读日漫的地方。</p>
+      </div>
+      <div class="name-card">
+        <div class="big">Romi</div>
+        <div class="en">ROSE + MANGA</div>
+        <p>4 个字母，好念好记。Rose 是发间那朵小玫瑰，Manga 是漫画，拼起来像一个温柔的名字。</p>
+      </div>
+    </div>
+
+    <div class="grid g4">
+      <div class="card"><span class="mini">定位</span><h3>雾玫瑰色日漫小屋</h3><p>不是货架式的大卖场，而是女生和二次元爱好者愿意反复回来的私藏小房间。</p></div>
+      <div class="card"><span class="mini">个性</span><h3>温柔 · 微醺 · 私语</h3><p>像闺蜜在耳边推荐一部刚看完的漫画，有小心动，但从不冒犯。</p></div>
+      <div class="card"><span class="mini">人群</span><h3>16–30 岁漫迷</h3><p>喜欢日漫、重视氛围与审美、偏好安静不打扰的阅读体验。</p></div>
+      <div class="card"><span class="mini">边界</span><h3>暧昧有度，不低俗</h3><p>可以有心动、微醺、私密感，但表达始终克制、干净、有分寸。</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 02 品牌主张 ================= -->
+  <section id="claim">
+    <div class="sec-head"><span class="sec-num">02</span><h2>品牌主张</h2></div>
+    <p class="lead">主 Slogan 从 LOGO 的三个元素出发：雾玫瑰（岚）、小玫瑰（Rose）、爱心气泡（心动），再用"漫"把它们串起来。</p>
+    <div class="claim">
+      <div class="q">
+        雾里有玫瑰，漫里有心动。
+        <small>LAN MIST · ROSE · HEARTBEAT · MANGA</small>
+      </div>
+      <div class="alts">
+        <span>备选一：翻开一页，心动一页</span>
+        <span>备选二：把心动，藏进雾里</span>
+        <span>备选三：今晚，看一部心动的</span>
+        <span>备选四：雾玫瑰色的漫画小屋</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 语气语调 ================= -->
+  <section id="voice">
+    <div class="sec-head"><span class="sec-num">03</span><h2>语气与语调</h2></div>
+    <p class="lead">岚漫说话像一个温柔、有点小俏皮的朋友：声音轻、句子短、不催促、不喊口号，偶尔留一点没说透的暧昧。</p>
+
+    <div class="grid g4" style="margin-bottom:20px;">
+      <div class="card"><span class="mini">关键词 01</span><h3>轻声</h3><p>短句、低音量，像夜里开着一盏小灯聊天。</p></div>
+      <div class="card"><span class="mini">关键词 02</span><h3>私语</h3><p>用"悄悄""偷偷""只给你"制造专属感。</p></div>
+      <div class="card"><span class="mini">关键词 03</span><h3>微醺</h3><p>允许一点心动和暧昧，但点到为止。</p></div>
+      <div class="card"><span class="mini">关键词 04</span><h3>不打扰</h3><p>不制造焦虑、不催充值、不堆感叹号。</p></div>
+    </div>
+
+    <div class="dd" style="margin-bottom:20px;">
+      <div class="do">
+        <h3><span class="dot"></span>这样说</h3>
+        <ul>
+          <li>像在耳边分享，而不是对着喇叭喊</li>
+          <li>用具体的画面感：雾、玫瑰、夜灯、书页</li>
+          <li>句子短，一句只说一件事</li>
+          <li>称呼用"你"，偶尔用"我们"</li>
+          <li>留白：说完一半，剩下一半交给漫画</li>
+        </ul>
+      </div>
+      <div class="dont">
+        <h3><span class="dot"></span>不这样说</h3>
+        <ul>
+          <li>不要"最全、第一、全网最污、免费看"等叫卖词</li>
+          <li>不要露骨、低俗、擦边球式的描述</li>
+          <li>不要连续感叹号、不要催促式弹窗文案</li>
+          <li>不要油腻的霸总腔或土味情话</li>
+          <li>不要生硬的机器翻译腔和堆砌形容词</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>推荐用词</h3>
+        <div class="wordbank" style="margin-top:10px;">
+          <span class="word">藏</span><span class="word">悄悄</span><span class="word">翻一页</span>
+          <span class="word">雾</span><span class="word">玫瑰</span><span class="word">心动</span>
+          <span class="word">私藏</span><span class="word">今夜</span><span class="word">小房间</span>
+          <span class="word">发间</span><span class="word">微醺</span><span class="word">慢一点</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>避免用词</h3>
+        <div class="wordbank" style="margin-top:10px;">
+          <span class="word no">全网最全</span><span class="word no">第一</span><span class="word no">免费看</span>
+          <span class="word no">色情</span><span class="word no">低俗</span><span class="word no">劲爆</span>
+          <span class="word no">速来</span><span class="word no">限时</span><span class="word no">老司机</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 04 文案示例 ================= -->
+  <section id="copy">
+    <div class="sec-head"><span class="sec-num">04</span><h2>文案示例</h2></div>
+    <p class="lead">同一套语气，落到具体场景里的写法。可以直接给产品、运营和推送使用。</p>
+
+    <div class="copy-grid">
+      <div class="copy"><div class="scene">启动页</div><div class="txt">雾里有玫瑰，漫里有心动。</div><div class="note">主 Slogan，配 LOGO 居中展示。</div></div>
+      <div class="copy"><div class="scene">新手引导</div><div class="txt">把喜欢的漫画，收进你的小房间。</div><div class="note">引导添加书架，弱化"注册"感。</div></div>
+      <div class="copy"><div class="scene">空书架</div><div class="txt">花房还是空的，去挑一朵喜欢的吧。</div><div class="note">空状态按钮：去逛逛。</div></div>
+      <div class="copy"><div class="scene">加载中</div><div class="txt">正在翻开下一页……</div><div class="note">替代"加载中，请稍候"。</div></div>
+      <div class="copy"><div class="scene">搜索无结果</div><div class="txt">雾里没找到这一部，换个关键词试试？</div><div class="note">柔和纠错，不用"搜索失败"。</div></div>
+      <div class="copy"><div class="scene">追更提醒</div><div class="txt">你等的那部，更新了。</div><div class="note">推送标题，克制不打扰。</div></div>
+      <div class="copy"><div class="scene">会员页</div><div class="txt">成为岚友，把心动看得更完整。</div><div class="note">会员称"岚友"，权益叫"岚友特权"。</div></div>
+      <div class="copy"><div class="scene">网络错误</div><div class="txt">信号躲进雾里了，稍等再试一次。</div><div class="note">轻量拟人，不制造焦虑。</div></div>
+      <div class="copy"><div class="scene">阅读结束</div><div class="txt">这一话到这里，下一话还在雾里等你。</div><div class="note">章节末尾引导追更。</div></div>
+      <div class="copy"><div class="scene">晚安推送</div><div class="txt">睡前翻两页，玫瑰就开在发间。</div><div class="note">夜间推送，配柔和的雾玫瑰插图。</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 05 视觉语言 ================= -->
+  <section id="visual">
+    <div class="sec-head"><span class="sec-num">05</span><h2>视觉语言</h2></div>
+    <p class="lead">视觉直接继承最终版 LOGO：雾玫瑰底、奶白剪影、深梅紫点缀，三色平涂、大量留白、圆润柔和，不堆装饰。</p>
+
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#EFA9AB;"></div><div class="meta"><b>雾玫瑰</b><code>#EFA9AB</code><br>主背景 / 主色</div></div>
+      <div class="sw"><div class="chip" style="background:#FDF0DD;"></div><div class="meta"><b>奶白</b><code>#FDF0DD</code><br>剪影 / 卡片 / 文字反白</div></div>
+      <div class="sw"><div class="chip" style="background:#884862;"></div><div class="meta"><b>深梅紫</b><code>#884862</code><br>气泡 / 强调 / 按钮</div></div>
+      <div class="sw"><div class="chip" style="background:#4A2538;"></div><div class="meta"><b>墨梅紫</b><code>#4A2538</code><br>正文 / 标题文字</div></div>
+      <div class="sw"><div class="chip" style="background:#F7DEDC;"></div><div class="meta"><b>雾面浅粉</b><code>#F7DEDC</code><br>页面底 / 次级卡片</div></div>
+    </div>
+
+    <div class="type-row" style="margin-bottom:20px;">
+      <div class="type-card">
+        <div class="label">中文标准字 · 建议</div>
+        <div class="sample-cn">岚漫 · 雾里有玫瑰</div>
+        <p>圆润现代无衬线：思源柔黑 / 阿里巴巴普惠体 / OPPO Sans / HarmonyOS Sans。字重 600–800，字距略松（+4%～8%），避免毛笔古风体和尖锐黑体。</p>
+      </div>
+      <div class="type-card">
+        <div class="label">英文标准字 · 建议</div>
+        <div class="sample-en">ROMI</div>
+        <p>Quicksand / Nunito / Poppins。小写 <b>romi</b> 作主标，全大写 <b>ROMI</b> 作辅助标识，字距拉开（+20% 以上），体现轻盈和空气感。</p>
+      </div>
+    </div>
+
+    <div class="graphics">
+      <div class="gfx">
+        <div class="shape">
+          <svg width="60" height="60" viewBox="0 0 60 60" fill="none"><circle cx="30" cy="30" r="20" stroke="#884862" stroke-width="2.5"/><path d="M30 20c5 4 6 10 2 14s-11 4-14-1 0-11 6-11 8 5 6 9-7 4-9 1" stroke="#C98A93" stroke-width="2.5" stroke-linecap="round"/></svg>
+        </div>
+        <h4>发间小玫瑰</h4><p>品牌第一识别符号，用于加载、空状态、会员标识。</p>
+      </div>
+      <div class="gfx">
+        <div class="shape">
+          <svg width="66" height="60" viewBox="0 0 66 60" fill="none"><path d="M12 8h42a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H30l-10 9v-9h-8a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="#884862"/><path d="M33 33s-9-5.2-9-11a5 5 0 0 1 9-2.8A5 5 0 0 1 42 22c0 5.8-9 11-9 11z" fill="#FDF0DD"/></svg>
+        </div>
+        <h4>爱心气泡</h4><p>代表"心动"和"私语"，用于提示、互动、追更场景。</p>
+      </div>
+      <div class="gfx">
+        <div class="shape">
+          <svg width="60" height="60" viewBox="0 0 60 60" fill="none"><path d="M14 48c6-4 10-8 13-14 2-4 3-9 6-12 2-2 4-4 8-4-1 5-1 9-3 13 4-2 8-3 11-2-3 3-5 6-8 8 3 0 6 1 8 3-4 2-7 4-11 5-6 2-13 3-24 3z" fill="#FDF0DD" stroke="#884862" stroke-width="2"/></svg>
+        </div>
+        <h4>少女侧脸剪影</h4><p>品牌主图形，只用于 LOGO 与启动页，不拆散重绘。</p>
+      </div>
+      <div class="gfx">
+        <div class="shape">
+          <svg width="64" height="56" viewBox="0 0 64 56" fill="none"><rect x="4" y="8" width="56" height="40" rx="12" fill="#F7DEDC"/><circle cx="20" cy="28" r="7" fill="#EFA9AB"/><circle cx="34" cy="28" r="7" fill="#FDF0DD"/><circle cx="48" cy="28" r="7" fill="#884862"/></svg>
+        </div>
+        <h4>圆角与留白</h4><p>卡片圆角 18–24px，页面留白 ≥ 24px，三色平涂不叠渐变。</p>
+      </div>
+    </div>
+
+    <div class="logo-rules" style="margin-top:20px;">
+      <div class="logo-box">
+        <img src="assets/anime-app-logo-final.jpg" alt="岚漫图标">
+        <div class="wordmark">岚漫<small>ROMI</small></div>
+        <div class="cap">横版组合：图标在左，中文在右，英文在中文下方；四周留白不小于图标宽度的 1/4。</div>
+      </div>
+      <div class="rules-list">
+        <h4>LOGO 使用规范</h4>
+        <ul>
+          <li>图标保持原始 1:1 比例，不拉伸、不旋转、不加投影和外框</li>
+          <li>只使用雾玫瑰 / 奶白 / 深梅紫三色，不改色、不叠加渐变</li>
+          <li>深色背景上使用奶白剪影版本，浅色背景使用雾玫瑰底版本</li>
+          <li>最小展示尺寸：桌面图标不小于 48px，字标不小于 120px 宽</li>
+          <li>不擅自给少女加五官、给玫瑰加枝叶、给气泡加文字</li>
+          <li>不把图标裁成圆形或圆角矩形以外的不规则形状</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 模块命名 ================= -->
+  <section id="modules">
+    <div class="sec-head"><span class="sec-num">06</span><h2>产品模块语言</h2></div>
+    <p class="lead">把品牌语气延伸到功能命名里：底层仍是大家熟悉的"书架、追更、会员"，但呈现出来更像岚漫自己的房间。</p>
+    <table>
+      <thead><tr><th>功能</th><th>岚漫叫法</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>书架 / 收藏</td><td><b>花房</b></td><td><span>把喜欢的漫画"收进花房"，空状态写"花房还是空的"。</span></td></tr>
+        <tr><td>追更 / 更新提醒</td><td><b>等花开</b></td><td><span>追更列表叫"等花开"，提醒文案"你等的那部，更新了"。</span></td></tr>
+        <tr><td>阅读历史</td><td><b>走过的雾</b></td><td><span>记录读过的章节，语气轻，不像数据报表。</span></td></tr>
+        <tr><td>会员</td><td><b>岚友</b></td><td><span>会员称"岚友"，权益页叫"岚友特权"。</span></td></tr>
+        <tr><td>每日签到</td><td><b>浇花</b></td><td><span>签到成功提示"今天的花开好了"。</span></td></tr>
+        <tr><td>分类 / 发现</td><td><b>漫游</b></td><td><span>逛分类叫"去漫游"，弱化筛选器的工具感。</span></td></tr>
+        <tr><td>评分 / 喜欢</td><td><b>心动</b></td><td><span>点赞或收藏用爱心气泡图标，文案"心动了"。</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ================= 07 商店文案 ================= -->
+  <section id="store">
+    <div class="sec-head"><span class="sec-num">07</span><h2>应用商店文案</h2></div>
+    <p class="lead">商店页是用户第一次听到岚漫说话的地方，保持同一套温柔、克制、有画面感的语气。</p>
+    <div class="store">
+      <div class="card">
+        <h3>名称与副标题</h3>
+        <p><b>岚漫 Romi</b><br><span style="color:#8A6B78;">副标题：雾玫瑰色的日漫小屋</span></p>
+        <h3 style="margin-top:18px;">一句话简介</h3>
+        <p>一个藏在雾玫瑰色里的日漫阅读小房间，翻开一页，心动一页。</p>
+        <h3 style="margin-top:18px;">关键词建议</h3>
+        <p style="font-size:13.5px;color:#6F4858;">日漫、漫画、看漫画、追更、书架、二次元、少女漫、恋爱漫、夜间阅读</p>
+      </div>
+      <div class="card">
+        <h3>商店描述</h3>
+        <p>雾里有玫瑰，漫里有心动。<br>
+        岚漫是一个为日漫爱好者准备的小房间：干净的书架、安静的夜间模式、刚刚好的更新提醒，还有一点藏在爱心气泡里的心动。<br>
+        你可以把喜欢的漫画收进「花房」，把在追的作品放进「等花开」，每天睡前翻两页，让故事陪你到关灯。<br>
+        我们不吵、不催、不打扰，只负责把下一话好好放在你面前。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="mark">岚漫 ROMI</div>
+    雾里有玫瑰，漫里有心动。<br>
+    品牌语言手册 V1.0 · 与最终版 LOGO 配套使用
+  </footer>
+
+</div>
+</body>
+</html>

@@ -26,7 +26,7 @@ import eu.kanade.presentation.theme.FengmanTokens
 import eu.kanade.tachiyomi.R
 
 /**
- * 枫漫品牌头：渐变圆标 + 「枫漫 FENGMAN」品牌行 + 一句 slogan，
+ * 岚漫 Romi 品牌头：渐变圆标 + 「岚漫 ROMI」品牌行 + 一句 slogan，
  * 替代原 Mihon 的 ic_mihon + HorizontalDivider。
  * 公开签名保持不变，调用方零改动。
  */
@@ -49,9 +49,9 @@ fun LogoHeader(
             .padding(top = 24.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Fork: 圆标换成 v3 折角 F（开屏同款矢量），深浅两套底色都适配。
-        // F 本身是米白，只在深底上才看得清：浅色用品牌近黑 #14131A（和启动图标一致），
-        // 深色用 surfaceVariant；再描一圈 outlineVariant，免得深色下圆盘融进背景。
+        // 岚漫 Romi 品牌圆标：开屏同款奶白剪影 + 雾玫瑰爱心气泡。
+        // 深浅两套底色都用品牌墨梅紫 #4A2538，奶白剪影和雾玫瑰气泡都读得清；
+        // 再描一圈 outlineVariant，免得深色下圆盘融进背景。
         // 深浅按当前配色的 background 亮度判断，跟 App 的主题设置走，不跟系统。
         val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
         Box(
@@ -61,7 +61,7 @@ fun LogoHeader(
                 .clip(CircleShape)
                 .background(
                     if (isLight) {
-                        FengmanTokens.BrandInk
+                        FengmanTokens.BrandPlumDeep
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },
@@ -72,20 +72,20 @@ fun LogoHeader(
             Icon(
                 painter = painterResource(R.drawable.ic_fengman_splash),
                 contentDescription = null,
-                // 不传 tint，保留矢量自带的米白 F + 紫蓝折角。
+                // 不传 tint，保留品牌自带的奶白剪影 + 雾玫瑰气泡。
                 tint = Color.Unspecified,
                 modifier = Modifier.size(56.dp),
             )
         }
         Text(
-            text = "枫漫  FENGMAN",
+            text = "岚漫  ROMI",
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 12.dp),
         )
         Text(
-            text = "喜欢的漫画，从这里开始。",
+            text = "雾里有玫瑰，漫里有心动。",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 2.dp),

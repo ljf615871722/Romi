@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 枫漫最终图标：方向 B「分镜窗格」，圆角方遮罩为基准设计。
-     结构照 fengman-v44-full/app/src/main/res/mipmap/ic_launcher.xml 保留，只换图层内容。
-     _a/_b/_c 后缀的三套为备选，当前指向标准命名的 B 三件套。 -->
+<!-- 岚漫 Romi 最终图标：品牌最终版 LOGO（奶白剪影 + 发间小玫瑰 + 爱心气泡），
+     雾玫瑰底，圆角方遮罩为基准设计。 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background"/>
     <foreground android:drawable="@drawable/ic_launcher_foreground"/>

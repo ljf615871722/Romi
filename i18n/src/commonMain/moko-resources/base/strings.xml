@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">枫漫</string>
+    <string name="app_name" translatable="false">岚漫</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>
@@ -793,6 +793,7 @@
     <!-- missing prompt after Compose rewrite #7901 -->
     <string name="no_more_results">No more results</string>
     <string name="no_results_found">No results found</string>
+    <string name="library_search_no_results">Nothing found in the mist, try another keyword?</string>
     <string name="local_source">Local source</string>
     <string name="other_source">Other</string>
     <string name="last_used_source">Last used</string>
@@ -1201,9 +1202,9 @@
     <string name="translation_model_not_ready">Translation model is not ready. Download it over Wi-Fi in reader settings.</string>
     <string name="translation_no_text_found">No Japanese text recognized on this page.</string>
     <string name="translation_page_not_ready">This page has not finished loading yet.</string>
-    <!-- 枫漫 4.7.12: 更多页文案收口 -->
+    <!-- 岚漫 Romi 4.7.12: 更多页文案收口 -->
     <string name="fengman_my_qr_code">My QR code</string>
-    <string name="fengman_qr_support_message">Thanks for your support. Fengman is better because of you. If you enjoy it, scan the code to buy me a coffee.</string>
+    <string name="fengman_qr_support_message">Thanks for your support. Romi is better because of you. If you enjoy it, scan the code to buy me a coffee.</string>
     <string name="fengman_qr_load_failed">Failed to load QR code image</string>
     <string name="fengman_more_section_content">Content</string>
     <string name="fengman_more_section_other">Other</string>

@@ -203,7 +203,7 @@ internal fun GlobalSearchContent(
             if (mergedResults.isEmpty()) {
                 item(key = "merged_empty") {
                     Text(
-                        text = stringResource(MR.strings.no_results_found),
+                        text = stringResource(MR.strings.library_search_no_results),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(MaterialTheme.padding.medium),

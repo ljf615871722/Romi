@@ -98,6 +98,13 @@ object FengmanTokens {
     const val PressAlpha = 0.10f
 
     // ── 品牌与功能色（只有 token 层允许出现固定色值） ──
+    // 岚漫 Romi 品牌语言手册 05 视觉语言：雾玫瑰 / 奶白 / 深梅紫 / 墨梅紫 / 雾面浅粉。
+    // 用于 LOGO、启动页、品牌头图等品牌面；正文与控件仍走上面的无障碍雾玫瑰阶梯。
+    val BrandMistRose = Color(0xFFEFA9AB)
+    val BrandCream = Color(0xFFFDF0DD)
+    val BrandPlum = Color(0xFF884862)
+    val BrandPlumDeep = Color(0xFF4A2538)
+    val BrandMistPink = Color(0xFFF7DEDC)
     val BrandInk = Color(0xFF14131A)
     val CoverPlaceholder = Color(0x1F888888)
     val CoverScrim = Color(0xAA000000)

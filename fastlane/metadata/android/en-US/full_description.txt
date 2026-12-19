@@ -1,9 +1,9 @@
-Features:
-* Read your way with customizable viewing modes, including traditional right-to-left, left-to-right, and long strip for webtoons.
-* Organize your collection into custom categories, see unread badges, and get automatic updates when new chapters drop.
-* Sync your reading progress automatically with popular services like MangaBaka, MyAnimeList, AniList, Kitsu, and more.
-* Download chapters for offline reading and easily back up your entire library and settings for safe keeping or device migration.
-* Enjoy a beautiful Material You interface with full theme customization, including a strict True Dark mode.
-* And much more...
+雾里有玫瑰，漫里有心动。
 
-The developer of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+岚漫是一个为日漫爱好者准备的小房间：干净的书架、安静的夜间模式、刚刚好的更新提醒，还有一点藏在爱心气泡里的心动。
+
+你可以把喜欢的漫画收进「花房」，把在追的作品放进「等花开」，每天睡前翻两页，让故事陪你到关灯。
+
+我们不吵、不催、不打扰，只负责把下一话好好放在你面前。
+
+本应用不托管任何内容，与内容提供方无任何关联。

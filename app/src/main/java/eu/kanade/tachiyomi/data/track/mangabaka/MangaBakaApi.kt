@@ -53,7 +53,7 @@ class MangaBakaApi(
             .header(
                 "User-Agent",
                 buildString {
-                    append("枫漫/v${BuildConfig.VERSION_NAME} ")
+                    append("岚漫/v${BuildConfig.VERSION_NAME} ")
                     append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
                     append("(Android) (https://github.com/mihonapp/mihon)")
                 },
