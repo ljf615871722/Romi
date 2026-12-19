@@ -246,12 +246,7 @@ fun LiquidBottomTabs(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
-                                vibrancy()
                                 blur(GlassTokens.LiquidGlassBlur.toPx())
-                                lens(
-                                    GlassTokens.LiquidGlassLens.toPx(),
-                                    GlassTokens.LiquidGlassLens.toPx(),
-                                )
                             },
                             // 4.7.25：显式关掉 Kyant 默认阴影（首帧 mask 未就绪时会露出
                             // 灰色矩形阴影层，且底栏设计本就不要灰影）。
@@ -317,6 +312,7 @@ fun LiquidBottomTabs(
                                     GlassTokens.BubbleChromaticPress.safeUnit(),
                                     progress,
                                 )
+                                blur(GlassTokens.LiquidGlassBlur.toPx())
                                 bubbleLens(
                                     refractionHeight = lensHeight,
                                     refractionAmount = lensAmount,
