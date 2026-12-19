@@ -283,7 +283,11 @@ fun HomeScreen() {
     // 与底栏共用同一采样源，单 Kyant 引擎，主页 Haze 采样删除。
     // LocalGlassBackdrop 只在各屏 topBar 槽内 provide（见
     // GlassBlur.GlassTopBarBackdrop），content 内读不到。
-    val contentBackdrop = rememberLayerBackdrop()
+    val backdropBackground = MaterialTheme.colorScheme.surface
+    val contentBackdrop = rememberLayerBackdrop {
+        drawRect(backdropBackground)
+        drawContent()
+    }
     // p65 菜单 overlay 宿主：根层渲染、记录层外采 contentBackdrop。
     val glassMenuHost = rememberGlassMenuHost()
 
