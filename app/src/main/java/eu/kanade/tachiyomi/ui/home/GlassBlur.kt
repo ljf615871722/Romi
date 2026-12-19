@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,11 +39,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -509,139 +513,177 @@ private class InsetRoundedShape(
 /** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
 @Composable
 fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
-    // p72 验收修正：overscan 采样 + 内缩裁剪。元素四边各放大
-    // MenuOverscan（28dp），drawBackdrop 采样形用「铺满元素」的
-    // 标准圆角（外圆角 = 内圆角 + overscan，与裁剪形同心），可见
-    // 菜单由 InsetRoundedShape 裁回；blur 18dp 的衰减带落在裁剪
-    // 外，白框/内框无处成形；底边不内缩，底弧与玫瑰描边完整。
-    // 展开/收回只做淡入 + 圆角收拢，绝不 scale 含 drawBackdrop 的
-    // 层——旧版 graphicsLayer 缩放让 Kyant 采样坐标错位，菜单里
-    // 出现封面重影双层（p69 教训）。菜单 tint 色与底栏/胶囊相同，
-    // alpha 单独 0.82/0.86 保字；lens 关（避免边缘再描一圈）。
+    // p73（iOS 液态玻璃菜单动效重做）：旧版把整个 drawBackdrop 层一起做
+    // alpha 淡入 + 宽度重排 + offset 位移，导致：
+    // 1) graphicsLayer alpha < 1 每帧离屏合成采样层 → 展开闪、字发虚；
+    // 2) 宽度动画每帧重排 Column，文字反复重测宽/省略 → 字忽清忽淡；
+    // 3) 裁剪形/采样形跟着宽度变，圆角被压成蛋形 → 四角形变。
+    // 现在：采样层（Column + drawBackdrop）始终按最终尺寸固定铺在右上
+    // 锚点，绝不做 scale，也不做任何 alpha 动画；外层视口只做「尺寸动画」
+    // （宽高 + 固定 22dp 圆角裁剪），从右上按钮位置长出来/缩回去。
+    // 内容宽度首帧即定，不重排；采样坐标固定，无重影/闪烁；圆角恒定不形变。
+    // 底色 1f 厚底，背后页面文字不透出来。
     val progress = remember { Animatable(0f) }
     var displayed by remember { mutableStateOf<List<GlassMenuItem>?>(null) }
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    var elementSize by remember { mutableStateOf(IntSize.Zero) }
+
     LaunchedEffect(host.items) {
-        if (host.items != null) {
-            displayed = host.items
-            progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 300f))
+        val incoming = host.items
+        if (incoming != null) {
+            if (displayed == null) progress.snapTo(0f)
+            displayed = incoming
         } else if (displayed != null) {
-            progress.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 420f))
+            progress.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = 420f))
             displayed = null
+            elementSize = IntSize.Zero
         }
     }
-    val items = displayed ?: return
-    val p = progress.value.coerceIn(0f, 1f)
-    val density = LocalDensity.current
-    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    var rootPos by remember { mutableStateOf(Offset.Zero) }
-    // p68 收回动画期间不拦截返回/点外（scrim 同步）。
+    // 等采样层量出真实高度后再起展开动画，首帧不会闪。
+    LaunchedEffect(host.items, displayed, elementSize) {
+        if (host.items != null && displayed != null && elementSize != IntSize.Zero) {
+            progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 360f))
+        }
+    }
     BackHandler(enabled = host.items != null) { host.dismiss() }
+
+    // 根层常驻，提前量好窗口坐标，展开首帧不会因 rootPos=0 跳位。
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { rootPos = it.positionInWindow() },
     ) {
-        // 点外关闭（透明 scrim，不糊背景、不压暗，同 vivo 菜单）。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = host.items != null,
-                ) { host.dismiss() },
-        )
-        val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
-        val marginPx = with(density) { 8.dp.toPx() }
-        val overscanPx = with(density) { GlassTokens.MenuOverscan.toPx() }
-        val x = (host.anchor.right - rootPos.x - menuWidthPx)
-            .coerceAtLeast(marginPx) - overscanPx
-        val y = host.anchor.bottom - rootPos.y +
-            with(density) { 4.dp.toPx() } - overscanPx
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
-                // p69：只淡入，绝不 scale 含采样的层。
-                .graphicsLayer { alpha = p },
-        ) {
-            // 圆角从 32dp 收拢到 22dp（不放大圆角，避免蛋形）；
-            // 采样形外圆角同步加 overscan，保持内外同心。
-            val cornerDp = lerp(32f, GlassTokens.MenuCornerRadius.value, p).dp
+        val items = displayed
+        if (items != null) {
+            // 点外关闭（透明 scrim，不糊背景、不压暗，同 vivo 菜单）。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = host.items != null,
+                    ) { host.dismiss() },
+            )
+            val p = progress.value.coerceIn(0f, 1f)
+            val density = LocalDensity.current
+            val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+            val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
+            val marginPx = with(density) { 8.dp.toPx() }
+            val overscanPx = with(density) { GlassTokens.MenuOverscan.toPx() }
+            val cornerDp = GlassTokens.MenuCornerRadius
             val cornerPx = with(density) { cornerDp.toPx() }
+            // 起始可见尺寸 = 2 * 圆角，圆角弧度完整不变形。
+            val startVisiblePx = with(density) { GlassTokens.MenuRowHeight.toPx() }
+            val measured = elementSize != IntSize.Zero
+            val targetVisibleHeightPx = if (measured) {
+                (elementSize.height - overscanPx * 2f).coerceAtLeast(startVisiblePx)
+            } else {
+                startVisiblePx
+            }
+            val startHeightPx = minOf(startVisiblePx, targetVisibleHeightPx)
+            // 只动画视口尺寸（不 scale 采样层）：右、上边固定，向左/下展开。
+            val visibleWidthPx = lerp(startVisiblePx, menuWidthPx, p)
+            val visibleHeightPx = lerp(startHeightPx, targetVisibleHeightPx, p)
+            val viewportWidthPx = visibleWidthPx + overscanPx * 2f
+            val viewportHeightPx = visibleHeightPx + overscanPx * 2f
+
+            val anchorRightPx = host.anchor.right - rootPos.x
+            val menuLeftPx = (anchorRightPx - menuWidthPx).coerceAtLeast(marginPx)
+            val visibleRightPx = menuLeftPx + menuWidthPx
+            val visibleTopPx = host.anchor.bottom - rootPos.y +
+                with(density) { 4.dp.toPx() }
+            val viewportX = (visibleRightPx + overscanPx - viewportWidthPx).roundToInt()
+            val viewportY = (visibleTopPx - overscanPx).roundToInt()
+
             val visibleShape = InsetRoundedShape(
                 insetPx = overscanPx,
                 cornerPx = cornerPx,
             )
-            Column(
+            // 外层视口：固定圆角裁剪 + 尺寸动画。裁剪层不含采样/缩放，
+            // 只是把固定尺寸的玻璃采样层从右上角逐步「揭开」。
+            Box(
                 modifier = Modifier
-                    .width(GlassTokens.MenuWidth + GlassTokens.MenuOverscan * 2)
-                    .clip(visibleShape)
-                    .glassDialogSurface(
-                        backdrop = backdrop,
-                        tint = GlassTokens.liquidGlassTintColor(isLightTheme),
-                        isLightTheme = isLightTheme,
-                        shape = visibleShape,
-                        tintAlphaOverride = if (isLightTheme) {
-                            GlassTokens.MenuGlassTintAlphaLight
-                        } else {
-                            GlassTokens.MenuGlassTintAlphaDark
-                        },
-                        blurRadius = GlassTokens.MenuBlur,
-                        lensEnabled = false,
-                        backdropShape = RoundedCornerShape(
-                            cornerDp + GlassTokens.MenuOverscan,
-                        ),
-                        outlineInsetPx = overscanPx,
-                        outlineCornerPx = cornerPx,
+                    .offset { IntOffset(viewportX, viewportY) }
+                    .size(
+                        width = with(density) { viewportWidthPx.toDp() },
+                        height = with(density) { viewportHeightPx.toDp() },
                     )
-                    .padding(
-                        horizontal = GlassTokens.MenuOverscan,
-                        vertical = GlassTokens.MenuOverscan + 4.dp,
-                    ),
+                    .clip(visibleShape),
+                contentAlignment = Alignment.TopEnd,
             ) {
-                items.forEach { item ->
-                    if (item.dividerBefore) {
-                        HorizontalDivider(
-                            // p70 分隔线雾玫瑰发丝，看得出粉。
-                            color = (if (isLightTheme) {
-                                GlassTokens.RosePrimary
-                            } else {
-                                GlassTokens.RosePrimaryDark
-                            }).copy(alpha = 0.28f),
+                // 采样层：全尺寸固定宽高，不随动画重排/缩放/改 alpha。
+                // unbounded 让它在小视口里仍按完整菜单尺寸测量，靠外层 clip
+                // 露出右上角对应区域。
+                Column(
+                    modifier = Modifier
+                        .wrapContentWidth(Alignment.End, unbounded = true)
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .width(GlassTokens.MenuWidth + GlassTokens.MenuOverscan * 2)
+                        .onSizeChanged { elementSize = it }
+                        .glassDialogSurface(
+                            backdrop = backdrop,
+                            tint = GlassTokens.liquidGlassTintColor(isLightTheme),
+                            isLightTheme = isLightTheme,
+                            shape = visibleShape,
+                            tintAlphaOverride = 1f,
+                            blurRadius = GlassTokens.MenuBlur,
+                            lensEnabled = false,
+                            backdropShape = RoundedCornerShape(
+                                cornerDp + GlassTokens.MenuOverscan,
+                            ),
+                            outlineInsetPx = overscanPx,
+                            outlineCornerPx = cornerPx,
                         )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = GlassTokens.MenuRowHeight)
-                            .clickable {
-                                host.dismiss()
-                                item.onClick()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    ) {
-                        item.icon?.let { icon ->
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                // p70 菜单图标雾玫瑰（强调色可见）。
-                                tint = if (isLightTheme) {
-                                    GlassTokens.RoseIconLight
+                        .padding(
+                            horizontal = GlassTokens.MenuOverscan,
+                            vertical = GlassTokens.MenuOverscan + 4.dp,
+                        ),
+                ) {
+                    items.forEach { item ->
+                        if (item.dividerBefore) {
+                            HorizontalDivider(
+                                // p70 分隔线雾玫瑰发丝，看得出粉。
+                                color = (if (isLightTheme) {
+                                    GlassTokens.RosePrimary
                                 } else {
-                                    GlassTokens.RoseIconDark
-                                },
-                                modifier = Modifier.size(19.dp),
+                                    GlassTokens.RosePrimaryDark
+                                }).copy(alpha = 0.28f),
                             )
-                            Spacer(Modifier.width(10.dp))
                         }
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            // p68 长标题单行省略，不换行撑高行。
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = GlassTokens.MenuRowHeight)
+                                .clickable {
+                                    host.dismiss()
+                                    item.onClick()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            item.icon?.let { icon ->
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    // p70 菜单图标雾玫瑰（强调色可见）。
+                                    tint = if (isLightTheme) {
+                                        GlassTokens.RoseIconLight
+                                    } else {
+                                        GlassTokens.RoseIconDark
+                                    },
+                                    modifier = Modifier.size(19.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                // p68 长标题单行省略，不换行撑高行。
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

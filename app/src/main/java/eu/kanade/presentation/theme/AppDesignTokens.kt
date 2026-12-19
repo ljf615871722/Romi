@@ -182,8 +182,8 @@ internal object GlassTokens {
     // overscan 28dp 把 blur 衰减带推出裁剪外，采样形与裁剪形
     // 同心（外圆角 = 内圆角 + overscan），底弧完整。
     // 尺寸收紧贴合内容：宽 188、行高 44（触摸下限）、圆角 22。
-    val MenuGlassTintAlphaLight = 0.82f
-    val MenuGlassTintAlphaDark = 0.86f
+    val MenuGlassTintAlphaLight = 0.96f
+    val MenuGlassTintAlphaDark = 0.96f
     val MenuBlur = 18.dp
     val MenuWidth = 188.dp
     val MenuRowHeight = 44.dp
