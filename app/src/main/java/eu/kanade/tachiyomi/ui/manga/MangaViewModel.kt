@@ -504,17 +504,24 @@ class MangaViewModel(
         val manga = successState?.manga ?: return
         viewModelScope.launch {
             val categories = getCategories()
-            // V4.3: 未分类的新书优先用上次勾选的分类做预选
+            // 新书按作者自动勾同名分类并排最上面；没对上全不勾。
+            // 已收藏的书显示它现在所在的分类。
             val selection = if (manga.favorite) {
                 getMangaCategoryIds(manga)
             } else {
-                libraryPreferences.lastAddedCategoryIds.get()
-                    .mapNotNull { it.toLongOrNull() }
-                    .filter { id -> categories.any { it.id == id } }
+                categories.filter { category ->
+                    val names = splitAuthorNames(category.name)
+                    names.isNotEmpty() && (
+                        names.any { it in splitAuthorNames(manga.author.orEmpty()) } ||
+                            names.any { name -> manga.genre.orEmpty().any { it.trim() == name } } ||
+                            names.any { manga.title.contains(it) }
+                        )
+                }.map { it.id }
             }
+            val ordered = categories.sortedByDescending { it.id in selection }
             dialog.value = Dialog.ChangeCategory(
                 manga = manga,
-                initialSelection = categories.mapAsCheckboxState { it.id in selection },
+                initialSelection = ordered.mapAsCheckboxState { it.id in selection },
             )
         }
     }
