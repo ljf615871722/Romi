@@ -1,3 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动图标背景层：墨黑 #14131A，与 v3 折角 F 图标的底色一致，保证任意桌面遮罩形状下都是墨黑。 -->
-<color xmlns:android="http://schemas.android.com/apk/res/android" android:color="#FF14131A" />
+<color xmlns:android="http://schemas.android.com/apk/res/android" android:color="#FFE9A1A5" />
