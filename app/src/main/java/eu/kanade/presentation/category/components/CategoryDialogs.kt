@@ -408,7 +408,7 @@ fun ChangeCategoryDialog(
                 if (scrollState.maxValue > 0) {
                     CategoryDialogScrollbar(
                         scrollState = scrollState,
-                        modifier = Modifier.align(Alignment.CenterEnd),
+                        modifier = Modifier.align(Alignment.CenterEnd).height(listMaxHeight),
                     )
                 }
             }
@@ -452,8 +452,7 @@ private fun CategoryDialogScrollbar(
     Box(
         modifier = modifier
             .width(20.dp)
-            .fillMaxHeight()
-            .onSizeChanged { viewportHeightPx = it.height.toFloat() }
+                        .onSizeChanged { viewportHeightPx = it.height.toFloat() }
             .draggable(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta ->
