@@ -509,14 +509,23 @@ class MangaViewModel(
             val selection = if (manga.favorite) {
                 getMangaCategoryIds(manga)
             } else {
-                categories.filter { category ->
-                    val names = splitAuthorNames(category.name)
-                    names.isNotEmpty() && (
-                        names.any { it in splitAuthorNames(manga.author.orEmpty()) } ||
-                            names.any { name -> manga.genre.orEmpty().any { it.trim() == name } } ||
-                            names.any { manga.title.contains(it) }
-                        )
-                }.map { it.id }
+                // 优先作者名：书名【社团（作者）】括号里是作者，只勾它；
+                // 括号里对不上分类，再退回作者栏/标签/书名全对。
+                val bracketAuthor = Regex("[\\(（]([^)）]+)[\\)）]")
+                    .find(manga.title)?.groupValues?.getOrNull(1)?.trim()
+                val byAuthor = categories.filter { category ->
+                    bracketAuthor != null && splitAuthorNames(category.name).any { it == bracketAuthor }
+                }
+                (byAuthor.ifEmpty {
+                    categories.filter { category ->
+                        val names = splitAuthorNames(category.name)
+                        names.isNotEmpty() && (
+                            names.any { it in splitAuthorNames(manga.author.orEmpty()) } ||
+                                names.any { name -> manga.genre.orEmpty().any { it.trim() == name } } ||
+                                names.any { manga.title.contains(it) }
+                            )
+                    }
+                }).map { it.id }
             }
             val ordered = categories.sortedByDescending { it.id in selection }
             dialog.value = Dialog.ChangeCategory(
