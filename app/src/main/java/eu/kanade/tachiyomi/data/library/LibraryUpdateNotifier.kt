@@ -169,7 +169,7 @@ class LibraryUpdateNotifier(
         ) {
             setContentTitle(context.pluralStringResource(MR.plurals.notification_update_error, failed, failed))
             setContentText(context.stringResource(MR.strings.action_show_errors))
-            setSmallIcon(R.drawable.ic_fengman_notification)
+            setSmallIcon(R.drawable.ic_romi_notification)
 
             setContentIntent(NotificationReceiver.openErrorLogPendingActivity(context, uri))
         }
@@ -215,7 +215,7 @@ class LibraryUpdateNotifier(
                 }
             }
 
-            setSmallIcon(R.drawable.ic_fengman_notification)
+            setSmallIcon(R.drawable.ic_romi_notification)
             if (summaryIcon != null) {
                 // 新增：摘要通知优先显示漫画封面，加载失败时回退到应用图标。
                 setLargeIcon(summaryIcon)
@@ -254,7 +254,7 @@ class LibraryUpdateNotifier(
             setContentText(description)
             setStyle(NotificationCompat.BigTextStyle().bigText(description))
 
-            setSmallIcon(R.drawable.ic_fengman_notification)
+            setSmallIcon(R.drawable.ic_romi_notification)
 
             if (icon != null) {
                 setLargeIcon(icon)

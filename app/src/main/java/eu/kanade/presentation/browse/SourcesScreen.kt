@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,8 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.BaseSourceItem
-import eu.kanade.presentation.components.FengmanCard
-import eu.kanade.presentation.components.FengmanPillButton
+import eu.kanade.presentation.components.RomiCard
+import eu.kanade.presentation.components.RomiPillButton
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -109,7 +109,7 @@ private fun SourceHeader(
         text = LocaleHelper.getSourceDisplayName(language, context),
         modifier = modifier
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
-        // 枫漫 V4：分组标题改用 titleSmall + 主色，替换 Mihon 遗留的 header（bodyMedium）样式
+        // 岚漫 V4：分组标题改用 titleSmall + 主色，替换 Mihon 遗留的 header（bodyMedium）样式
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
     )
@@ -123,8 +123,8 @@ private fun SourceItem(
     onClickPin: (Source) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范 v1：图源条目 = 奶油实色卡 16dp 圆角 + 淡描边，走设计系统 FengmanCard。
-    FengmanCard(
+    // 岚漫规范 v1：图源条目 = 奶油实色卡 16dp 圆角 + 淡描边，走设计系统 RomiCard。
+    RomiCard(
         modifier = modifier
             .padding(horizontal = 12.dp, vertical = 5.dp)
             .fillMaxWidth(),
@@ -136,8 +136,8 @@ private fun SourceItem(
             onLongClickItem = { onLongClickItem(source) },
             action = {
                 if (source.supportsLatest) {
-                    // 枫漫规范 v1：按钮全圆胶囊，雾玫瑰淡底深玫字。
-                    FengmanPillButton(onClick = { onClickItem(source, Listing.Latest) }) {
+                    // 岚漫规范 v1：按钮全圆胶囊，雾玫瑰淡底深玫字。
+                    RomiPillButton(onClick = { onClickItem(source, Listing.Latest) }) {
                         Text(
                             text = stringResource(MR.strings.latest),
                             style = MaterialTheme.typography.labelLarge,
@@ -163,7 +163,7 @@ private fun SourcePinButton(
     val tint = if (isPinned) {
         MaterialTheme.colorScheme.primary
     } else {
-        // 枫漫 V4：未置顶图标改用 onSurfaceVariant 派生色，保留原有 SECONDARY_ALPHA
+        // 岚漫 V4：未置顶图标改用 onSurfaceVariant 派生色，保留原有 SECONDARY_ALPHA
         MaterialTheme.colorScheme.onSurfaceVariant.copy(
             alpha = SECONDARY_ALPHA,
         )
@@ -185,7 +185,7 @@ fun SourceOptionsDialog(
     onClickDisable: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(text = source.visualName)
         },

@@ -1,7 +1,7 @@
 package eu.kanade.presentation.library
 
 import androidx.compose.foundation.layout.Column
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,7 +31,7 @@ fun DeleteLibraryMangaDialog(
             },
         )
     }
-    FengmanDialog(
+    RomiDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {
             TextButton(onClick = onDismissRequest) {

@@ -2,7 +2,7 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +45,7 @@ fun GroupSortDialog(
         MR.strings.action_sort_random to LibrarySort.Type.Random,
     )
 
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismiss,
         title = {

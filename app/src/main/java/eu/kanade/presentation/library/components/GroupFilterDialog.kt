@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,7 +37,7 @@ fun GroupFilterDialog(
     var unreadOnly by remember { mutableStateOf(initial?.unreadOnly == true) }
     var downloadedOnly by remember { mutableStateOf(initial?.downloadedOnly == true) }
 
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismiss,
         title = { Text(text = "组内筛选") },

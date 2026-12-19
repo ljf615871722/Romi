@@ -28,7 +28,7 @@ class ReleaseServiceImpl(
         val release = withContext(Dispatchers.IO) {
             with(json) {
                 networkService.client
-                    .newCall(GET("https://fengman-update.ljfhappy0921.workers.dev/repos/${arguments.repository}/releases/latest"))
+                    .newCall(GET("https://romi-update.ljfhappy0921.workers.dev/repos/${arguments.repository}/releases/latest"))
                     .awaitSuccess()
                     .parseAs<GithubRelease>()
             }

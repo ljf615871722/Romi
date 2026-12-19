@@ -136,7 +136,7 @@ fun AdaptiveSheet(
                                         0.35f to Color.Transparent,
                                     ),
                                 )
-                                // rim 高光顶边（不再画雾玫瑰发丝线，与 FengmanDialog 统一）。
+                                // rim 高光顶边（不再画雾玫瑰发丝线，与 RomiDialog 统一）。
                                 drawRect(
                                     color = rimColor,
                                     size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
@@ -246,7 +246,7 @@ fun AdaptiveSheet(
                                         0.35f to Color.Transparent,
                                     ),
                                 )
-                                // rim 高光顶边（不再画雾玫瑰发丝线，与 FengmanDialog 统一）。
+                                // rim 高光顶边（不再画雾玫瑰发丝线，与 RomiDialog 统一）。
                                 drawRect(
                                     color = rimColor,
                                     size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),

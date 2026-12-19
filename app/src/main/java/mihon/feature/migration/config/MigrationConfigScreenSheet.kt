@@ -29,7 +29,7 @@ import androidx.compose.ui.util.fastForEach
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AdaptiveSheet
-import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.components.RomiChip
 import mihon.domain.migration.models.MigrationFlag
 import mihon.feature.common.utils.getLabel
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -86,7 +86,7 @@ fun MigrationConfigScreenSheet(
                         .fastFilterNot { it == MigrationFlag.REMOVE_DOWNLOAD }
                         .fastForEach { flag ->
                             val selected = flag in migrationFlags
-                            FengmanChip(
+                            RomiChip(
                                 selected = selected,
                                 onClick = {
                                     preferences.migrationFlags.getAndSet { currentFlags ->

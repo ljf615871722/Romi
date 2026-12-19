@@ -35,7 +35,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 
 /**
- * 枫漫 V4.1 通用信息页：渐变品牌头 + 圆形图标徽标 + 扁平底部按钮。
+ * 岚漫 V4.1 通用信息页：渐变品牌头 + 圆形图标徽标 + 扁平底部按钮。
  * 替代原 Mihon 的裸 Icon + headlineLarge + Hairline 分隔线。
  * 公开签名保持不变，CrashScreen / DebugInfoScreen / SettingsAdvancedScreen 等调用方零改动。
  */
@@ -91,7 +91,7 @@ fun InfoScreen(
                 .fillMaxWidth()
                 .padding(paddingValues),
         ) {
-            // 枫漫品牌化头图。
+            // 岚漫品牌化头图。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

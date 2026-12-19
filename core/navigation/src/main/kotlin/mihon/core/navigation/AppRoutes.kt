@@ -49,7 +49,7 @@ data object UpcomingRoute : NavKey
 data class BrowseSourceRoute(
     val sourceId: Long,
     val listingQuery: String?,
-    // 枫漫 4.7.13：书架“返回《xxx》”重建图源列表页时按内存快照还原原页签/筛选/滚动位置。
+    // 岚漫 4.7.13：书架“返回《xxx》”重建图源列表页时按内存快照还原原页签/筛选/滚动位置。
     val restoreFromSnapshot: Boolean = false,
 ) : NavKey
 
@@ -95,7 +95,7 @@ data object CategoryRoute : NavKey
 @Serializable
 data object DownloadQueueRoute : NavKey
 
-// 枫漫 4.7.12：「更多」原本是 HomeScreen 的顶层 Tab（TopLevelRoute.More），
+// 岚漫 4.7.12：「更多」原本是 HomeScreen 的顶层 Tab（TopLevelRoute.More），
 // 但底栏只有 4 格，进入 More 时 selectedTabIndex 找不到会兜底成 0（误点亮书架）。
 // 现在拆成普通二级页，由根导航 push 进来，返回键/返回箭头直接 pop 回书架。
 @Serializable

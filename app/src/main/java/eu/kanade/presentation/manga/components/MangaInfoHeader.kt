@@ -996,7 +996,7 @@ private fun TagsChip(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    // 枫漫规范 v1：标签芯片用实色奶油容器 + 全圆角，不铺 Material 灰底、不做玻璃、无水波纹。
+    // 岚漫规范 v1：标签芯片用实色奶油容器 + 全圆角，不铺 Material 灰底、不做玻璃、无水波纹。
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
@@ -1025,7 +1025,7 @@ private fun MangaActionButton(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范 v1：动作按钮 = 奶油实色胶囊卡（surfaceContainerLow + 细描边），
+    // 岚漫规范 v1：动作按钮 = 奶油实色胶囊卡（surfaceContainerLow + 细描边），
     // 激活态保持雾玫瑰图标/文字；不做玻璃、不去 Material 灰 ripple（直接无波纹点击）。
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)

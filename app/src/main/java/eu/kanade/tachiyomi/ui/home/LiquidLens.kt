@@ -6,11 +6,11 @@ package eu.kanade.tachiyomi.ui.home
 // Matched to compose-miuix-ui/miuix revision 5c91d5e5, component/liquid/Lens.kt.
 // Adapted from Kyant0/AndroidLiquidGlass — https://github.com/Kyant0/AndroidLiquidGlass (Apache 2.0).
 //
-// 枫漫移植：取自 BiliPai
+// 岚漫移植：取自 BiliPai
 // design-system/src/main/java/com/android/purebilibili/core/ui/effect/LiquidLens.kt
 // （本地检出 HEAD d41c9c4）。lens() 函数体与 AGSL shader 原样保留；改动：
 //   1. 包名改成 eu.kanade.tachiyomi.ui.home；
-//   2. 删了设备温热降阶（BiliPai 的 DeviceThermalBudgetState 模块，枫漫没有；
+//   2. 删了设备温热降阶（BiliPai 的 DeviceThermalBudgetState 模块，岚漫没有；
 //      dock 的 chromaticAberration = 0，色散分支走不到，无行为差别）；
 //      3-tap 快速色散 shader 未移植，需要时从 BiliPai 原文件取；
 //   3. 折射高度钳制与效果缓存两个小工具按行为重写（BiliPai 那两个文件没有
@@ -93,7 +93,7 @@ fun BackdropEffectScope.lens(
     // Keep the same shader and let its mask reach zero continuously instead of
     // replacing the whole effect chain at the track boundary.
     // 移植注：BiliPai 原版在设备温热/省电时把 7-tap 光谱色散降阶为 3-tap
-    // RGB 色散（DeviceThermalBudgetState，BiliPai 自研模块）；枫漫没有该模块，
+    // RGB 色散（DeviceThermalBudgetState，BiliPai 自研模块）；岚漫没有该模块，
     // 且 dock 的 chromaticAberration = 0，色散分支走不到，这里直接用完整色散
     // shader。3-tap 变体见 BiliPai 原文件，需要时再接。
     val dispersionEnabled = chromaticAberration > 0f

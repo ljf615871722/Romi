@@ -3,7 +3,7 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/utils/DampedDragAnimation.kt
  *
- * 枫漫 p59 适配（其余逐行同官方）：包名改到 ui.home.liquid；
+ * 岚漫 p59 适配（其余逐行同官方）：包名改到 ui.home.liquid；
  * kotlin.time.Clock -> android.os.SystemClock.uptimeMillis()（单调时钟，
  * VelocityTracker 要的就是 uptime 口径）；awaitFrame() -> withFrameNanos { }。
  */

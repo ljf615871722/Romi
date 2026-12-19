@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.theme.FengmanTokens
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import tachiyomi.i18n.MR
 
@@ -20,11 +20,11 @@ abstract class ViewerNavigation(
     enum class Action { MENU, FORWARD, BACKWARD }
 
     sealed class NavigationRegion(val nameRes: StringResource, val color: Color) {
-        data object MENU : NavigationRegion(MR.strings.action_menu, FengmanTokens.ReaderZoneMenu)
-        data object PREV : NavigationRegion(MR.strings.nav_zone_prev, FengmanTokens.ReaderZonePrev)
-        data object NEXT : NavigationRegion(MR.strings.nav_zone_next, FengmanTokens.ReaderZoneNext)
-        data object LEFT : NavigationRegion(MR.strings.nav_zone_left, FengmanTokens.ReaderZoneLeft)
-        data object RIGHT : NavigationRegion(MR.strings.nav_zone_right, FengmanTokens.ReaderZoneRight)
+        data object MENU : NavigationRegion(MR.strings.action_menu, RomiTokens.ReaderZoneMenu)
+        data object PREV : NavigationRegion(MR.strings.nav_zone_prev, RomiTokens.ReaderZonePrev)
+        data object NEXT : NavigationRegion(MR.strings.nav_zone_next, RomiTokens.ReaderZoneNext)
+        data object LEFT : NavigationRegion(MR.strings.nav_zone_left, RomiTokens.ReaderZoneLeft)
+        data object RIGHT : NavigationRegion(MR.strings.nav_zone_right, RomiTokens.ReaderZoneRight)
     }
 
     data class Region(

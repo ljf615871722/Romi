@@ -1,6 +1,6 @@
 package mihon.feature.migration.list.components
 
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,7 +16,7 @@ fun MigrationMangaDialog(
     skippedCount: Int,
     onMigrate: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Text(

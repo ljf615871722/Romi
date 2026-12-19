@@ -12,23 +12,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
-import eu.kanade.presentation.theme.FengmanTokens
+import eu.kanade.presentation.theme.RomiTokens
 
 /**
- * 枫漫设计系统 v2：奶油实色卡片。
+ * 岚漫设计系统 v2：奶油实色卡片。
  *
  * 规范 §1：卡片 = surfaceContainerLow 实色 + 16dp 圆角 + 0.5dp 淡描边，
  * 不做玻璃、不叠 M3 灰影。可点击时使用全局雾玫瑰轻按压反馈。
  */
 @Composable
-fun FengmanCard(
+fun RomiCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    shape: Shape = FengmanTokens.Radius.CardShape,
+    shape: Shape = RomiTokens.Radius.CardShape,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant
-        .copy(alpha = FengmanTokens.Border.OutlineAlpha),
-    borderWidth: Dp = FengmanTokens.Border.Hairline,
+        .copy(alpha = RomiTokens.Border.OutlineAlpha),
+    borderWidth: Dp = RomiTokens.Border.Hairline,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val base = modifier

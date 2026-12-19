@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -426,7 +426,7 @@ data object SettingsDataScreen : SearchableSettings {
         var editField by remember { mutableStateOf<String?>(null) }
         var editValue by remember { mutableStateOf("") }
         if (editField != null) {
-            FengmanDialog(
+            RomiDialog(
                 solid = true,
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
@@ -460,7 +460,7 @@ data object SettingsDataScreen : SearchableSettings {
         // p43 缓存上限档位选择（默认 5GB）。
         var showCacheLimit by remember { mutableStateOf(false) }
         if (showCacheLimit) {
-            FengmanDialog(
+            RomiDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
                 onDismissRequest = { showCacheLimit = false },
@@ -510,7 +510,7 @@ data object SettingsDataScreen : SearchableSettings {
         var showLog by remember { mutableStateOf(false) }
         var logText by remember { mutableStateOf("") }
         if (showLog) {
-            FengmanDialog(
+            RomiDialog(
                 solid = true,
                 onDismissRequest = { showLog = false },
                 title = { Text("翻译操作日志") },
@@ -563,7 +563,7 @@ data object SettingsDataScreen : SearchableSettings {
             mutableStateOf<TranslationCacheItem?>(null)
         }
         if (confirmClearAllCache) {
-            FengmanDialog(
+            RomiDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
                 onDismissRequest = { confirmClearAllCache = false },
@@ -596,7 +596,7 @@ data object SettingsDataScreen : SearchableSettings {
             )
         }
         confirmClearMangaCache?.let { item ->
-            FengmanDialog(
+            RomiDialog(
                 // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
                 // 关 tonal 防漂色），长文本才实色。
                 onDismissRequest = { confirmClearMangaCache = null },
@@ -885,7 +885,7 @@ data object SettingsDataScreen : SearchableSettings {
         var authorSelected by remember { mutableStateOf(options.includeAuthor) }
         var artistSelected by remember { mutableStateOf(options.includeArtist) }
 
-        FengmanDialog(
+        RomiDialog(
             solid = true,
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。

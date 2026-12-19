@@ -3,7 +3,7 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTab.kt
  *
- * 枫漫 p59 适配（其余逐行同官方）：包名改到 ui.home.liquid；
+ * 岚漫 p59 适配（其余逐行同官方）：包名改到 ui.home.liquid；
  * com.kyant.shapes.Capsule -> RoundedCornerShape(percent = 50)
  * （免加 shapes 依赖）；graphicsLayer 内变量改名 tabScale 防遮蔽。
  * 新增 LocalLiquidBottomTabShowsBadge：角标只画可见层、不进

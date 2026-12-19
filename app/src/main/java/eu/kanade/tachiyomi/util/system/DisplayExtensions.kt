@@ -7,7 +7,7 @@ import android.os.Build
 import android.view.View
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.TabletUiMode
-import eu.kanade.presentation.theme.isFengmanTwoPane
+import eu.kanade.presentation.theme.isRomiTwoPane
 
 private const val TABLET_UI_REQUIRED_SCREEN_WIDTH_DP = 720
 
@@ -30,7 +30,7 @@ fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
         TabletUiMode.LANDSCAPE -> configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         TabletUiMode.NEVER -> false
     }
-    if (configuration.isFengmanTwoPane() != expected) {
+    if (configuration.isRomiTwoPane() != expected) {
         val overrideConf = Configuration()
         overrideConf.setTo(configuration)
         overrideConf.smallestScreenWidthDp = if (expected) {

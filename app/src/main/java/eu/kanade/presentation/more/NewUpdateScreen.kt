@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +58,7 @@ fun NewUpdateScreen(
     var showSkipDialog by remember { mutableStateOf(false) }
     if (showSkipDialog) {
         val dismiss = { showSkipDialog = false }
-        FengmanDialog(
+        RomiDialog(
             onDismissRequest = dismiss,
             title = { Text(text = stringResource(MR.strings.update_check_skip_title, versionName)) },
             text = { Text(text = stringResource(MR.strings.update_check_skip_message)) },
@@ -137,7 +137,7 @@ fun NewUpdateScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding),
         ) {
-            // 枫漫品牌化头图：渐变背景 + 圆形勾选徽标。
+            // 岚漫品牌化头图：渐变背景 + 圆形勾选徽标。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

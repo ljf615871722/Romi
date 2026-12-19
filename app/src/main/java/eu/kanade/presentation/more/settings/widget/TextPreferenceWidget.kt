@@ -37,7 +37,7 @@ fun TextPreferenceWidget(
                     text = subtitle,
                     modifier = Modifier
                         .padding(horizontal = PrefsHorizontalPadding),
-                    // 枫漫规范 v1：副标题统一 bodyMedium 无衬线（去掉残留宋体），用次要色降级
+                    // 岚漫规范 v1：副标题统一 bodyMedium 无衬线（去掉残留宋体），用次要色降级
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 10,

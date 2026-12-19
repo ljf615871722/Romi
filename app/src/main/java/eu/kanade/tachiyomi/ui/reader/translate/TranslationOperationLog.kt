@@ -39,7 +39,7 @@ class TranslationOperationLog(
     private val writer = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
         ArrayBlockingQueue(512),
-        { r -> Thread(r, "fengman-oplog").apply { isDaemon = true } },
+        { r -> Thread(r, "romi-oplog").apply { isDaemon = true } },
         ThreadPoolExecutor.DiscardPolicy(),
     )
 

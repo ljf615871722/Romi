@@ -40,7 +40,7 @@ fun ReaderBottomBar(
     onClickTranslate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，底栏回半透明
+    // 岚漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，底栏回半透明
     // surface 实色底 + 淡描边平铺卡；图标统一 onSurfaceVariant 保证可读。
     val readerBarColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     val iconColor = MaterialTheme.colorScheme.onSurfaceVariant

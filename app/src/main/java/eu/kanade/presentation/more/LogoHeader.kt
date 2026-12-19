@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.theme.FengmanTokens
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.R
 
 /**
@@ -61,7 +61,7 @@ fun LogoHeader(
                 .clip(CircleShape)
                 .background(
                     if (isLight) {
-                        FengmanTokens.BrandPlumDeep
+                        RomiTokens.BrandPlumDeep
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },
@@ -70,7 +70,7 @@ fun LogoHeader(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_fengman_splash),
+                painter = painterResource(R.drawable.ic_romi_splash),
                 contentDescription = null,
                 // 不传 tint，保留品牌自带的奶白剪影 + 雾玫瑰气泡。
                 tint = Color.Unspecified,

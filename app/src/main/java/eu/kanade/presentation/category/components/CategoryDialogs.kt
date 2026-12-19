@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,7 +71,7 @@ fun CategoryCreateDialog(
     val focusRequester = remember { FocusRequester() }
     val nameAlreadyExists = remember(name) { categories.contains(name) }
 
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -134,7 +134,7 @@ fun CategoryRenameDialog(
     val focusRequester = remember { FocusRequester() }
     val nameAlreadyExists = remember(name) { categories.contains(name) }
 
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -190,7 +190,7 @@ fun CategoryDeleteDialog(
     onDelete: () -> Unit,
     category: String,
 ) {
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -228,7 +228,7 @@ fun ChangeCategoryDialog(
     onCreateCategory: ((String) -> Unit)? = null,
 ) {
     if (initialSelection.isEmpty()) {
-        FengmanDialog(
+        RomiDialog(
             // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
             onDismissRequest = onDismissRequest,
             confirmButton = {
@@ -271,7 +271,7 @@ fun ChangeCategoryDialog(
             createFieldFocusRequester.requestFocus()
         }
     }
-    FengmanDialog(
+    RomiDialog(
         // Fork V4.7 (4.6.34): frosted dialog — container 0.85 over the dim scrim.
         onDismissRequest = onDismissRequest,
         confirmButton = {

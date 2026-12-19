@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import tachiyomi.presentation.core.components.material.padding
 
 /**
- * 枫漫风格分组标题：主色 + SemiBold，下加一条极淡分隔线，
+ * 岚漫风格分组标题：主色 + SemiBold，下加一条极淡分隔线，
  * 替代原 Mihon 的 onSurfaceVariant 裸标题，让更新/历史页的时间分组更清晰。
  * 公开签名保持不变。
  */

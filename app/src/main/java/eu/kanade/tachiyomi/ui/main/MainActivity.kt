@@ -129,7 +129,7 @@ import mihon.domain.database.repository.DatabaseRepository
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
-import eu.kanade.presentation.theme.isFengmanTwoPane
+import eu.kanade.presentation.theme.isRomiTwoPane
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
@@ -630,7 +630,7 @@ class MainActivity : BaseActivity() {
             }
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()
-                navigator.openSettings(twoPane = resources.configuration.isFengmanTwoPane())
+                navigator.openSettings(twoPane = resources.configuration.isRomiTwoPane())
                 null
             }
             // p50 阅读设置直达：打开全局「数据与存储」
@@ -639,7 +639,7 @@ class MainActivity : BaseActivity() {
                 navigator.popToRoot()
                 navigator.openSettings(
                     SettingsDataScreen,
-                    resources.configuration.isFengmanTwoPane(),
+                    resources.configuration.isRomiTwoPane(),
                 )
                 null
             }

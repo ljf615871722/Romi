@@ -29,7 +29,7 @@ import mihon.feature.upcoming.components.calendar.Calendar
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.rounded.FilterList
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -67,7 +67,7 @@ fun UpcomingScreenContent(
         },
         modifier = modifier,
     ) { paddingValues ->
-        if (rememberFengmanTwoPane()) {
+        if (rememberRomiTwoPane()) {
             UpcomingScreenLargeImpl(
                 listState = listState,
                 items = state.items,

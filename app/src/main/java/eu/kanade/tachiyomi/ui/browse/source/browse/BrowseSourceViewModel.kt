@@ -71,7 +71,7 @@ import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
 class BrowseSourceViewModel(
     @Assisted private val sourceId: Long,
     @Assisted listingQuery: String?,
-    // 枫漫 4.7.13：从书架“返回《xxx》”重建本页时为 true，按点漫画前存的快照还原状态。
+    // 岚漫 4.7.13：从书架“返回《xxx》”重建本页时为 true，按点漫画前存的快照还原状态。
     @Assisted private val restoreFromSnapshot: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val sourceManager: SourceManager,

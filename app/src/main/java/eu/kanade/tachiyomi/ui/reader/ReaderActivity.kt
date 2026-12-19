@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
@@ -485,7 +485,7 @@ class ReaderActivity : BaseActivity() {
             }
 
             if (state.isLoadingAdjacentChapter) {
-                FengmanDialog(
+                RomiDialog(
                     onDismissRequest = {},
                     confirmButton = {},
                     text = {

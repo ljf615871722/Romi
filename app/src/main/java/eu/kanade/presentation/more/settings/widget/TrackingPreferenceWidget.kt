@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
-import eu.kanade.presentation.theme.FengmanTokens
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -112,7 +112,7 @@ fun TrackingPreferenceWidget(
                     modifier = Modifier
                         .padding(4.dp)
                         .size(32.dp),
-                    tint = FengmanTokens.StatusSuccess,
+                    tint = RomiTokens.StatusSuccess,
                     contentDescription = stringResource(MR.strings.login_success),
                 )
             }

@@ -28,7 +28,7 @@ fun ReaderTopBar(
     onShare: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，阅读器栏回半透明
+    // 岚漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，阅读器栏回半透明
     // surface 实色底 + 淡描边平铺卡（玻璃只留给记录层外真采样）。
     val readerBarColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     val activeColor = MaterialTheme.colorScheme.primary

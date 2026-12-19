@@ -2,16 +2,16 @@
 """岚漫 Romi 设计系统 v2 守门脚本（零外部依赖，CI 与本地通用）。
 
 规则：
-1. 禁止在 theme 包外硬编码 Color(0x...)，颜色必须来自 MaterialTheme.colorScheme 或 FengmanTokens。
-2. 全 App 只允许 FengmanChip.kt 直接调用 Material FilterChip / FilterChipDefaults。
-3. 禁止使用 Material ElevatedCard（用 FengmanCard）。
+1. 禁止在 theme 包外硬编码 Color(0x...)，颜色必须来自 MaterialTheme.colorScheme 或 RomiTokens。
+2. 全 App 只允许 RomiChip.kt 直接调用 Material FilterChip / FilterChipDefaults。
+3. 禁止使用 Material ElevatedCard（用 RomiCard）。
 4. 禁止在代码里用 FontFamily.Serif（统一系统无衬线）。
 5. 禁止 literal tonalElevation/shadowElevation > 0（拖动/阅读器两处存量白名单除外）。
 6. 主题对比度：检查默认雾玫瑰亮/暗色板关键前景-背景对 WCAG 对比度 >= 4.5:1。
 7. 禁止静态仿玻璃 roseLiquidGlass / RoseGlass* 令牌（Boss 2026-12-15 21:09 否决）：
    玻璃只认真采样（记录层外 Kyant backdrop），内容层内按钮一律实色。
 
-用法：python3 scripts/fengman_design_check.py
+用法：python3 scripts/romi_design_check.py
 """
 from __future__ import annotations
 
@@ -67,18 +67,18 @@ def check_rules() -> None:
                 if re.search(r"Color\(0x[0-9A-Fa-f]+\)", line):
                     if line.strip().startswith("//") or line.strip().startswith("*"):
                         continue
-                    violations.append(f"{rel}:{lineno}: 禁止硬编码颜色，改用 MaterialTheme.colorScheme / FengmanTokens")
+                    violations.append(f"{rel}:{lineno}: 禁止硬编码颜色，改用 MaterialTheme.colorScheme / RomiTokens")
 
-        # 2. FilterChip only inside FengmanChip.kt
-        if path.name != "FengmanChip.kt":
+        # 2. FilterChip only inside RomiChip.kt
+        if path.name != "RomiChip.kt":
             for lineno, line in enumerate(code_lines, 1):
                 if re.search(r"\bFilterChip\(", line) or "FilterChipDefaults" in line:
-                    violations.append(f"{rel}:{lineno}: 禁止直接使用 Material FilterChip，改用 FengmanChip")
+                    violations.append(f"{rel}:{lineno}: 禁止直接使用 Material FilterChip，改用 RomiChip")
 
         # 3. ElevatedCard banned
         for lineno, line in enumerate(code_lines, 1):
             if re.search(r"\bElevatedCard\s*\(", line) or "import androidx.compose.material3.ElevatedCard" in line:
-                violations.append(f"{rel}:{lineno}: 禁止使用 ElevatedCard，改用 FengmanCard")
+                violations.append(f"{rel}:{lineno}: 禁止使用 ElevatedCard，改用 RomiCard")
 
         # 4. Serif banned
         for lineno, line in enumerate(code_lines, 1):
@@ -168,7 +168,7 @@ def check_contrast() -> None:
                     f"对比度 {ratio:.2f} < 4.5"
                 )
 
-    token_file = THEME_DIR / "FengmanTokens.kt"
+    token_file = THEME_DIR / "RomiTokens.kt"
     tokens = parse_tokens(token_file)
     rose_pairs = [
         ("RosePrimary", "RoseOnPrimary"),

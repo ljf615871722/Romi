@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.theme.GlassTokens
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
 
 /**
@@ -18,7 +18,7 @@ import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
  * Max width of the content is set to 460 dp.
  *
  * p63 玻璃弹窗（整站改版第三块）：短弹窗走规范玻璃面
- * （GlassTokens Dialog 档 tint 0.96 + rim 高光，与 FengmanDialog
+ * （GlassTokens Dialog 档 tint 0.96 + rim 高光，与 RomiDialog
  * 一致不再画雾玫瑰发丝线）；调用方传 [containerColor] 的长文本/阅读设置保持实色
  * 不透明（Boss 2026-12-14 定），不画玻璃装饰。
  * Dialog 是独立窗口，不在此采 Kyant backdrop（跨窗坐标
@@ -33,7 +33,7 @@ fun AdaptiveSheet(
     containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val isTabletUi = rememberFengmanTwoPane()
+    val isTabletUi = rememberRomiTwoPane()
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isGlassSurface = containerColor == null
     val effectiveContainerColor = containerColor

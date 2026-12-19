@@ -23,7 +23,7 @@ fun ReaderPageIndicator(
 
     val text = "$currentPage / $totalPages"
 
-    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，页码回实色小牌 + 发丝描边。
+    // 岚漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，页码回实色小牌 + 发丝描边。
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,

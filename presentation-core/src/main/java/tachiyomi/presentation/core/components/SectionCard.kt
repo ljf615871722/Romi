@@ -21,7 +21,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * 枫漫风格分组卡：由原 Mihon 的 ElevatedCard 改为 surfaceContainerLow 平铺卡，
+ * 岚漫风格分组卡：由原 Mihon 的 ElevatedCard 改为 surfaceContainerLow 平铺卡，
  * 采用 shapes.large 圆角 + 淡描边，去掉厚重投影，与设置/统计页的扁平风格一致。
  * 公开签名保持不变，调用方零改动。
  */

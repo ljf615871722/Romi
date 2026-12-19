@@ -26,7 +26,7 @@ import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchToolbar
 import eu.kanade.presentation.browse.components.InLibraryBadge
-import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.components.RomiChip
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.MergedResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
@@ -129,14 +129,14 @@ private fun SourceQuickChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "all_sources") {
-            FengmanChip(
+            RomiChip(
                 selected = selectedSourceId == null,
                 onClick = { onSelect(null) },
                 label = { Text(stringResource(MR.strings.all)) },
             )
         }
         items(items = sources, key = { it.id }) { source ->
-            FengmanChip(
+            RomiChip(
                 selected = selectedSourceId == source.id,
                 onClick = { onSelect(source) },
                 label = { Text(source.name) },
@@ -190,7 +190,7 @@ internal fun GlobalSearchContent(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FengmanChip(
+                RomiChip(
                     selected = onlySearchPinned,
                     onClick = onToggleOnlySearchPinned,
                     label = { Text(stringResource(MR.strings.label_global_search_pinned_only)) },
@@ -332,7 +332,7 @@ private fun MergedResultItem(
             modifier = Modifier.horizontalScrollForMerged(),
         ) {
             merged.sources.forEach { source ->
-                FengmanChip(
+                RomiChip(
                     selected = false,
                     onClick = { onClickSource(source) },
                     label = { Text(source.name, maxLines = 1) },

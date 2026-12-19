@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import eu.kanade.presentation.components.FengmanBottomSheet
-import eu.kanade.presentation.components.FengmanChip
-import eu.kanade.presentation.theme.FengmanTokens
+import eu.kanade.presentation.components.RomiBottomSheet
+import eu.kanade.presentation.components.RomiChip
+import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,10 +73,10 @@ fun KeywordBlockSheet(
     onTogglePresetGroup: (KeywordPresetGroup) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 4.7.20：统一走 FengmanBottomSheet（28dp 上圆角 + 雾面 + 顶部高光/rim/发丝线）。
+    // 4.7.20：统一走 RomiBottomSheet（28dp 上圆角 + 雾面 + 顶部高光/rim/发丝线）。
     var showManage by remember { mutableStateOf(false) }
 
-    FengmanBottomSheet(
+    RomiBottomSheet(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
     ) {
@@ -303,7 +303,7 @@ private fun KeywordBlockManage(
             ) {
                 KeywordPresets.groups.forEach { group ->
                     val active = state.isGroupActive(group)
-                    FengmanChip(
+                    RomiChip(
                         selected = active,
                         onClick = { onTogglePresetGroup(group) },
                         leadingIcon = if (active) {
@@ -311,7 +311,7 @@ private fun KeywordBlockManage(
                                 Icon(
                                     MaterialSymbols.Rounded.Check,
                                     contentDescription = null,
-                                    modifier = Modifier.size(FengmanTokens.Sizing.ChipIcon),
+                                    modifier = Modifier.size(RomiTokens.Sizing.ChipIcon),
                                 )
                             }
                         } else {

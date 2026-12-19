@@ -6,9 +6,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * 枫漫设计系统 v2（2026-12-15）：唯一 token 入口。
+ * 岚漫设计系统 v2（2026-12-15）：唯一 token 入口。
  *
- * 规范文档见 TRAE-NOTES.md「枫漫设计规范 v1」。这里集中放：
+ * 规范文档见 TRAE-NOTES.md「岚漫设计规范 v1」。这里集中放：
  * - 间距（4 / 8 / 12 / 16 / 24 / 32）
  * - 形状（卡片 16 / 封面 12 / 弹窗 28 / 按钮芯片胶囊全圆 / 小标签 8 / 输入框 12）
  * - 尺寸（触控区 44、芯片图标 18）
@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
  * 旧入口 [GlassTokens] / [BookshelfTokens] 的值改为引用本对象，调用方无需改；
  * 新代码只允许引用本对象或 MaterialTheme.colorScheme，禁止直接写 Color(0xFF...)。
  */
-object FengmanTokens {
+object RomiTokens {
 
     object Spacing {
         val ExtraSmall = 4.dp

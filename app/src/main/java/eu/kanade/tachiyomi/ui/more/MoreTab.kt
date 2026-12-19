@@ -29,12 +29,12 @@ import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.SupportUsRoute
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 
 @Composable
 fun MoreRouteScreen() {
     val navigator = LocalNavigator.current
-    val twoPane = rememberFengmanTwoPane()
+    val twoPane = rememberRomiTwoPane()
     val viewModel = metroViewModel<MoreViewModel>()
     val downloadQueueState by viewModel.downloadQueueState.collectAsState()
     MoreScreen(

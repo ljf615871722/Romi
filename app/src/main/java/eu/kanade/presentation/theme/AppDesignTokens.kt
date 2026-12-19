@@ -9,18 +9,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 
 /**
- * 枫漫 V4.7：全 App 统一的形状 + 字阶（单点注入，所有页面自动生效）。
+ * 岚漫 V4.7：全 App 统一的形状 + 字阶（单点注入，所有页面自动生效）。
  *
  * 形状（V4.6.18 圆润弧度，取代 V4.2「墨卷」方角）：extraSmall 8dp / small 12dp /
  * medium 16dp / large 24dp / extraLarge 32dp。只有底栏胶囊在 HomeScreen 里
  * 用 RoundedCornerShape 显式覆盖。
  */
 internal val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(FengmanTokens.Radius.Label),
-    small = RoundedCornerShape(FengmanTokens.Radius.Input),
-    medium = RoundedCornerShape(FengmanTokens.Radius.Card),
-    large = RoundedCornerShape(FengmanTokens.Spacing.ExtraLarge),
-    extraLarge = RoundedCornerShape(FengmanTokens.Spacing.Huge),
+    extraSmall = RoundedCornerShape(RomiTokens.Radius.Label),
+    small = RoundedCornerShape(RomiTokens.Radius.Input),
+    medium = RoundedCornerShape(RomiTokens.Radius.Card),
+    large = RoundedCornerShape(RomiTokens.Spacing.ExtraLarge),
+    extraLarge = RoundedCornerShape(RomiTokens.Spacing.Huge),
 )
 
 /**
@@ -97,7 +97,7 @@ internal val AppTypography = Typography().run {
 }
 
 /**
- * 枫漫 v3 规范（2026-12-14）：液态玻璃 token + 雾玫瑰主色。
+ * 岚漫 v3 规范（2026-12-14）：液态玻璃 token + 雾玫瑰主色。
  * p59 起底栏玻璃配方在 Kyant 官方组件内；p72 把配方抽成
  * LiquidGlass* token，底栏 / 顶栏胶囊 / 溢出菜单共用。
  */
@@ -123,7 +123,7 @@ internal object GlassTokens {
     // p72d：顶栏底边雾玫瑰发丝线已按 Boss 要求删除，
     // 顶栏只留玻璃自身中性高光。
     // p71（Boss：右上按钮改 vivo 相册式玻璃胶囊组，尺寸
-    // 适合枫漫不照搬相册大胶囊）：胶囊高 48 与 IconButton
+    // 适合岚漫不照搬相册大胶囊）：胶囊高 48 与 IconButton
     // 触摸区同高、图标 24 不放大。
     // p72 验收修正：胶囊高 48，lens 24 等于半高折射夸张，
     // 收到 10dp（8-12 区间）；blur 仍与底栏同 8dp。
@@ -164,7 +164,7 @@ internal object GlassTokens {
     // 不成立（localPositionOf 跨根抛错，对照实现需 try/catch
     // 兜底），强采有闪退风险。故弹窗/底弹窗内走 §4.6 降级面：
     // 4.7.28 起 tint 统一 0.96 压锐利内容防透字；rim 高光 +
-    // 顶部高光给玻璃感，不再画雾玫瑰发丝线（与 FengmanDialog /
+    // 顶部高光给玻璃感，不再画雾玫瑰发丝线（与 RomiDialog /
     // AdaptiveSheet 一致）。同窗浮层走 glassDialogSurface
     // Kyant 真采样（blur/lens 下值）。长文本/阅读设置实色，
     // 不读本组（Boss 2026-12-14 定）。
@@ -202,16 +202,16 @@ internal object GlassTokens {
     val MenuRoseMistAlphaLight = 0.10f
     val MenuRoseMistAlphaDark = 0.12f
 
-    // 雾玫瑰（偏灰高级，不艳俗；旧紫退役）。色值唯一出处：FengmanTokens。
-    val RosePrimary = FengmanTokens.RosePrimary
-    val RosePrimaryDark = FengmanTokens.RosePrimaryDark
-    val RoseContainer = FengmanTokens.RoseContainer
-    val RoseContainerDark = FengmanTokens.RoseContainerDark
-    val RoseOnContainer = FengmanTokens.RoseOnContainer
-    val RoseOnContainerDark = FengmanTokens.RoseOnContainerDark
+    // 雾玫瑰（偏灰高级，不艳俗；旧紫退役）。色值唯一出处：RomiTokens。
+    val RosePrimary = RomiTokens.RosePrimary
+    val RosePrimaryDark = RomiTokens.RosePrimaryDark
+    val RoseContainer = RomiTokens.RoseContainer
+    val RoseContainerDark = RomiTokens.RoseContainerDark
+    val RoseOnContainer = RomiTokens.RoseOnContainer
+    val RoseOnContainerDark = RomiTokens.RoseOnContainerDark
     // 选中图标彩色（vivo 选中变彩色）：浅色用深一档玫瑰保对比，深色用浅玫瑰。
-    val RoseIconLight = FengmanTokens.RoseIconLight
-    val RoseIconDark = FengmanTokens.RoseIconDark
+    val RoseIconLight = RomiTokens.RoseIconLight
+    val RoseIconDark = RomiTokens.RoseIconDark
 
     // 4.7.19 Step 2：指示器边缘棱镜带（物理色散色，与主题无关；
     // 只画在指示器玻璃最外一圈细边上，中心透明，不参与内容/折射）。
@@ -253,9 +253,9 @@ internal object GlassTokens {
  * 网格 spacer 4 + 卡内 padding 4，视觉 gutter = 12，合规范。
  */
 internal object BookshelfTokens {
-    val CoverRadius = FengmanTokens.Radius.Cover
-    val CardRadius = FengmanTokens.Radius.Card
-    val CardInnerPadding = FengmanTokens.Spacing.ExtraSmall
-    val GridSpacer = FengmanTokens.Spacing.ExtraSmall
+    val CoverRadius = RomiTokens.Radius.Cover
+    val CardRadius = RomiTokens.Radius.Card
+    val CardInnerPadding = RomiTokens.Spacing.ExtraSmall
+    val GridSpacer = RomiTokens.Spacing.ExtraSmall
     val CardShadow = 2.dp
 }

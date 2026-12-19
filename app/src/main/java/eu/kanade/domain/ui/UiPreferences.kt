@@ -26,7 +26,7 @@ class UiPreferences(
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
 
-    // 枫漫 v3（2026-12-15）：雾玫瑰是枫漫配色，默认主题固定为 DEFAULT（雾玫瑰色板）。
+    // 岚漫 v3（2026-12-15）：雾玫瑰是岚漫配色，默认主题固定为 DEFAULT（雾玫瑰色板）。
     // 之前 Android 12+ 默认给 MONET（跟壁纸取色），Boss 手机壁纸取出来是紫色，
     // 导致默认色板换了雾玫瑰但手机上完全没生效（书架/详情仍是紫）。
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum(

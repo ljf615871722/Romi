@@ -55,9 +55,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 // J2K 同款可视化搜索：点字段就往搜索框里插 token，比较字段给 > / < / =，
 // 日期字段弹日期选择器。不改搜索/过滤逻辑本身，只拼查询文本。
-// 跟 J2K 的区别：没有 AND/NOT 选择器和“可选（OR）”开关——枫漫的查询语
+// 跟 J2K 的区别：没有 AND/NOT 选择器和“可选（OR）”开关——岚漫的查询语
 // 言本身就支持在文本里写 - 前缀和 ||，而搜索框只能把光标放末尾，做不
-// 了 J2K 那种插到引号中间的光标操作；也没有分值/系列类型下拉，枫漫
+// 了 J2K 那种插到引号中间的光标操作；也没有分值/系列类型下拉，岚漫
 // 的查询语言里没有这两个字段。
 
 private enum class BuilderFieldKind { Text, Count, Date }

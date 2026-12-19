@@ -5,7 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Colors for Default theme — 枫漫 v3「雾玫瑰」版（2026-12-15 书架块同步）
+ * Colors for Default theme — 岚漫 v3「雾玫瑰」版（2026-12-15 书架块同步）
  *
  * 旧品牌紫（浅 #6D41C8 / 深 #C9B8F0）按 v3 规范全面退役，默认色板
  * 全角色换雾玫瑰（偏灰高级、不艳俗），与 GlassTokens.Rose* 同源；

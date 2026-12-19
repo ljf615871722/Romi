@@ -1,7 +1,7 @@
 name: Build fork APK
 
 # Personal-use fork build. Runs on every push to main and on manual dispatch.
-# Uses a FIXED signing certificate (.github/fengman-release.p12) copied into
+# Uses a FIXED signing certificate (.github/romi-release.p12) copied into
 # the runner's debug keystore before building, so every APK carries the same
 # signature and can be installed as an update over the previous one.
 # DO NOT change or remove this certificate after release: Android requires
@@ -69,8 +69,8 @@ jobs:
 
       # 岚漫 Romi 设计系统 v2 守门：硬编码颜色 / 默认 FilterChip / ElevatedCard /
       # 衬线字体 / 非零灰影 / 雾玫瑰主题对比度。失败即快速中止（不等 Gradle）。
-      - name: Fengman design guard
-        run: python3 scripts/fengman_design_check.py
+      - name: Romi design guard
+        run: python3 scripts/romi_design_check.py
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -123,8 +123,8 @@ jobs:
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
           TAG="v$VERSION"
           echo "version=$VERSION tag=$TAG"
-          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "fengman-$VERSION-arm64-v8a-debug.apk"
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "fengman-$VERSION-arm64-v8a.apk"
+          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "romi-$VERSION-arm64-v8a-debug.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "romi-$VERSION-arm64-v8a.apk"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             curl -fsSL -X POST \
               -H "Authorization: Bearer $GH_TOKEN" \
@@ -137,9 +137,9 @@ jobs:
             echo "release created, tag:"
             grep -o '"tag_name": *"[^"]*"' /tmp/release.json
           fi
-          gh release upload "$TAG" "fengman-$VERSION-arm64-v8a-debug.apk" "fengman-$VERSION-arm64-v8a.apk" --clobber
+          gh release upload "$TAG" "romi-$VERSION-arm64-v8a-debug.apk" "romi-$VERSION-arm64-v8a.apk" --clobber
           echo "verifying $TAG assets:"
           gh release view "$TAG" --json assets --jq '.assets[].name' | sort | tee /tmp/assets.txt
-          grep -qx "fengman-$VERSION-arm64-v8a.apk" /tmp/assets.txt
-          grep -qx "fengman-$VERSION-arm64-v8a-debug.apk" /tmp/assets.txt
+          grep -qx "romi-$VERSION-arm64-v8a.apk" /tmp/assets.txt
+          grep -qx "romi-$VERSION-arm64-v8a-debug.apk" /tmp/assets.txt
           echo "uploaded and verified draft release $TAG"

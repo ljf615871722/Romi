@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -252,7 +252,7 @@ private fun DetailsHeader(
 
             Text(
                 text = extension.name,
-                // 枫漫 V4：扩展详情主标题改用 titleLarge（22sp SemiBold），替换 headlineSmall
+                // 岚漫 V4：扩展详情主标题改用 titleLarge（22sp SemiBold），替换 headlineSmall
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
             )
@@ -288,7 +288,7 @@ private fun DetailsHeader(
             }
         }
 
-        // 枫漫 V4：信息区改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角
+        // 岚漫 V4：信息区改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -408,7 +408,7 @@ private fun InfoText(
             text = secondaryText + if (onClick != null) " ⓘ" else "",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
-            // 枫漫 V4：次要文字改用 onSurfaceVariant 派生色（原为 onSurface.copy(alpha = 0.5f)）
+            // 岚漫 V4：次要文字改用 onSurfaceVariant 派生色（原为 onSurface.copy(alpha = 0.5f)）
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -470,7 +470,7 @@ private fun ContentWarningDialog(
     description: StringResource,
     onClickConfirm: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(
                 text = stringResource(label),

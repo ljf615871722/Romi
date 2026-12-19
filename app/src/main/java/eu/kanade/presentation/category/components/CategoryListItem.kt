@@ -4,7 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import eu.kanade.presentation.components.FengmanCard
+import eu.kanade.presentation.components.RomiCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +29,7 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FengmanCard(modifier = modifier) {
+    RomiCard(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

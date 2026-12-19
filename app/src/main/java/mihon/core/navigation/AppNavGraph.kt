@@ -54,7 +54,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<HomeRoute> {
         HomeScreen()
     }
-    // 枫漫 4.7.12：更多页从顶层 Tab 改为普通二级页（根导航 push）。
+    // 岚漫 4.7.12：更多页从顶层 Tab 改为普通二级页（根导航 push）。
     entry<MoreRoute> {
         MoreRouteScreen()
     }

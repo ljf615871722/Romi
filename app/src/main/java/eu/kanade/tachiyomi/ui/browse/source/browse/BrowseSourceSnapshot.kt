@@ -3,7 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.browse
 import eu.kanade.tachiyomi.source.model.FilterList
 
 /**
- * 枫漫 4.7.13：图源列表页浏览状态的内存快照。
+ * 岚漫 4.7.13：图源列表页浏览状态的内存快照。
  *
  * 背景（搜索返回记忆 bug）：
  * 浏览 → 图源“最近更新” → 点开一本漫画 → 详情页标签菜单“搜索书架”时，

@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.FengmanRoseIconButton
+import eu.kanade.presentation.components.RomiRoseIconButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -72,8 +72,8 @@ fun GroupHeaderRow(
             .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
         // 折叠箭头：淡雾玫瑰实色圆钮（30dp），点按区 ≥44dp 高。
-        // 走设计系统 FengmanRoseIconButton（实色 + 44dp 触控区 + 语义）。
-        FengmanRoseIconButton(
+        // 走设计系统 RomiRoseIconButton（实色 + 44dp 触控区 + 语义）。
+        RomiRoseIconButton(
             onClick = onToggleCollapse,
             contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label",
             minTouchWidth = 40.dp,

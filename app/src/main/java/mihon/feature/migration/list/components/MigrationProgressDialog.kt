@@ -1,7 +1,7 @@
 package mihon.feature.migration.list.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Text
@@ -17,7 +17,7 @@ fun MigrationProgressDialog(
     progress: Float,
     exitMigration: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         onDismissRequest = {},
         confirmButton = {
             TextButton(onClick = exitMigration) {

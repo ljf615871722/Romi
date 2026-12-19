@@ -33,7 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.theme.GlassTokens
 
 /**
- * 枫漫设计系统 Step A（4.7.20）：统一弹窗/底弹入口。
+ * 岚漫设计系统 Step A（4.7.20）：统一弹窗/底弹入口。
  *
  * 口径（Boss 2026-12-16 定）：
  * - 圆角统一 28dp（GlassTokens.DialogCornerRadius）；
@@ -46,7 +46,7 @@ import eu.kanade.presentation.theme.GlassTokens
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FengmanDialog(
+fun RomiDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +62,7 @@ fun FengmanDialog(
     val containerColor = if (solid) {
         colors.surfaceContainerHigh
     } else {
-        colors.surfaceContainerHigh.copy(alpha = fengmanDialogFogAlpha(isLightTheme))
+        colors.surfaceContainerHigh.copy(alpha = romiDialogFogAlpha(isLightTheme))
     }
 
     BasicAlertDialog(
@@ -80,7 +80,7 @@ fun FengmanDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .then(if (solid) Modifier else Modifier.fengmanDialogFogDecor(isLightTheme))
+                    .then(if (solid) Modifier else Modifier.romiDialogFogDecor(isLightTheme))
                     .padding(24.dp),
             ) {
                 icon?.let { iconContent ->
@@ -138,7 +138,7 @@ fun FengmanDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FengmanBottomSheet(
+fun RomiBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = true,
@@ -153,7 +153,7 @@ fun FengmanBottomSheet(
     val containerColor = if (solid) {
         colors.surfaceContainerHigh
     } else {
-        colors.surfaceContainerHigh.copy(alpha = fengmanDialogFogAlpha(isLightTheme))
+        colors.surfaceContainerHigh.copy(alpha = romiDialogFogAlpha(isLightTheme))
     }
 
     ModalBottomSheet(
@@ -170,13 +170,13 @@ fun FengmanBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (solid) Modifier else Modifier.fengmanDialogFogDecor(isLightTheme)),
+                .then(if (solid) Modifier else Modifier.romiDialogFogDecor(isLightTheme)),
             content = content,
         )
     }
 }
 
-internal fun fengmanDialogFogAlpha(isLightTheme: Boolean): Float =
+internal fun romiDialogFogAlpha(isLightTheme: Boolean): Float =
     if (isLightTheme) {
         GlassTokens.DialogTintAlphaLight
     } else {
@@ -184,7 +184,7 @@ internal fun fengmanDialogFogAlpha(isLightTheme: Boolean): Float =
     }
 
 /** 弹窗雾面装饰：顶部白高光渐隐 + 1dp 白 rim。 */
-fun Modifier.fengmanDialogFogDecor(isLightTheme: Boolean): Modifier = drawBehind {
+fun Modifier.romiDialogFogDecor(isLightTheme: Boolean): Modifier = drawBehind {
     drawRect(
         brush = Brush.verticalGradient(
             0f to Color.White.copy(alpha = 0.10f),

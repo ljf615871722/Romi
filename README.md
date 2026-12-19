@@ -11,7 +11,7 @@
 雾玫瑰色的日漫小屋：基于 Mihon v0.21.3 的个人漫画阅读器 fork，界面与功能按自己的使用习惯持续改。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-0877d2)](./LICENSE)
-[![Release](https://img.shields.io/github/v/release/ljf615871722/fengman?label=Release)](https://github.com/ljf615871722/Romi/releases)
+[![Release](https://img.shields.io/github/v/release/ljf615871722/romi?label=Release)](https://github.com/ljf615871722/Romi/releases)
 
 </div>
 
@@ -83,13 +83,13 @@ https://github.com/keiyoushi/extensions/raw/repo/index.pb
 
 ## License
 
-This fork (the "Fengman" fork, branded 岚漫 Romi) is distributed under the **GNU General Public License v3.0**.
+This fork (the "Romi" fork, branded 岚漫 Romi) is distributed under the **GNU General Public License v3.0**.
 See [LICENSE](./LICENSE) and [NOTICE](./NOTICE) for the full terms and attribution.
 
 <pre>
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
-Copyright © 2026 Fengman fork contributors
+Copyright © 2026 Romi fork contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

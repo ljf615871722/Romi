@@ -30,7 +30,7 @@ internal fun InfoWidget(text: String) {
                 horizontal = PrefsHorizontalPadding,
                 vertical = MaterialTheme.padding.medium,
             )
-            // 枫漫 V4.1：信息提示用 surfaceContainerLow 平铺卡 + 淡描边，无厚重投影
+            // 岚漫 V4.1：信息提示用 surfaceContainerLow 平铺卡 + 淡描边，无厚重投影
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(
@@ -42,12 +42,12 @@ internal fun InfoWidget(text: String) {
         Icon(
             imageVector = MaterialSymbols.Rounded.Info,
             contentDescription = null,
-            // 枫漫 V4.1：提示图标用品牌主色
+            // 岚漫 V4.1：提示图标用品牌主色
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(
             text = text,
-            // 枫漫 V4.1：说明文字升到 bodyMedium 14sp，改善可读性
+            // 岚漫 V4.1：说明文字升到 bodyMedium 14sp，改善可读性
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

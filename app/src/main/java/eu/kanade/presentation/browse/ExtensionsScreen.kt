@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -308,7 +308,7 @@ private fun ExtensionItem(
     }
 
     BaseBrowseItem(
-        // 枫漫 V4：列表项改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角，扁平无重投影
+        // 岚漫 V4：列表项改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角，扁平无重投影
         modifier = modifier
             .padding(horizontal = 12.dp, vertical = 5.dp)
             .clip(MaterialTheme.shapes.large)
@@ -356,7 +356,7 @@ private fun ExtensionItemContent(
             text = extension.name,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            // 枫漫 V4：扩展名改用 titleSmall（14sp SemiBold），贴合品牌标题层级
+            // 岚漫 V4：扩展名改用 titleSmall（14sp SemiBold），贴合品牌标题层级
             style = MaterialTheme.typography.titleSmall,
         )
 
@@ -549,7 +549,7 @@ private fun ExtensionHeader(
             modifier = Modifier
                 .padding(vertical = 8.dp)
                 .weight(1f),
-            // 枫漫 V4：分组标题改用 titleSmall + 主色，替换 Mihon 遗留的 header（bodyMedium）样式
+            // 岚漫 V4：分组标题改用 titleSmall + 主色，替换 Mihon 遗留的 header（bodyMedium）样式
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -589,7 +589,7 @@ private fun ExtensionNotLoadedDialog(
     onClickUninstall: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(text = stringResource(MR.strings.ext_not_loaded_dialog))
         },
@@ -640,7 +640,7 @@ private fun ExtensionTrustDialog(
     onClickDismiss: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(text = stringResource(MR.strings.untrusted_extension))
         },

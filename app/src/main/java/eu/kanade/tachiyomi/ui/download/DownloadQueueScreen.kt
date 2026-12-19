@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.FengmanSecondaryPage
+import eu.kanade.presentation.components.RomiSecondaryPage
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
@@ -80,8 +80,8 @@ fun DownloadQueueScreen() {
         }
     }
 
-    // 枫漫设计系统 v2：下载队列走二级页壳层（玻璃顶栏 + FAB 槽 + Haze 采样源）。
-    FengmanSecondaryPage(
+    // 岚漫设计系统 v2：下载队列走二级页壳层（玻璃顶栏 + FAB 槽 + Haze 采样源）。
+    RomiSecondaryPage(
         titleContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -217,7 +217,7 @@ fun DownloadQueueScreen() {
                 stringRes = MR.strings.information_no_downloads,
                 modifier = Modifier.padding(contentPadding),
             )
-            return@FengmanSecondaryPage
+            return@RomiSecondaryPage
         }
 
         DownloadQueueList(

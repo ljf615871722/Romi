@@ -3,7 +3,7 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/utils/DragGestureInspector.kt
  *
- * 枫漫 p59 适配：只改包名，其余逐行同官方。
+ * 岚漫 p59 适配：只改包名，其余逐行同官方。
  * 要点：down 即认拖动（无 touch slop）、全程不 consume 事件——
  * 点按因此仍能穿到 tab 的 clickable（重选事件靠这个），
  * 拖动时 clickable 被位移取消，不需要旧版的抑制点击 hack。

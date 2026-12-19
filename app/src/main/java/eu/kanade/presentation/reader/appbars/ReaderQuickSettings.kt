@@ -12,7 +12,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import eu.kanade.presentation.components.FengmanBottomSheet
+import eu.kanade.presentation.components.RomiBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.components.RomiChip
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -63,7 +63,7 @@ fun ReaderQuickSettings(
 
     var showPanel by remember { mutableStateOf(false) }
 
-    // 枫漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，快调入口回雾玫瑰实色 FAB。
+    // 岚漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，快调入口回雾玫瑰实色 FAB。
     FloatingActionButton(
         onClick = { showPanel = true },
         modifier = modifier,
@@ -74,7 +74,7 @@ fun ReaderQuickSettings(
     }
 
     if (showPanel) {
-        FengmanBottomSheet(
+        RomiBottomSheet(
             onDismissRequest = { showPanel = false },
             skipPartiallyExpanded = false,
             solid = true,
@@ -132,7 +132,7 @@ fun ReaderQuickSettings(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     quickSettingsThemes.forEach { (label, value) ->
-                        FengmanChip(
+                        RomiChip(
                             selected = readerTheme == value,
                             onClick = {
                                 readerPreferences.readerTheme.set(value)

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,7 +81,7 @@ import mihon.core.navigation.Navigator
 import mihon.core.navigation.TrackInfoDialogRoute
 import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
@@ -103,7 +103,7 @@ fun MangaScreen(
     val setAssistUrl = LocalAssistUrl.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val isTabletUi = rememberFengmanTwoPane()
+    val isTabletUi = rememberRomiTwoPane()
     val scope = rememberCoroutineScope()
     val viewModel =
         assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
@@ -169,7 +169,7 @@ fun MangaScreen(
     }
     var glossaryGenerating by remember { mutableStateOf(false) }
     if (showGlossary) {
-        FengmanDialog(
+        RomiDialog(
             solid = true,
             onDismissRequest = { showGlossary = false },
             title = { Text("术语表") },
@@ -704,7 +704,7 @@ fun MangaScreen(
 
     // P0: 作者名对应多个分组时，弹出候选让用户选；点一个先 pop 再发事件。
     authorCategoryCandidates?.let { candidates ->
-        FengmanDialog(
+        RomiDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
             onDismissRequest = { authorCategoryCandidates = null },
@@ -740,7 +740,7 @@ fun MangaScreen(
 
     // P1: 详情页作者行合写多个人时，弹出候选让用户选一个作者再进作者页。
     authorNameCandidates?.let { candidates ->
-        FengmanDialog(
+        RomiDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
             onDismissRequest = { authorNameCandidates = null },

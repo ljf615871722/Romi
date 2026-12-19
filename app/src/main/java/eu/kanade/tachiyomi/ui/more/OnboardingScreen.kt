@@ -11,7 +11,7 @@ import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -19,7 +19,7 @@ import tachiyomi.presentation.core.util.collectAsState
 fun OnboardingScreen() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
-    val isTabletUi = rememberFengmanTwoPane()
+    val isTabletUi = rememberRomiTwoPane()
 
     val basePreferences = remember { context.appGraph.basePreferences }
     val shownOnboardingFlow by basePreferences.shownOnboardingFlow.collectAsState()

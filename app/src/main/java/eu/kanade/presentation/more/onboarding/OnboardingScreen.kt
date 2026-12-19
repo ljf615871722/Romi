@@ -41,7 +41,7 @@ private data class OnboardingUiStep(
 )
 
 /**
- * 枫漫 V4.1 设置向导。
+ * 岚漫 V4.1 设置向导。
  *
  * 保留原版四步逻辑（OnboardingScreen.kt:27-90），仅替换外层呈现：
  * - 去掉 InfoScreen 的「图标 + 标题 + 说明」老式布局

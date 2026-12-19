@@ -45,8 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DownloadDropdownMenu
-import eu.kanade.presentation.components.fengmanDialogFogAlpha
-import eu.kanade.presentation.components.fengmanDialogFogDecor
+import eu.kanade.presentation.components.romiDialogFogAlpha
+import eu.kanade.presentation.components.romiDialogFogDecor
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.theme.GlassTokens
@@ -97,7 +97,7 @@ fun MangaBottomActionMenu(
                 topEnd = GlassTokens.DialogCornerRadius,
             ),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = fengmanDialogFogAlpha(isLightTheme),
+                alpha = romiDialogFogAlpha(isLightTheme),
             ),
             tonalElevation = 0.dp,
         ) {
@@ -116,7 +116,7 @@ fun MangaBottomActionMenu(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fengmanDialogFogDecor(isLightTheme)
+                    .romiDialogFogDecor(isLightTheme)
                     .padding(
                         WindowInsets.navigationBars
                             .only(WindowInsetsSides.Bottom)
@@ -268,7 +268,7 @@ fun LibraryBottomActionMenu(
                 topEnd = GlassTokens.DialogCornerRadius,
             ),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = fengmanDialogFogAlpha(isLightTheme),
+                alpha = romiDialogFogAlpha(isLightTheme),
             ),
             tonalElevation = 0.dp,
         ) {
@@ -288,7 +288,7 @@ fun LibraryBottomActionMenu(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fengmanDialogFogDecor(isLightTheme)
+                    .romiDialogFogDecor(isLightTheme)
                     .windowInsetsPadding(
                         WindowInsets.navigationBars
                             .only(WindowInsetsSides.Bottom),

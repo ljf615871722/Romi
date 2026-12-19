@@ -3,7 +3,7 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/utils/InteractiveHighlight.kt
  *
- * 枫漫 p59 适配（其余同官方）：包名改到 ui.home.liquid；
+ * 岚漫 p59 适配（其余同官方）：包名改到 ui.home.liquid；
  * RuntimeShader 需 API 33+，SDK < 33 时 shader 为 null，只留白色
  * Plus 叠加那一层（静态降级，运动不变）；去掉 @Language 注解
  * （不引入额外注解依赖）。offset 取 positionAnimation.value -

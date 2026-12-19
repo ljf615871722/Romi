@@ -15,7 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.FengmanChip
+import eu.kanade.presentation.components.RomiChip
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
@@ -240,7 +240,7 @@ private fun ColumnScope.DisplayPage(
     val isAuthorGridView by viewModel.libraryPreferences.authorGridView.collectAsState()
     val isSingleColumnView by viewModel.libraryPreferences.singleColumnListView.collectAsState()
     SettingsChipRow(MR.strings.action_library_view) {
-        FengmanChip(
+        RomiChip(
             selected = !isAuthorGridView && !isSingleColumnView,
             onClick = {
                 viewModel.libraryPreferences.authorGridView.set(false)
@@ -248,7 +248,7 @@ private fun ColumnScope.DisplayPage(
             },
             label = { Text(stringResource(MR.strings.action_author_list_view)) },
         )
-        FengmanChip(
+        RomiChip(
             selected = isAuthorGridView,
             onClick = {
                 viewModel.libraryPreferences.authorGridView.set(true)
@@ -256,7 +256,7 @@ private fun ColumnScope.DisplayPage(
             },
             label = { Text(stringResource(MR.strings.action_author_grid_view)) },
         )
-        FengmanChip(
+        RomiChip(
             selected = isSingleColumnView,
             onClick = {
                 viewModel.libraryPreferences.authorGridView.set(false)
@@ -269,7 +269,7 @@ private fun ColumnScope.DisplayPage(
     val displayMode by viewModel.libraryPreferences.displayMode.collectAsState()
     SettingsChipRow(MR.strings.action_display_mode) {
         displayModes.map { (titleRes, mode) ->
-            FengmanChip(
+            RomiChip(
                 selected = displayMode == mode,
                 onClick = { viewModel.setDisplayMode(mode) },
                 label = { Text(stringResource(titleRes)) },

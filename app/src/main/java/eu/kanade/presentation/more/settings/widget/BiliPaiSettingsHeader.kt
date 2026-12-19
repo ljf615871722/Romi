@@ -32,7 +32,7 @@ import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 /**
- * 枫漫 V4.1：设置页大标题头部。
+ * 岚漫 V4.1：设置页大标题头部。
  *
  * 保留原有结构：返回按钮 + 大标题 + 搜索入口。
  * 视觉改为品牌规范：26sp Bold 标题、16dp 圆角平铺卡 + 淡描边、无投影、
@@ -73,7 +73,7 @@ fun BiliPaiSettingsHeader(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    // 枫漫 V4.1：去掉投影，改用平铺圆角卡 + 淡描边
+                    // 岚漫 V4.1：去掉投影，改用平铺圆角卡 + 淡描边
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(
@@ -94,7 +94,7 @@ fun BiliPaiSettingsHeader(
             Text(
                 text = title,
                 modifier = Modifier.padding(start = 16.dp),
-                // 枫漫 V4.1：标题 26sp Bold
+                // 岚漫 V4.1：标题 26sp Bold
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -108,7 +108,7 @@ fun BiliPaiSettingsHeader(
                 .padding(top = 16.dp)
                 .fillMaxWidth()
                 .height(48.dp)
-                // 枫漫 V4.1：16dp 圆角搜索卡 + 淡描边，替代原先的胶囊 + 高底
+                // 岚漫 V4.1：16dp 圆角搜索卡 + 淡描边，替代原先的胶囊 + 高底
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .border(
@@ -125,12 +125,12 @@ fun BiliPaiSettingsHeader(
                 imageVector = MaterialSymbols.Rounded.Search,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
-                // 枫漫 V4.1：搜索图标用品牌主色
+                // 岚漫 V4.1：搜索图标用品牌主色
                 tint = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = searchPlaceholder,
-                // 枫漫 V4.1：占位文案用 bodyLarge 15sp
+                // 岚漫 V4.1：占位文案用 bodyLarge 15sp
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

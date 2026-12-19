@@ -2,7 +2,7 @@ package eu.kanade.presentation.history.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +25,7 @@ fun HistoryDeleteDialog(
 ) {
     var removeEverything by remember { mutableStateOf(false) }
 
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(text = stringResource(MR.strings.action_remove))
         },
@@ -64,7 +64,7 @@ fun HistoryDeleteAllDialog(
     onDismissRequest: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    FengmanDialog(
+    RomiDialog(
         title = {
             Text(text = stringResource(MR.strings.action_remove_everything))
         },

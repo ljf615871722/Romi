@@ -250,7 +250,7 @@ fun Modifier.liquidGlassSurface(
  * 右侧图标收进一个胶囊。胶囊与顶栏同在 topBar 槽、
  * 记录层外 overlay，采同一 contentBackdrop（单引擎
  * Kyant），绝不进 content 记录层自采样（4.6.98 教训）。
- * 尺寸按枫漫：高 48dp 与触摸区同高，不照搬相册大
+ * 尺寸按岚漫：高 48dp 与触摸区同高，不照搬相册大
  * 胶囊；p72 验收修正：tint 色/高光与底栏一致，lens
  * 从 24 收到 10dp（48dp 高的半高折射会夸张）。
  */

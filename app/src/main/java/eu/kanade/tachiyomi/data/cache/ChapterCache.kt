@@ -69,7 +69,7 @@ class ChapterCache(
         scope.launch {
             pageLists.warmUp()
             images.warmUp()
-            // 枫漫：旧版用的 chapter_disk_cache（DiskLruCache，100MB 上限）目录在新版里不再使用，
+            // 岚漫：旧版用的 chapter_disk_cache（DiskLruCache，100MB 上限）目录在新版里不再使用，
             // 删掉它，不然白占最多 100MB。只删这个固定名字的目录，不碰别的缓存。
             File(context.cacheDir, "chapter_disk_cache").takeIf { it.exists() }?.deleteRecursively()
         }

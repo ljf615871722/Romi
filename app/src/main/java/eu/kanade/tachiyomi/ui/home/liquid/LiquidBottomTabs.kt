@@ -3,7 +3,7 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt
  *
- * 枫漫 p59 适配（结构/参数其余逐行同官方，差异全列 NOTES.md）：
+ * 岚漫 p59 适配（结构/参数其余逐行同官方，差异全列 NOTES.md）：
  * - 包名改到 ui.home.liquid；Capsule -> RoundedCornerShape(percent = 50)。
  * - accent 官方蓝 -> 雾玫瑰（GlassTokens.RosePrimary / RosePrimaryDark）；
  *   containerColor 保留官方 FAFAFA/121212 @ 0.4。

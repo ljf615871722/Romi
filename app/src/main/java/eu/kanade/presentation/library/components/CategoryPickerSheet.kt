@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import eu.kanade.presentation.components.FengmanBottomSheet
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiBottomSheet
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -105,7 +105,7 @@ fun CategoryPickerSheet(
         }
     }
 
-    FengmanBottomSheet(
+    RomiBottomSheet(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
     ) {
@@ -192,7 +192,7 @@ fun CategoryPickerSheet(
     // 长按一行的操作：设置中文备注 / 置顶|取消置顶。
     rowActionsCategory?.let { category ->
         val isPinned = category.id in pinnedCategoryIds
-        FengmanDialog(
+        RomiDialog(
             onDismissRequest = { rowActionsCategory = null },
             title = { Text(text = category.name) },
             text = {
@@ -239,7 +239,7 @@ fun CategoryPickerSheet(
         var aliasText by remember(category) { mutableStateOf(category.alias.orEmpty()) }
         // P1: 换作者时把上一次的查询结果清掉，免得旧候选串到新作者名下。
         LaunchedEffect(category) { onResetAliasLookup?.invoke() }
-        FengmanDialog(
+        RomiDialog(
             onDismissRequest = { aliasEditCategory = null },
             title = { Text(text = "设置中文备注") },
             text = {

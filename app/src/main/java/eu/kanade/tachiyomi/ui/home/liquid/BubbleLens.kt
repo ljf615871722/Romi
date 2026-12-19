@@ -79,7 +79,7 @@ fun BackdropEffectScope.bubbleLens(
     val radii = shape.cornerRadii(size, layoutDirection, this) ?: return
 
     runtimeShaderEffect(
-        key = "FengmanBubbleLens",
+        key = "RomiBubbleLens",
         shaderString = BUBBLE_LENS_SHADER,
         uniformShaderName = "content",
     ) {

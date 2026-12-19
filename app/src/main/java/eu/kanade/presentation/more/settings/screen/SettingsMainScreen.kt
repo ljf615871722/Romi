@@ -48,7 +48,7 @@ import mihon.icons.materialsymbols.rounded.Security
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
 import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -75,8 +75,8 @@ data object SettingsMainScreen : NavKey {
     @Composable
     fun Content() {
         val navigator = LocalNavigator.current
-        val twoPane = rememberFengmanTwoPane()
-        // 枫漫 V4.1：单窗格页面底用 background，双窗格仍用派生色区分层级
+        val twoPane = rememberRomiTwoPane()
+        // 岚漫 V4.1：单窗格页面底用 background，双窗格仍用派生色区分层级
         val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.background
         val topBarState = rememberTopAppBarState()
         // Fork V3.9: glass top bar — the list below is the Haze blur source.
@@ -159,11 +159,11 @@ data object SettingsMainScreen : NavKey {
                         if (twoPane) {
                             modifier = Modifier
                                 .padding(horizontal = 12.dp)
-                                // 枫漫 V4.1：双栏选中卡片用 medium 16dp 圆角
+                                // 岚漫 V4.1：双栏选中卡片用 medium 16dp 圆角
                                 .clip(RoundedCornerShape(16.dp))
                                 .then(
                                     if (selected) {
-                                        // 枫漫 V4.1：平铺卡 + 淡描边替代厚重色块
+                                        // 岚漫 V4.1：平铺卡 + 淡描边替代厚重色块
                                         Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     } else {
                                         Modifier

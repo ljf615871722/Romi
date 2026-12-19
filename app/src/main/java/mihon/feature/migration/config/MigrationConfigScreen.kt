@@ -40,7 +40,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.components.SourceIcon
-import eu.kanade.presentation.components.FengmanCard
+import eu.kanade.presentation.components.RomiCard
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -230,15 +230,15 @@ private fun LazyItemScope.SourceItemContainer(
     key: (MigrationSource) -> Any,
     onClick: () -> Unit,
 ) {
-    // 枫漫 V4.1：统一使用大圆角扁平卡，卡片之间以间距分隔（firstItem/lastItem 仅微调首尾留白）
-    val shape = eu.kanade.presentation.theme.FengmanTokens.Radius.CardShape
+    // 岚漫 V4.1：统一使用大圆角扁平卡，卡片之间以间距分隔（firstItem/lastItem 仅微调首尾留白）
+    val shape = eu.kanade.presentation.theme.RomiTokens.Radius.CardShape
 
     ReorderableItem(
         state = state,
         key = key(source),
         enabled = dragEnabled,
     ) { _ ->
-        FengmanCard(
+        RomiCard(
             shape = shape,
             modifier = Modifier
                 .padding(

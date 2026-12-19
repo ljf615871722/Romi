@@ -497,7 +497,7 @@ private fun MangaScreenSmallImpl(
                 icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
                 onClick = onContinueReading,
                 expanded = chapterListState.shouldExpandFAB(),
-                // 枫漫规范修正（Boss 2026-12-15 21:09）：内容层内不做仿玻璃，
+                // 岚漫规范修正（Boss 2026-12-15 21:09）：内容层内不做仿玻璃，
                 // 开始钮回雾玫瑰实色胶囊（primaryContainer + onPrimaryContainer）。
                 shape = RoundedCornerShape(percent = 50),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

@@ -15,7 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 枫漫规范 v1 §5：全局统一的轻按压反馈。
+ * 岚漫规范 v1 §5：全局统一的轻按压反馈。
  *
  * 替换 Foundation 的默认灰 ripple（LocalIndication）：按下时在当前点击区叠一层
  * 很淡的雾玫瑰圆角色块，不扩散、不铺灰、不遮挡内容。
@@ -46,12 +46,12 @@ private class RosePressNode(
                 when (interaction) {
                     is PressInteraction.Press -> {
                         pressCount++
-                        progress.animateTo(1f, tween(durationMillis = FengmanTokens.Motion.PressInMs))
+                        progress.animateTo(1f, tween(durationMillis = RomiTokens.Motion.PressInMs))
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
                         pressCount = (pressCount - 1).coerceAtLeast(0)
                         if (pressCount == 0) {
-                            progress.animateTo(0f, tween(durationMillis = FengmanTokens.Motion.PressOutMs))
+                            progress.animateTo(0f, tween(durationMillis = RomiTokens.Motion.PressOutMs))
                         }
                     }
                 }
@@ -69,7 +69,7 @@ private class RosePressNode(
         if (fraction > 0f) {
             drawRoundRect(
                 color = color.copy(alpha = color.alpha * fraction),
-                cornerRadius = CornerRadius(FengmanTokens.Radius.Input.toPx()),
+                cornerRadius = CornerRadius(RomiTokens.Radius.Input.toPx()),
             )
         }
     }

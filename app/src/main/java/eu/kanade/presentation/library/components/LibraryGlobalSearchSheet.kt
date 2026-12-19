@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import eu.kanade.presentation.components.FengmanBottomSheet
+import eu.kanade.presentation.components.RomiBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +60,7 @@ fun LibraryGlobalSearchSheet(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    FengmanBottomSheet(
+    RomiBottomSheet(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
     ) {

@@ -91,7 +91,7 @@ import mihon.core.navigation.MoreRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
-import eu.kanade.presentation.theme.rememberFengmanTwoPane
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -175,7 +175,7 @@ fun HomeScreen() {
     val tabNavigator = rememberNavigator(TopLevelRoute.Library)
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
-    val tabletUi = rememberFengmanTwoPane()
+    val tabletUi = rememberRomiTwoPane()
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
     // Fork (personal use, V2): on phones the bottom bar is a
     // floating "液态玻璃" pill (see LiquidGlassBottomBar below), not the
@@ -360,7 +360,7 @@ fun HomeScreen() {
         }
     }
     ResultEffect<TabEvent> { event ->
-        // 枫漫 4.7.12：更多页不再是顶层 Tab（原 TopLevelRoute.More），
+        // 岚漫 4.7.12：更多页不再是顶层 Tab（原 TopLevelRoute.More），
         // 改成根导航上的普通二级页 push；快捷方式「下载」保持
         // 更多 → 下载队列 的返回栈，回退先回更多页再回当前 Tab。
         if (event is TabEvent.More) {
@@ -467,7 +467,7 @@ private fun LiquidGlassBottomBar(
     // lambda 固定身份：LiquidBottomTabs 以 selectedTabIndex 为
     // remember/LaunchedEffect 的 key，每次重组换新 lambda 会
     // 重置其内部 currentIndex。
-    // 枫漫 4.7.12：TopLevelRoute 只剩底栏这 4 个 Tab，TABS 全量覆盖，
+    // 岚漫 4.7.12：TopLevelRoute 只剩底栏这 4 个 Tab，TABS 全量覆盖，
     // 正常运行下 indexOf 必命中；coerceAtLeast(0) 仅作越界防御。
     val selectedTabIndex = remember(tabNavigator) {
         { TABS.indexOf(tabNavigator.current).coerceAtLeast(0) }

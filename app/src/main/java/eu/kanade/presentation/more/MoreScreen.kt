@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.FengmanSecondaryPage
+import eu.kanade.presentation.components.RomiSecondaryPage
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
@@ -76,23 +76,23 @@ fun MoreScreen(
                 context.assets.open("alipay-qr.jpg").use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
-        FengmanDialog(
+        RomiDialog(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
             onDismissRequest = { showQrCode = false },
-            title = { Text(stringResource(MR.strings.fengman_my_qr_code)) },
+            title = { Text(stringResource(MR.strings.romi_my_qr_code)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(MR.strings.fengman_qr_support_message))
+                    Text(stringResource(MR.strings.romi_qr_support_message))
                     if (qrBitmap != null) {
                         Image(
                             bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = stringResource(MR.strings.fengman_my_qr_code),
+                            contentDescription = stringResource(MR.strings.romi_my_qr_code),
                             modifier = Modifier.fillMaxWidth(),
                             contentScale = ContentScale.FillWidth,
                         )
                     } else {
-                        Text(stringResource(MR.strings.fengman_qr_load_failed))
+                        Text(stringResource(MR.strings.romi_qr_load_failed))
                     }
                 }
             },
@@ -104,8 +104,8 @@ fun MoreScreen(
         )
     }
 
-    // 枫漫设计系统 v2：更多页走二级页壳层（玻璃顶栏 + 返回箭头 + Haze 采样源）。
-    FengmanSecondaryPage(
+    // 岚漫设计系统 v2：更多页走二级页壳层（玻璃顶栏 + 返回箭头 + Haze 采样源）。
+    RomiSecondaryPage(
         titleRes = MR.strings.label_more,
         onNavigateUp = onNavigateUp,
     ) { contentPadding ->
@@ -135,7 +135,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_content))
+                ListGroupHeader(text = stringResource(MR.strings.romi_more_section_content))
             }
 
             item {
@@ -190,7 +190,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_other))
+                ListGroupHeader(text = stringResource(MR.strings.romi_more_section_other))
             }
 
             item {
@@ -202,7 +202,7 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.fengman_my_qr_code),
+                    title = stringResource(MR.strings.romi_my_qr_code),
                     icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
                     onPreferenceClick = { showQrCode = true },
                 )

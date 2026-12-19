@@ -13,7 +13,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * 枫漫设计系统 v2：二级页壳层。
+ * 岚漫设计系统 v2：二级页壳层。
  *
  * 全 App 二级页统一在这里处理：
  * - 奶油底 Scaffold + 玻璃 AppBar（返回箭头、操作区、滚动行为）
@@ -24,7 +24,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * 页面自身只写内容，不再重复 rememberGlassHazeState / AppBar / hazeSource。
  */
 @Composable
-fun FengmanSecondaryPage(
+fun RomiSecondaryPage(
     title: String,
     onNavigateUp: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -32,7 +32,7 @@ fun FengmanSecondaryPage(
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    FengmanSecondaryPageInternal(
+    RomiSecondaryPageInternal(
         title = title,
         titleContent = null,
         onNavigateUp = onNavigateUp,
@@ -44,7 +44,7 @@ fun FengmanSecondaryPage(
 }
 
 @Composable
-fun FengmanSecondaryPage(
+fun RomiSecondaryPage(
     titleRes: StringResource,
     onNavigateUp: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -52,7 +52,7 @@ fun FengmanSecondaryPage(
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    FengmanSecondaryPageInternal(
+    RomiSecondaryPageInternal(
         title = stringResource(titleRes),
         titleContent = null,
         onNavigateUp = onNavigateUp,
@@ -65,7 +65,7 @@ fun FengmanSecondaryPage(
 
 /** 带自定义标题内容（例如标题 + 数量胶囊）的二级页壳层。 */
 @Composable
-fun FengmanSecondaryPage(
+fun RomiSecondaryPage(
     titleContent: @Composable () -> Unit,
     onNavigateUp: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -73,7 +73,7 @@ fun FengmanSecondaryPage(
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    FengmanSecondaryPageInternal(
+    RomiSecondaryPageInternal(
         title = null,
         titleContent = titleContent,
         onNavigateUp = onNavigateUp,
@@ -85,7 +85,7 @@ fun FengmanSecondaryPage(
 }
 
 @Composable
-private fun FengmanSecondaryPageInternal(
+private fun RomiSecondaryPageInternal(
     title: String?,
     titleContent: (@Composable () -> Unit)?,
     onNavigateUp: (() -> Unit)?,

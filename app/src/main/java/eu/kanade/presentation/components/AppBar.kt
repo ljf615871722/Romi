@@ -244,7 +244,7 @@ fun AppBar(
                 // 一个玻璃胶囊（搜索/筛选/更多同组）。胶囊在
                 // topBar 槽记录层外采同一 backdrop；无玻璃的
                 // 屏（详情/图源未迁）保持原样不套胶囊。高 48
-                // 与触摸区同高，尺寸适合枫漫不照搬相册。
+                // 与触摸区同高，尺寸适合岚漫不照搬相册。
                 if (glassBackdrop != null && glassCapsuleActions) {
                     // p72c：胶囊玻璃单独一层并录进 capsuleBackdrop；
                     // 胶囊内按钮气泡采 content + 胶囊玻璃，与底栏

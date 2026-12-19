@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
-import eu.kanade.presentation.components.FengmanDialog
+import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -46,7 +46,7 @@ fun <T> ListPreferenceWidget(
     )
 
     if (isDialogShown) {
-        FengmanDialog(
+        RomiDialog(
             solid = true,
             onDismissRequest = { isDialogShown = false },
             title = { Text(text = title) },

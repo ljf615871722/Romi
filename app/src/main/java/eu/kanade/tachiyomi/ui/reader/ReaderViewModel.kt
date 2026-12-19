@@ -1339,7 +1339,7 @@ class ReaderViewModel(
     private val renderScope = CoroutineScope(
         kotlinx.coroutines.SupervisorJob() +
             Executors.newCachedThreadPool { r ->
-                Thread(r, "fengman-render").apply { isDaemon = true }
+                Thread(r, "romi-render").apply { isDaemon = true }
             }.asCoroutineDispatcher(),
     )
 
