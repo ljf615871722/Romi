@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""枫漫设计系统 v2 守门脚本（零外部依赖，CI 与本地通用）。
+"""岚漫 Romi 设计系统 v2 守门脚本（零外部依赖，CI 与本地通用）。
 
 规则：
 1. 禁止在 theme 包外硬编码 Color(0x...)，颜色必须来自 MaterialTheme.colorScheme 或 FengmanTokens。
@@ -192,11 +192,11 @@ def main() -> int:
     check_rules()
     check_contrast()
     if violations:
-        print(f"✗ 枫漫设计守门失败：{len(violations)} 处")
+        print(f"✗ 岚漫 Romi 设计守门失败：{len(violations)} 处")
         for v in violations:
             print("  - " + v)
         return 1
-    print("✓ 枫漫设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影 / 静态仿玻璃，主题对比度达标")
+    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影 / 静态仿玻璃，主题对比度达标")
     return 0
 
 

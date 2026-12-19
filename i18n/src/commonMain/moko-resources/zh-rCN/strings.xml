@@ -2,9 +2,9 @@
 <resources>
     <string name="name">名称</string>
     <string name="categories">分类</string>
-    <string name="manga">书架中的作品</string>
+    <string name="manga">花房中的作品</string>
     <string name="chapters">章节</string>
-    <string name="history">历史</string>
+    <string name="history">走过的雾</string>
     <string name="label_settings">设置</string>
     <string name="label_download_queue">下载队列</string>
     <string name="label_library">花房</string>
@@ -30,7 +30,7 @@
     <string name="action_bookmark">为章节添加书签</string>
     <string name="action_remove_bookmark">为章节删除书签</string>
     <string name="action_delete">删除</string>
-    <string name="action_update_library">更新书架</string>
+    <string name="action_update_library">更新花房</string>
     <string name="action_edit">编辑</string>
     <string name="action_add">添加</string>
     <string name="action_add_category">添加分类</string>
@@ -81,7 +81,7 @@
     <string name="action_open_in_browser">在浏览器中打开</string>
     <string name="action_display_mode">显示模式</string>
     <string name="action_display_mode_unavailable">当前视图下不可用</string>
-    <string name="action_library_view">书架视图</string>
+    <string name="action_library_view">花房视图</string>
     <string name="action_display">显示</string>
     <string name="action_display_grid">紧凑网格</string>
     <string name="action_display_list">列表</string>
@@ -188,9 +188,9 @@
     <string name="pref_download_new">自动下载新章节</string>
     <string name="services">平台</string>
     <string name="pref_create_backup">创建备份</string>
-    <string name="pref_create_backup_summ">可以用来还原当前书架内容</string>
+    <string name="pref_create_backup_summ">可以用来还原当前花房内容</string>
     <string name="pref_restore_backup">还原备份</string>
-    <string name="pref_restore_backup_summ">从备份文件中还原书架内容</string>
+    <string name="pref_restore_backup_summ">从备份文件中还原花房内容</string>
     <string name="pref_backup_interval">自动备份频率</string>
     <string name="backup_created">已创建备份</string>
     <string name="restore_completed">还原完毕</string>
@@ -204,7 +204,7 @@
     <string name="pref_clear_cookies">清除 Cookie</string>
     <string name="cookies_cleared">Cookie 已清除</string>
     <string name="pref_clear_database">清理数据库</string>
-    <string name="pref_clear_database_summary">删除未添加到书架的作品记录</string>
+    <string name="pref_clear_database_summary">删除未添加到花房的作品记录</string>
     <string name="clear_database_completed">数据已删除</string>
     <string name="version">版本</string>
     <string name="pref_enable_acra">发送错误报告</string>
@@ -225,9 +225,9 @@
     <string name="ongoing">连载中</string>
     <string name="unknown">未知</string>
     <string name="licensed">版权屏蔽</string>
-    <string name="remove_from_library">移出书架</string>
-    <string name="manga_added_library">已添加到书架</string>
-    <string name="manga_removed_library">已移出书架</string>
+    <string name="remove_from_library">移出花房</string>
+    <string name="manga_added_library">已添加到花房</string>
+    <string name="manga_removed_library">已移出花房</string>
     <string name="delete_downloads_for_manga">要删除已下载的章节吗？</string>
     <string name="copied_to_clipboard">已复制到剪贴板： \n「%1$s」</string>
     <string name="source_not_installed">未安装图源：%1$s</string>
@@ -258,7 +258,7 @@
     <string name="snack_categories_deleted">分类已删除</string>
     <string name="dialog_with_checkbox_remove_description">将会清除此章节的阅读日期，你确定吗？</string>
     <string name="dialog_with_checkbox_reset">重置此作品的所有章节</string>
-    <string name="snack_add_to_library">要添加到书架吗？</string>
+    <string name="snack_add_to_library">要添加到花房吗？</string>
     <string name="picture_saved">图片已保存</string>
     <string name="custom_filter">滤镜</string>
     <string name="set_as_cover">设为封面</string>
@@ -281,7 +281,7 @@
     <string name="download_queue_error">下载章节失败，可以在下载页面中重试</string>
     <string name="notification_new_chapters">你等的那部，更新了。</string>
     <string name="notification_cover_update_failed">封面更新失败</string>
-    <string name="notification_first_add_to_library">请先将作品添加到书架</string>
+    <string name="notification_first_add_to_library">请先将作品添加到花房</string>
     <string name="file_select_cover">选择封面图片</string>
     <string name="file_select_backup">选择备份文件</string>
     <string name="update_check_confirm">下载</string>
@@ -291,7 +291,7 @@
     <string name="information_no_recent">最近没有更新</string>
     <string name="information_no_recent_manga">最近没有阅读</string>
     <string name="information_empty_library">花房还是空的，去挑一朵喜欢的吧。</string>
-    <string name="information_empty_category">尚无分类，点击加号按钮创建分类用来管理书架。</string>
+    <string name="information_empty_category">尚无分类，点击加号按钮创建分类用来管理花房。</string>
     <string name="download_notifier_downloader_title">下载</string>
     <string name="download_notifier_title_error">出错</string>
     <string name="download_notifier_unknown_error">下载时发生意外错误</string>
@@ -315,7 +315,7 @@
     <string name="action_webview_back">后退</string>
     <string name="action_webview_forward">前进</string>
     <string name="action_webview_refresh">刷新</string>
-    <string name="pref_category_library">书架</string>
+    <string name="pref_category_library">花房</string>
     <!-- P2: 本地翻译总开关 -->
     <string name="pref_local_translation">本地翻译</string>
     <string name="pref_local_translation_summary">用设备上的离线模型翻译标题、简介和标签（日文/英文→中文），模型仅在 Wi-Fi 下按需下载，不联网、不打包进安装包。</string>
@@ -353,7 +353,7 @@
     <string name="notification_chapters_single_and_more">第 %1$s 章及另外 %2$d 章</string>
     <string name="notification_chapters_multiple">第 %1$s 章</string>
     <string name="pref_disable_battery_optimization">关闭电池优化</string>
-    <string name="pref_disable_battery_optimization_summary">有助于后台更新书架和备份</string>
+    <string name="pref_disable_battery_optimization_summary">有助于后台更新花房和备份</string>
     <string name="battery_optimization_disabled">电池优化已经关闭</string>
     <string name="email">邮箱地址</string>
     <string name="pref_always_show_chapter_transition">始终显示章节间的过渡页面</string>
@@ -364,7 +364,7 @@
     <string name="action_move_to_bottom">移到底部</string>
     <string name="channel_ext_updates">插件更新</string>
     <string name="label_sources">图源</string>
-    <string name="updating_library">正在更新书架</string>
+    <string name="updating_library">正在更新花房</string>
     <string name="pref_category_reading">阅读</string>
     <string name="pref_skip_filtered_chapters">跳过筛选掉的章节</string>
     <string name="pinned_sources">已置顶</string>
@@ -379,8 +379,8 @@
     <string name="manga_info_expand">展开</string>
     <string name="licenses">开源许可证</string>
     <string name="website">官网</string>
-    <string name="add_to_library">添加到书架</string>
-    <string name="in_library">在书架中</string>
+    <string name="add_to_library">添加到花房</string>
+    <string name="in_library">在花房中</string>
     <string name="label_downloaded_only">仅限已下载内容</string>
     <string name="creating_backup_error">备份失败</string>
     <string name="restoring_backup_canceled">已取消还原</string>
@@ -390,21 +390,21 @@
     <string name="recent_manga_time">第 %1$s 章 - %2$s</string>
     <string name="local_source_help_guide">本地图源指南</string>
     <string name="last_used_source">最近使用</string>
-    <string name="downloaded_only_summary">筛选书架里的全部作品</string>
+    <string name="downloaded_only_summary">筛选花房里的全部作品</string>
     <string name="check_for_updates">检查更新</string>
     <string name="restore_duration">%1$02d 分， %2$02d 秒</string>
     <string name="gray_background">灰色</string>
     <string name="pref_category_for_this_series">本作品</string>
     <string name="viewer">阅读模式</string>
     <string name="battery_optimization_setting_activity_not_found">打开系统设置失败</string>
-    <string name="pref_refresh_library_covers">刷新书架封面</string>
+    <string name="pref_refresh_library_covers">刷新花房封面</string>
     <string name="tracking_info">将阅读进度上传到第三方进度记录平台。在作品页面点击“进度记录”按钮即可设置。</string>
     <string name="sort_by_upload_date">按上传日期</string>
     <string name="label_data">数据</string>
     <string name="backup_restore_missing_sources">图源缺失：</string>
     <string name="invalid_backup_file_missing_manga">备份未包含任何作品。</string>
     <string name="invalid_backup_file">备份文件无效：</string>
-    <string name="pref_library_update_refresh_metadata_summary">更新书架时一并检查封面和简介的变动</string>
+    <string name="pref_library_update_refresh_metadata_summary">更新花房时一并检查封面和简介的变动</string>
     <string name="pref_library_update_refresh_metadata">自动刷新作品信息</string>
     <string name="action_migrate">迁移</string>
     <string name="action_display_comfortable_grid">松散网格</string>
@@ -443,13 +443,13 @@
     <string name="no_chapters_error">没有章节</string>
     <string name="chapter_settings_updated">已更新默认章节设置</string>
     <string name="set_chapter_settings_as_default">设为默认</string>
-    <string name="also_set_chapter_settings_for_library">同时应用到书架里的所有作品</string>
+    <string name="also_set_chapter_settings_for_library">同时应用到花房里的所有作品</string>
     <string name="confirm_set_chapter_settings">确定要将当前设置保存为默认吗？</string>
     <string name="chapter_settings">章节设置</string>
     <string name="share_page_info">《%1$s》%2$s，第 %3$d 页</string>
     <string name="action_search_settings">搜索设置</string>
     <string name="downloaded_chapters">已下载的章节</string>
-    <string name="manga_from_library">书架中的作品</string>
+    <string name="manga_from_library">花房中的作品</string>
     <string name="pref_incognito_mode_summary">暂停记录阅读历史</string>
     <string name="pref_incognito_mode">无痕模式</string>
     <string name="pref_clear_history">清除历史记录</string>
@@ -535,7 +535,7 @@
     <string name="theme_midnightdusk">午夜幽暗</string>
     <string name="theme_greenapple">青苹果</string>
     <string name="pref_app_theme">应用主题</string>
-    <string name="enhanced_tracking_info">为特定图源提供增强功能。作品在添加到书架时会自动同步进度。</string>
+    <string name="enhanced_tracking_info">为特定图源提供增强功能。作品在添加到花房时会自动同步进度。</string>
     <string name="enhanced_services">增强平台</string>
     <string name="theme_monet">动态</string>
     <string name="label_background_activity">后台活动</string>
@@ -576,11 +576,11 @@
     <string name="pref_chapter_image_cache_size">章节图片缓存大小</string>
     <string name="pref_chapter_image_cache_size_auto_summary">自动，按可用空间算</string>
     <string name="database_clean">无需清理</string>
-    <string name="clear_database_source_item_count">数据库中有 %1$d 部作品未添加到书架</string>
+    <string name="clear_database_source_item_count">数据库中有 %1$d 部作品未添加到花房</string>
     <string name="extension_api_error">获取插件列表失败</string>
     <string name="privacy_policy">隐私声明</string>
     <string name="pref_update_only_completely_read">跳过有未读章节的作品</string>
-    <string name="library_errors_help">关于书架更新出错的解决方法，请参阅 %1$s</string>
+    <string name="library_errors_help">关于花房更新出错的解决方法，请参阅 %1$s</string>
     <string name="save_chapter_as_cbz">保存为 CBZ 压缩包</string>
     <string name="publishing_finished">出版完毕</string>
     <string name="cancelled">已中止</string>
@@ -598,7 +598,7 @@
     <string name="action_move_to_top_all_for_series">将作品移到顶部</string>
     <string name="disabled_nav">关闭</string>
     <string name="error_saving_picture">保存图片出错</string>
-    <string name="empty_backup_error">书架没有可备份的作品</string>
+    <string name="empty_backup_error">花房没有可备份的作品</string>
     <string name="update_check_open">打开 GitHub 页面</string>
     <string name="webview_data_deleted">已清除 WebView 数据</string>
     <string name="pref_clear_webview_data">清除 WebView 数据</string>
@@ -645,8 +645,8 @@
     <string name="download_ahead_info">要求当前章节和下一章节都已下载。</string>
     <string name="are_you_sure">你确定吗？</string>
     <string name="multi_lang">多语言</string>
-    <string name="updates_last_update_info">书架更新时间：%s</string>
-    <string name="remove_manga">即将从书架中删除 \"%s\"</string>
+    <string name="updates_last_update_info">花房更新时间：%s</string>
+    <string name="remove_manga">即将从花房中删除 \"%s\"</string>
     <string name="popular">热门</string>
     <string name="missing_storage_permission">未授予存储权限</string>
     <string name="skipped_reason_not_always_update">已跳过，因为作品无需更新</string>
@@ -705,7 +705,7 @@
     <string name="pref_skip_dupe_chapters">跳过重复章节</string>
     <string name="track_error">%1$s 发生错误：%2$s</string>
     <string name="information_required_plain">*必填</string>
-    <string name="pref_hide_in_library_items">隐藏已添加到书架的作品</string>
+    <string name="pref_hide_in_library_items">隐藏已添加到花房的作品</string>
     <string name="action_copy_to_clipboard">复制到剪贴板</string>
     <string name="action_update_category">更新分类</string>
     <string name="split_tall_images">分割长图</string>
@@ -730,20 +730,20 @@
     <string name="manga_display_modified_interval_title">设定更新为每</string>
     <string name="skipped_reason_not_in_release_period">已跳过，因为预计今天没有更新</string>
     <string name="has_results">有结果</string>
-    <string name="syncing_library">正在同步书架</string>
-    <string name="library_sync_complete">书架同步完成</string>
+    <string name="syncing_library">正在同步花房</string>
+    <string name="library_sync_complete">花房同步完成</string>
     <string name="information_cloudflare_help">点击这里查看 Cloudflare 帮助</string>
     <string name="download_cache_invalidated">重建下载索引</string>
     <string name="track_activity_name">登录进度记录平台</string>
     <string name="create_backup_file_error">创建备份文件失败</string>
-    <string name="exception_offline">未连接网络</string>
+    <string name="exception_offline">信号躲进雾里了，稍等再试一次。</string>
     <string name="exception_http">HTTP %d，请在 WebView 中检查网站</string>
     <string name="exception_unknown_host">无法连接到 %s</string>
     <string name="source_settings">图源设置</string>
     <string name="app_settings">应用设置</string>
     <string name="unlock_app_title">解锁 %s</string>
     <string name="action_move_to_bottom_all_for_series">将作品移到底部</string>
-    <string name="notification_updating_progress">正在更新书架… (%s)</string>
+    <string name="notification_updating_progress">正在更新花房… (%s)</string>
     <string name="file_null_uri_error">未选择文件</string>
     <string name="pref_relative_format">相对时间戳</string>
     <string name="pref_relative_format_summary">显示 \"%1$s\" 而不是 \"%2$s\"</string>
@@ -770,7 +770,7 @@
     <string name="onboarding_action_next">下一步</string>
     <string name="action_bar_up_description">返回</string>
     <string name="onboarding_description">首先调整一些设置。稍后也可以在设置中修改。</string>
-    <string name="onboarding_permission_ignore_battery_opts_description">避免需要长时间运行的书架更新、下载、备份恢复任务受到中断。</string>
+    <string name="onboarding_permission_ignore_battery_opts_description">避免需要长时间运行的花房更新、下载、备份恢复任务受到中断。</string>
     <string name="onboarding_permission_action_grant">允许</string>
     <string name="no_location_set">未设置存储位置</string>
     <string name="invalid_backup_file_error">完整错误信息：</string>
@@ -786,7 +786,7 @@
     <string name="onboarding_guides_new_user">如果你是第一次使用 %s，推荐查看入门指南。</string>
     <string name="onboarding_guides_returning_user">如果你是重新安装了 %s，可以使用以下功能。</string>
     <string name="pref_library_update_smart_update">智能更新</string>
-    <string name="onboarding_permission_notifications_description">用来发送书架更新等通知。</string>
+    <string name="onboarding_permission_notifications_description">用来发送花房更新等通知。</string>
     <string name="onboarding_storage_help_info">如果你是从旧版更新而来，可以查看存储指南了解详情。</string>
     <string name="onboarding_storage_help_action">存储指南</string>
     <string name="pref_storage_location">存储位置</string>
@@ -841,7 +841,7 @@
     <string name="action_toggle_private_off">公开记录</string>
     <string name="artist">画师</string>
     <string name="export">导出</string>
-    <string name="library_list">书架列表</string>
+    <string name="library_list">花房列表</string>
     <string name="library_exported">已导出列表</string>
     <string name="tracked_privately">已私下记录</string>
     <string name="action_toggle_private_on">私下记录</string>
@@ -852,15 +852,15 @@
     <string name="action_notes">添加注释</string>
     <string name="action_edit_notes">编辑注释</string>
     <string name="notes_placeholder">标注你喜欢的部分…</string>
-    <string name="possible_duplicates_summary">在你的书架中有一些名称相似的作品。\n\n请选择其中一个作品进行迁移或仍然新增。</string>
+    <string name="possible_duplicates_summary">在你的花房中有一些名称相似的作品。\n\n请选择其中一个作品进行迁移或仍然新增。</string>
     <string name="possible_duplicates_title">可能重复的作品</string>
     <string name="clear_database_text">你即将从数据库中删除这些作品</string>
-    <string name="clear_database_history_warning">已读章节和不在书架中的作品的进度将会丢失</string>
+    <string name="clear_database_history_warning">已读章节和不在花房中的作品的进度将会丢失</string>
     <string name="clear_db_exclude_read">保留有已读章节的作品</string>
     <string name="storage_failed_to_create_download_directory">创建下载目录失败</string>
     <string name="storage_failed_to_create_directory">创建目录失败： %s</string>
     <string name="logging_in">正在登录…</string>
-    <string name="pref_update_library_manga_titles">更新书架中的漫画标题以匹配图源</string>
+    <string name="pref_update_library_manga_titles">更新花房中的漫画标题以匹配图源</string>
     <string name="pref_update_library_manga_titles_summary">警告：如果漫画被重命名，将会从下载队列中移除（如果存在）。</string>
     <string name="migrationConfigScreen.selectedHeader">选中</string>
     <string name="migrationConfigScreen.selectNoneLabel">全不选</string>
@@ -1002,9 +1002,9 @@
     <string name="follow_language">跟随系统语言</string>
     <string name="time_24_hours">24小时</string>
     <string name="time_12_hours">12小时</string>
-    <!-- V4.3: 标签菜单与长按书架入口 -->
-    <string name="action_search_in_library">在书架中搜索</string>
-    <string name="action_add_to_library_first">请先添加到书架</string>
+    <!-- V4.3: 标签菜单与长按花房入口 -->
+    <string name="action_search_in_library">在花房中搜索</string>
+    <string name="action_add_to_library_first">请先添加到花房</string>
     <!-- V4.4: 阅读器核心增强 -->
     <string name="pref_auto_adapt_wide_pages_portrait">横幅内容自动适配竖屏</string>
     <string name="pref_auto_adapt_wide_pages_portrait_summary">自动旋转或拆分宽图，获得更好的竖屏阅读体验</string>

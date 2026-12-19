@@ -37,18 +37,17 @@ class AppUpdateChecker(
 }
 
 /**
- * 更新源改为枫漫 fork。
+ * 更新源改为岚漫 Romi fork。
  * 原值（fengman-v44-full 的 AppUpdateChecker.kt:39-45）：
  *   nightly -> "mihonapp/mihon-preview"
  *   stable  -> "mihonapp/mihon"
- * 2026-12-03 仓库由 ljf615871722/mihon-fork 改名 ljf615871722/fengman，
- * 更新源同步改名；nightly 与 stable 两个分支都改。
+ * 仓库现名 ljf615871722/Romi（旧名 fengman），nightly 与 stable 两个分支都同步。
  */
 val GITHUB_REPO: String by lazy {
     if (isNightlyBuildType) {
-        "ljf615871722/fengman"
+        "ljf615871722/Romi"
     } else {
-        "ljf615871722/fengman"
+        "ljf615871722/Romi"
     }
 }
 

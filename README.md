@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://github.com/ljf615871722/fengman/releases">
+<a href="https://github.com/ljf615871722/Romi/releases">
     <img src="./.github/assets/logo.png" alt="岚漫 Romi logo" title="岚漫 Romi logo" width="80"/>
 </a>
 
@@ -11,7 +11,7 @@
 雾玫瑰色的日漫小屋：基于 Mihon v0.21.3 的个人漫画阅读器 fork，界面与功能按自己的使用习惯持续改。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-0877d2)](./LICENSE)
-[![Release](https://img.shields.io/github/v/release/ljf615871722/fengman?label=Release)](https://github.com/ljf615871722/fengman/releases)
+[![Release](https://img.shields.io/github/v/release/ljf615871722/fengman?label=Release)](https://github.com/ljf615871722/Romi/releases)
 
 </div>
 
@@ -58,7 +58,7 @@
 
 ## 下载安装
 
-- 去 [Releases](https://github.com/ljf615871722/fengman/releases) 下载最新版 APK（arm64-v8a），需要 Android 13 或更高。
+- 去 [Releases](https://github.com/ljf615871722/Romi/releases) 下载最新版 APK（arm64-v8a），需要 Android 13 或更高。
 - App 内可检查更新。
 - **4.6.36 起换了签名证书**：从 4.6.35 或更早版本升级，须先在 App 里备份，再卸载重装；4.6.36 及之后版本之间可直接覆盖安装。
 
