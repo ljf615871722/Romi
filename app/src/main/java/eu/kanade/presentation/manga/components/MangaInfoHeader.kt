@@ -116,6 +116,13 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 
+// 作者栏是纯数字（图源填错）时，从书名【社团（作者）】括号里取作者显示。
+private fun displayAuthor(manga: Manga): String? {
+    val author = manga.author?.trim()
+    if (!author.isNullOrEmpty() && author.any { it.code > 127 }) return author
+    return Regex("[\\(（]([^)）]+)[\\)）]|^\\[([^\\]]+)\\]").find(manga.title)?.let { it.groupValues.getOrNull(1)?.takeIf { v -> v.isNotEmpty() } ?: it.groupValues.getOrNull(2) }?.trim() ?: author
+}
+
 @Composable
 fun MangaInfoBox(
     isTabletUi: Boolean,
@@ -631,7 +638,7 @@ private fun MangaAndSourceTitlesLarge(
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
             title = manga.title,
-            author = manga.author,
+            author = displayAuthor(manga),
             artist = manga.artist,
             status = manga.status,
             source = source,
@@ -680,7 +687,7 @@ private fun MangaAndSourceTitlesSmall(
         ) {
             MangaContentInfo(
                 title = manga.title,
-                author = manga.author,
+                author = displayAuthor(manga),
                 artist = manga.artist,
                 status = manga.status,
                 source = source,

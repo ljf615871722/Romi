@@ -511,10 +511,10 @@ class MangaViewModel(
             } else {
                 // 优先作者名：书名【社团（作者）】括号里是作者，只勾它；
                 // 括号里对不上分类，再退回作者栏/标签/书名全对。
-                val bracketAuthor = Regex("[\\(（]([^)）]+)[\\)）]")
-                    .find(manga.title)?.groupValues?.getOrNull(1)?.trim()
+                val bracketAuthor = Regex("[\\(（]([^)）]+)[\\)）]|^\\[([^\\]]+)\\]")
+                    .find(manga.title)?.let { it.groupValues.getOrNull(1)?.takeIf { v -> v.isNotEmpty() } ?: it.groupValues.getOrNull(2) }?.trim()
                 val byAuthor = categories.filter { category ->
-                    bracketAuthor != null && splitAuthorNames(category.name).any { it == bracketAuthor }
+                    bracketAuthor != null && splitAuthorNames(category.name).any { it in splitAuthorNames(bracketAuthor) }
                 }
                 (byAuthor.ifEmpty {
                     categories.filter { category ->
@@ -640,7 +640,7 @@ class MangaViewModel(
      * multi-author manga. Separators: , ， 、 & / ・ ; ；. Empty segments are dropped.
      */
     private fun splitAuthorNames(name: String): Set<String> {
-        return name.split(Regex("[,，、&/・;；]")).mapNotNull { normalizeAuthorName(it) }.toSet()
+        return name.split(Regex("[,，、&/・;；x×]")).mapNotNull { normalizeAuthorName(it) }.toSet()
     }
 
     fun moveMangaToCategoriesAndAddToLibrary(manga: Manga, categories: List<Long>) {
