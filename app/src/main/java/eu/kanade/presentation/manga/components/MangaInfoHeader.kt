@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -215,7 +217,14 @@ fun MangaActionRow(
 
     // V4.6.21: J2K 同款——已在书架时单击 ❤️ 弹出菜单，长按直接开分类表
     var showFavoriteMenu by remember { mutableStateOf(false) }
-    Row(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+    Surface(
+        modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+    Row(modifier = Modifier.padding(vertical = 6.dp)) {
         Box(modifier = Modifier.weight(1f)) {
             MangaActionButton(
                 title = if (favorite) {
@@ -279,6 +288,13 @@ fun MangaActionRow(
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .width(1.dp)
+                .height(36.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        )
         MangaActionButton(
             title = when (nextUpdateDays) {
                 null -> stringResource(MR.strings.not_applicable)
@@ -294,6 +310,13 @@ fun MangaActionRow(
             onClick = { onEditIntervalClicked?.invoke() },
             modifier = Modifier.weight(1f),
         )
+        Box(
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .width(1.dp)
+                .height(36.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        )
         MangaActionButton(
             title = if (trackingCount == 0) {
                 stringResource(MR.strings.manga_tracking_tab)
@@ -305,6 +328,13 @@ fun MangaActionRow(
             onClick = onTrackingClicked,
             modifier = Modifier.weight(1f),
         )
+        Box(
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .width(1.dp)
+                .height(36.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        )
         if (onWebViewClicked != null) {
             MangaActionButton(
                 title = stringResource(MR.strings.action_web_view),
@@ -315,6 +345,7 @@ fun MangaActionRow(
                 modifier = Modifier.weight(1f),
             )
         }
+    }
     }
 }
 
@@ -997,14 +1028,12 @@ private fun MangaActionButton(
     // 枫漫规范 v1：动作按钮 = 奶油实色胶囊卡（surfaceContainerLow + 细描边），
     // 激活态保持雾玫瑰图标/文字；不做玻璃、不去 Material 灰 ripple（直接无波纹点击）。
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(24.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLow)
-            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
