@@ -331,7 +331,7 @@ fun ChangeCategoryDialog(
                 }
                 // 按可用高度收缩列表，给标题/按钮/内边距预留空间，
                 // 避免横屏或键盘弹出时弹窗内容溢出屏幕。
-                val listMaxHeight = (availableHeight - imeBottom - 160.dp)
+                val listMaxHeight = (availableHeight - 160.dp)
                     .coerceIn(96.dp, 420.dp)
                 Column(
                     modifier = Modifier
