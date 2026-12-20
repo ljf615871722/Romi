@@ -570,17 +570,33 @@ object TranslatedPageRenderer {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val rect = placed.originalRect
             val minSide = min(rect.width(), rect.height())
-            // p57 原文框常没框全贴边日文（私/まあ/その間なら），外扩加大。
+            // p58 原文框常没框全贴边日文（私/まあ/その間なら/おんしらを），
+            // 外扩加大，并把气泡整框并入裁剪区，补擦才够得到贴边漏字。
             val maskPad = max(8, (minSide * 0.12f).toInt())
             val margin = max(
                 max(8, (placed.pad * 0.75f).toInt()),
-                max(maskPad + 4, (minSide * 0.08f).toInt()),
+                max(maskPad + 4, (minSide * 0.12f).toInt()),
             )
-            val left = (rect.left - margin).coerceIn(0, source.width - 1)
-            val top = (rect.top - margin).coerceIn(0, source.height - 1)
-            val right = (rect.right + margin)
+            var cropL = (rect.left - margin).toFloat()
+            var cropT = (rect.top - margin).toFloat()
+            var cropR = (rect.right + margin).toFloat()
+            var cropB = (rect.bottom + margin).toFloat()
+            if (placed.bubbleDetected) {
+                val fb = placed.fillBox
+                val edgePad = max(4f, min(fb.width(), fb.height()) * 0.02f)
+                    .coerceAtMost(12f)
+                cropL = min(cropL, fb.left - edgePad)
+                cropT = min(cropT, fb.top - edgePad)
+                cropR = max(cropR, fb.right + edgePad)
+                cropB = max(cropB, fb.bottom + edgePad)
+            }
+            val left = kotlin.math.floor(cropL).toInt()
+                .coerceIn(0, source.width - 1)
+            val top = kotlin.math.floor(cropT).toInt()
+                .coerceIn(0, source.height - 1)
+            val right = kotlin.math.ceil(cropR).toInt()
                 .coerceIn(left + 1, source.width)
-            val bottom = (rect.bottom + margin)
+            val bottom = kotlin.math.ceil(cropB).toInt()
                 .coerceIn(top + 1, source.height)
             val w = right - left
             val h = bottom - top
@@ -600,8 +616,12 @@ object TranslatedPageRenderer {
             // 气泡边不被整块回填啃缺）。
             val innerClip: RectF? = if (placed.bubbleDetected) {
                 val fb = placed.fillBox
-                val borderInset =
-                    max(5f, min(fb.width(), fb.height()) * 0.06f)
+                val minBubbleDim = min(fb.width(), fb.height())
+                // p58 内缩封顶：大气泡不再按 6% 无限内缩，避免把贴边
+                // 日文挡在安全区外漏擦。
+                val borderInset = max(5f, minBubbleDim * 0.06f)
+                    .coerceAtMost(14f)
+                    .coerceAtMost(minBubbleDim * 0.20f)
                 RectF(
                     fb.left + borderInset,
                     fb.top + borderInset,
@@ -631,6 +651,7 @@ object TranslatedPageRenderer {
                     // 回退到气泡整框时同样留最小描边保护，避免啃到气泡边。
                     val fb = placed.fillBox
                     val guard = max(2f, min(fb.width(), fb.height()) * 0.03f)
+                        .coerceAtMost(8f)
                     tx0 = max(tx0, fb.left + guard)
                     ty0 = max(ty0, fb.top + guard)
                     tx1 = min(tx1, fb.right - guard)
@@ -749,127 +770,147 @@ object TranslatedPageRenderer {
             }
 
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
-            // p57 补擦：气泡安全区内未被掩膜覆盖的深色连通域（多为
-            // originalRect 没框全的贴边日文/残留笔画）。8 邻域连通，
-            // 过滤噪点/超大画面块/贴边描边，命中后膨胀 2px 吃掉灰边。
+            // p57 补擦：未被掩膜覆盖的深色连通域（多为 originalRect 没框全
+            // 的贴边日文/残留笔画）。8 邻域连通，过滤噪点/超大画面块/描边长线，
+            // 命中后膨胀 2px 吃掉灰边。
+            //
+            // p58 补擦失效修正：
+            // - 独立扫描区不再用内缩安全区：气泡检出时扫气泡整框（贴边也覆盖），
+            //   未检出时扫整个裁剪区，贴边漏字（私/まあ/その間なら/おんしらを）
+            //   不再被安全区/裁剪挡在外面；
+            // - 触边过滤只拒描边线（沿边延伸长且细长/超大），贴边紧凑字形放行；
+            // - 深色阈值放宽（fillLum-0.10，上限 0.88），抗锯齿灰笔画也能收进来。
             var extraMask: BooleanArray? = null
             var extraCount = 0
-            var scanL = 0
-            var scanT = 0
-            var scanR = 0
-            var scanB = 0
-            if (placed.bubbleDetected && innerClip != null) {
-                scanL = kotlin.math.floor(innerClip.left - left)
+            val scanL: Int
+            val scanT: Int
+            val scanR: Int
+            val scanB: Int
+            if (placed.bubbleDetected) {
+                val fb = placed.fillBox
+                scanL = kotlin.math.floor(fb.left - left)
                     .toInt().coerceIn(0, w)
-                scanT = kotlin.math.floor(innerClip.top - top)
+                scanT = kotlin.math.floor(fb.top - top)
                     .toInt().coerceIn(0, h)
-                scanR = kotlin.math.ceil(innerClip.right - left)
+                scanR = kotlin.math.ceil(fb.right - left)
                     .toInt().coerceIn(scanL, w)
-                scanB = kotlin.math.ceil(innerClip.bottom - top)
+                scanB = kotlin.math.ceil(fb.bottom - top)
                     .toInt().coerceIn(scanT, h)
-                val regionW = scanR - scanL
-                val regionH = scanB - scanT
-                val fillLum = luminance(fillColor)
-                val darkLimit = min(0.80f, fillLum - 0.22f)
-                if (regionW >= 8 && regionH >= 8 && darkLimit > 0.05f) {
-                    val visited = BooleanArray(regionW * regionH)
-                    val stack = IntArray(regionW * regionH)
-                    val component = IntArray(regionW * regionH)
-                    val maxComp = max(16, (regionW * regionH) / 10)
-                    val minComp = 3
-                    fun isUncoveredDark(x: Int, y: Int): Boolean {
-                        if (x >= ml - 2 && x < mr + 2 &&
-                            y >= mt - 2 && y < mb + 2
-                        ) {
-                            return false
-                        }
-                        return luminance(pixels[y * w + x]) < darkLimit
+            } else {
+                scanL = 0
+                scanT = 0
+                scanR = w
+                scanB = h
+            }
+            val regionW = scanR - scanL
+            val regionH = scanB - scanT
+            val fillLum = luminance(fillColor)
+            val darkLimit = min(0.88f, fillLum - 0.10f)
+            if (regionW >= 8 && regionH >= 8 && darkLimit > 0.05f) {
+                val visited = BooleanArray(regionW * regionH)
+                val stack = IntArray(regionW * regionH)
+                val component = IntArray(regionW * regionH)
+                val maxComp = max(16, (regionW * regionH) / 10)
+                val minComp = 2
+                fun isUncoveredDark(x: Int, y: Int): Boolean {
+                    if (x >= ml - 2 && x < mr + 2 &&
+                        y >= mt - 2 && y < mb + 2
+                    ) {
+                        return false
                     }
-                    for (ry in 0 until regionH) {
-                        if ((ry and 31) == 0 &&
-                            System.currentTimeMillis() >= deadlineMs
-                        ) {
-                            return "超时"
-                        }
-                        for (rx in 0 until regionW) {
-                            val idx = ry * regionW + rx
-                            if (visited[idx]) continue
-                            val px = scanL + rx
-                            val py = scanT + ry
-                            if (!isUncoveredDark(px, py)) {
-                                visited[idx] = true
-                                continue
-                            }
-                            var sp = 0
-                            var cp = 0
-                            stack[sp++] = idx
+                    return luminance(pixels[y * w + x]) < darkLimit
+                }
+                for (ry in 0 until regionH) {
+                    if ((ry and 31) == 0 &&
+                        System.currentTimeMillis() >= deadlineMs
+                    ) {
+                        return "超时"
+                    }
+                    for (rx in 0 until regionW) {
+                        val idx = ry * regionW + rx
+                        if (visited[idx]) continue
+                        val px = scanL + rx
+                        val py = scanT + ry
+                        if (!isUncoveredDark(px, py)) {
                             visited[idx] = true
-                            var minRx = rx
-                            var maxRx = rx
-                            var minRy = ry
-                            var maxRy = ry
-                            while (sp > 0) {
-                                val cur = stack[--sp]
-                                component[cp++] = cur
-                                val cx = cur % regionW
-                                val cy = cur / regionW
-                                if (cx < minRx) minRx = cx
-                                if (cx > maxRx) maxRx = cx
-                                if (cy < minRy) minRy = cy
-                                if (cy > maxRy) maxRy = cy
-                                for (dy in -1..1) {
-                                    for (dx in -1..1) {
-                                        if (dx == 0 && dy == 0) continue
-                                        val nx = cx + dx
-                                        val ny = cy + dy
-                                        if (nx < 0 || nx >= regionW ||
-                                            ny < 0 || ny >= regionH
-                                        ) {
-                                            continue
-                                        }
-                                        val ni = ny * regionW + nx
-                                        if (visited[ni]) continue
-                                        visited[ni] = true
-                                        if (isUncoveredDark(
-                                                scanL + nx, scanT + ny,
-                                            )
-                                        ) {
-                                            stack[sp++] = ni
-                                        }
+                            continue
+                        }
+                        var sp = 0
+                        var cp = 0
+                        stack[sp++] = idx
+                        visited[idx] = true
+                        var minRx = rx
+                        var maxRx = rx
+                        var minRy = ry
+                        var maxRy = ry
+                        while (sp > 0) {
+                            val cur = stack[--sp]
+                            component[cp++] = cur
+                            val cx = cur % regionW
+                            val cy = cur / regionW
+                            if (cx < minRx) minRx = cx
+                            if (cx > maxRx) maxRx = cx
+                            if (cy < minRy) minRy = cy
+                            if (cy > maxRy) maxRy = cy
+                            for (dy in -1..1) {
+                                for (dx in -1..1) {
+                                    if (dx == 0 && dy == 0) continue
+                                    val nx = cx + dx
+                                    val ny = cy + dy
+                                    if (nx < 0 || nx >= regionW ||
+                                        ny < 0 || ny >= regionH
+                                    ) {
+                                        continue
+                                    }
+                                    val ni = ny * regionW + nx
+                                    if (visited[ni]) continue
+                                    visited[ni] = true
+                                    if (isUncoveredDark(
+                                            scanL + nx, scanT + ny,
+                                        )
+                                    ) {
+                                        stack[sp++] = ni
                                     }
                                 }
                             }
-                            if (cp < minComp || cp > maxComp) continue
-                            // 贴安全区边缘的多半是气泡描边/网点，放过。
-                            if (minRx == 0 || minRy == 0 ||
-                                maxRx == regionW - 1 || maxRy == regionH - 1
-                            ) {
-                                continue
-                            }
-                            val bw = maxRx - minRx + 1
-                            val bh = maxRy - minRy + 1
-                            if (bw > regionW * 0.6f ||
-                                bh > regionH * 0.6f
-                            ) {
-                                continue
-                            }
-                            val mask = extraMask
-                                ?: BooleanArray(w * h).also { extraMask = it }
-                            for (k in 0 until cp) {
-                                val cur = component[k]
-                                val cx = scanL + cur % regionW
-                                val cy = scanT + cur / regionW
-                                val ey0 = max(scanT, cy - 2)
-                                val ey1 = min(scanB - 1, cy + 2)
-                                val ex0 = max(scanL, cx - 2)
-                                val ex1 = min(scanR - 1, cx + 2)
-                                for (ey in ey0..ey1) {
-                                    val base = ey * w
-                                    for (ex in ex0..ex1) {
-                                        if (!mask[base + ex]) {
-                                            mask[base + ex] = true
-                                            extraCount++
-                                        }
+                        }
+                        if (cp < minComp || cp > maxComp) continue
+                        val bw = maxRx - minRx + 1
+                        val bh = maxRy - minRy + 1
+                        // p58 触边过滤只拒描边线：沿所触边延伸较长且细长
+                        // 的连通域才当气泡描边/格线，贴边紧凑字形放行。
+                        val touchesVerticalEdge =
+                            minRx == 0 || maxRx == regionW - 1
+                        val touchesHorizontalEdge =
+                            minRy == 0 || maxRy == regionH - 1
+                        val verticalStroke = touchesVerticalEdge &&
+                            bh >= regionH * 0.45f &&
+                            bw.toFloat() <= max(6f, bh * 0.4f)
+                        val horizontalStroke = touchesHorizontalEdge &&
+                            bw >= regionW * 0.45f &&
+                            bh.toFloat() <= max(6f, bw * 0.4f)
+                        if (verticalStroke || horizontalStroke) continue
+                        if (bw > regionW * 0.70f ||
+                            bh > regionH * 0.70f
+                        ) {
+                            continue
+                        }
+                        val mask = extraMask
+                            ?: BooleanArray(w * h).also { extraMask = it }
+                        for (k in 0 until cp) {
+                            val cur = component[k]
+                            val cx = scanL + cur % regionW
+                            val cy = scanT + cur / regionW
+                            val ey0 = max(scanT, cy - 2)
+                            val ey1 = min(scanB - 1, cy + 2)
+                            val ex0 = max(scanL, cx - 2)
+                            val ex1 = min(scanR - 1, cx + 2)
+                            for (ey in ey0..ey1) {
+                                val base = ey * w
+                                for (ex in ex0..ex1) {
+                                    if (!mask[base + ex]) {
+                                        mask[base + ex] = true
+                                        extraCount++
                                     }
                                 }
                             }
