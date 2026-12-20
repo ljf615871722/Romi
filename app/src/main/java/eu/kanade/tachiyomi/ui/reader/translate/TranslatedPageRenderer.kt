@@ -168,6 +168,15 @@ object TranslatedPageRenderer {
                 if (fill !== box) fill.offset(dx, dy)
                 clamped = true
             }
+            // p59 文字框回夹安全区：贴边钳制后也不能重新落回格线。
+            if (placed.safeBox != null) {
+                val beforeL = box.left
+                val beforeT = box.top
+                clampBoxToSafe(box, placed.safeBox)
+                if (box.left != beforeL || box.top != beforeT) {
+                    clamped = true
+                }
+            }
             // 填充框不得小于文字框（钳制后回扩到文字框）。
             if (fill !== box) {
                 fill.left = min(fill.left, box.left)
@@ -260,6 +269,10 @@ object TranslatedPageRenderer {
         val charsPerColumn: Int = 0,
         // 原文包围盒：去字修复只擦这块里的笔画 mask。
         val originalRect: android.graphics.Rect,
+        // p59 排版安全区（已避气泡描边/贯穿格线）：后续贴边
+        // 钳制与碰撞避让只能在安全区内挪文字框，不能把译文
+        // 再推回格线上。
+        val safeBox: RectF? = null,
     )
 
     /**
@@ -368,6 +381,7 @@ object TranslatedPageRenderer {
                             }
                         }
                         // 填充框同步收紧到不小于文字框。
+                        clampBoxToSafe(box, placed.safeBox)
                         val fill = placed.fillBox
                         if (fill !== box) {
                             fill.left = min(fill.left, box.left)
@@ -392,6 +406,7 @@ object TranslatedPageRenderer {
                         val oldT = placed.box.top
                         placed.box.offset(dx, dy)
                         clampToPage(placed.box, pageWidth, pageHeight)
+                        clampBoxToSafe(placed.box, placed.safeBox)
                         val realDx = placed.box.left - oldL
                         val realDy = placed.box.top - oldT
                         if (placed.fillBox !== placed.box) {
@@ -435,6 +450,22 @@ object TranslatedPageRenderer {
         if (box.bottom > pageHeight) box.offset(0f, pageHeight - box.bottom)
         box.left = max(0f, box.left)
         box.top = max(0f, box.top)
+    }
+
+    /** p59 把文字框整体挪回安全区内（框比安全区宽时以安全区左/上对齐）。 */
+    private fun clampBoxToSafe(box: RectF, safe: RectF?) {
+        if (safe == null) return
+        var dx = 0f
+        if (box.left < safe.left) dx = safe.left - box.left
+        if (box.right + dx > safe.right) {
+            dx = max(safe.left - box.left, safe.right - box.right)
+        }
+        var dy = 0f
+        if (box.top < safe.top) dy = safe.top - box.top
+        if (box.bottom + dy > safe.bottom) {
+            dy = max(safe.top - box.top, safe.bottom - box.bottom)
+        }
+        if (dx != 0f || dy != 0f) box.offset(dx, dy)
     }
 
     /**
@@ -570,12 +601,16 @@ object TranslatedPageRenderer {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val rect = placed.originalRect
             val minSide = min(rect.width(), rect.height())
-            // p58 原文框常没框全贴边日文（私/まあ/その間なら/おんしらを），
-            // 外扩加大，并把气泡整框并入裁剪区，补擦才够得到贴边漏字。
-            val maskPad = max(8, (minSide * 0.12f).toInt())
+            // p59 原文框常没框全贴边日文（まあ/おんしらを等整字漏框）：
+            // 旧版按短边 12% 外扩，竖排漏掉一整字时常落在裁剪区外，
+            // 补擦扫不到。现按长边 40% 外扩（12–72px），气泡整框
+            // 外扩也加大，并让扫描区覆盖气泡框外一圈。
+            val maxSide = max(rect.width(), rect.height())
+            val maskPad = max(10, (minSide * 0.14f).toInt())
+            val leakMargin = (maxSide * 0.40f).toInt().coerceIn(12, 72)
             val margin = max(
-                max(8, (placed.pad * 0.75f).toInt()),
-                max(maskPad + 4, (minSide * 0.12f).toInt()),
+                max(10, placed.pad.toInt()),
+                max(maskPad + 6, leakMargin),
             )
             var cropL = (rect.left - margin).toFloat()
             var cropT = (rect.top - margin).toFloat()
@@ -583,8 +618,8 @@ object TranslatedPageRenderer {
             var cropB = (rect.bottom + margin).toFloat()
             if (placed.bubbleDetected) {
                 val fb = placed.fillBox
-                val edgePad = max(4f, min(fb.width(), fb.height()) * 0.02f)
-                    .coerceAtMost(12f)
+                val edgePad = max(8f, min(fb.width(), fb.height()) * 0.05f)
+                    .coerceAtMost(20f)
                 cropL = min(cropL, fb.left - edgePad)
                 cropT = min(cropT, fb.top - edgePad)
                 cropR = max(cropR, fb.right + edgePad)
@@ -788,13 +823,17 @@ object TranslatedPageRenderer {
             val scanB: Int
             if (placed.bubbleDetected) {
                 val fb = placed.fillBox
-                scanL = kotlin.math.floor(fb.left - left)
+                // p59 扫描区在气泡框外再扩一圈，贴边漏字刚好在框外也补到。
+                val scanPad = max(
+                    4f, min(fb.width(), fb.height()) * 0.03f
+                ).coerceAtMost(12f)
+                scanL = kotlin.math.floor(fb.left - scanPad - left)
                     .toInt().coerceIn(0, w)
-                scanT = kotlin.math.floor(fb.top - top)
+                scanT = kotlin.math.floor(fb.top - scanPad - top)
                     .toInt().coerceIn(0, h)
-                scanR = kotlin.math.ceil(fb.right - left)
+                scanR = kotlin.math.ceil(fb.right + scanPad - left)
                     .toInt().coerceIn(scanL, w)
-                scanB = kotlin.math.ceil(fb.bottom - top)
+                scanB = kotlin.math.ceil(fb.bottom + scanPad - top)
                     .toInt().coerceIn(scanT, h)
             } else {
                 scanL = 0
@@ -805,12 +844,13 @@ object TranslatedPageRenderer {
             val regionW = scanR - scanL
             val regionH = scanB - scanT
             val fillLum = luminance(fillColor)
-            val darkLimit = min(0.88f, fillLum - 0.10f)
+            // p59 残影阈值放宽：浅灰抗锯齿残笔（lum 0.88–0.92）也收进补擦。
+            val darkLimit = min(0.92f, fillLum - 0.05f)
             if (regionW >= 8 && regionH >= 8 && darkLimit > 0.05f) {
                 val visited = BooleanArray(regionW * regionH)
                 val stack = IntArray(regionW * regionH)
                 val component = IntArray(regionW * regionH)
-                val maxComp = max(16, (regionW * regionH) / 10)
+                val maxComp = max(16, (regionW * regionH) / 5)
                 val minComp = 2
                 fun isUncoveredDark(x: Int, y: Int): Boolean {
                     if (x >= ml - 2 && x < mr + 2 &&
@@ -877,18 +917,20 @@ object TranslatedPageRenderer {
                         if (cp < minComp || cp > maxComp) continue
                         val bw = maxRx - minRx + 1
                         val bh = maxRy - minRy + 1
-                        // p58 触边过滤只拒描边线：沿所触边延伸较长且细长
-                        // 的连通域才当气泡描边/格线，贴边紧凑字形放行。
-                        val touchesVerticalEdge =
-                            minRx == 0 || maxRx == regionW - 1
-                        val touchesHorizontalEdge =
-                            minRy == 0 || maxRy == regionH - 1
-                        val verticalStroke = touchesVerticalEdge &&
-                            bh >= regionH * 0.45f &&
-                            bw.toFloat() <= max(6f, bh * 0.4f)
-                        val horizontalStroke = touchesHorizontalEdge &&
-                            bw >= regionW * 0.45f &&
-                            bh.toFloat() <= max(6f, bw * 0.4f)
+                        // p59 触边过滤只拒真正贯穿的描边/格线：连通域须
+                        // 同时顶到扫描区两端、且贯穿长度 >=80%、足够细长；
+                        // 贴边紧凑字形（只触一边/不够贯穿）一律放行，
+                        // 旧版触一边+45% 高就拒会漏掉贴边竖排假名。
+                        val spansVertical =
+                            minRy == 0 && maxRy == regionH - 1
+                        val spansHorizontal =
+                            minRx == 0 && maxRx == regionW - 1
+                        val verticalStroke = spansVertical &&
+                            bh >= regionH * 0.80f &&
+                            bw.toFloat() <= max(6f, bh * 0.25f)
+                        val horizontalStroke = spansHorizontal &&
+                            bw >= regionW * 0.80f &&
+                            bh.toFloat() <= max(6f, bw * 0.25f)
                         if (verticalStroke || horizontalStroke) continue
                         if (bw > regionW * 0.70f ||
                             bh > regionH * 0.70f
@@ -901,10 +943,10 @@ object TranslatedPageRenderer {
                             val cur = component[k]
                             val cx = scanL + cur % regionW
                             val cy = scanT + cur / regionW
-                            val ey0 = max(scanT, cy - 2)
-                            val ey1 = min(scanB - 1, cy + 2)
-                            val ex0 = max(scanL, cx - 2)
-                            val ex1 = min(scanR - 1, cx + 2)
+                            val ey0 = max(scanT, cy - 3)
+                            val ey1 = min(scanB - 1, cy + 3)
+                            val ex0 = max(scanL, cx - 3)
+                            val ex1 = min(scanR - 1, cx + 3)
                             for (ey in ey0..ey1) {
                                 val base = ey * w
                                 for (ex in ex0..ex1) {
@@ -1437,7 +1479,7 @@ object TranslatedPageRenderer {
                         vBox, null, pad, block.translatedText,
                         vSize, bubble ?: vBox, bubble != null,
                         vertical = true, charsPerColumn = perColumn,
-                        originalRect = rect,
+                        originalRect = rect, safeBox = safe,
                     )
                 }
             }
@@ -1473,6 +1515,7 @@ object TranslatedPageRenderer {
         return PlacedBox(
             box, layout, pad, block.translatedText, textSize,
             bubble ?: box, bubble != null, originalRect = rect,
+            safeBox = safe,
         )
     }
 
@@ -1491,11 +1534,14 @@ object TranslatedPageRenderer {
      * 单框有界，排版预算内。
      */
     /**
-     * p51 气泡安全区再收边：先离气泡框边留描边/圆角余量，
-     * 再扫描气泡范围内贯穿整个气泡高度的深色竖线、贯穿
-     * 整个气泡宽度的深色横线（漫画格线/分镜框），安全区
-     * 缩到线的内侧并留 gap。真实文字列/笔画不会整条贯穿
-     * 气泡，只有格线/分镜框达到高占比，避免误伤。
+     * p59 气泡安全区收边重做（p51 版改了几版仍压左下分格线，原因：
+     * 1) 旧的按 stepX 跳列采样，1–3px 细格线常落在采样列之间被漏掉；
+     * 2) 旧的按气泡整高 70% 判线，线只在安全区段贯穿时判不出来；
+     * 3) 旧的缩边带 30% 保留限制，线靠边/居中时直接放弃收缩。
+     * 现改为：安全区四边先让开气泡描边，再逐列/逐行全像素扫安全区
+     * 范围内的深色带（连续、贯穿、细长才算格线，防误伤竖排文字列），
+     * 命中后按两侧剩余宽度选宽的一侧硬缩安全区并留 gap，保证安全区
+     * 一定避开贯穿深色格线；横竖两向都处理。
      */
     private fun shrinkSafeFromFrameAndLines(
         source: Bitmap,
@@ -1504,94 +1550,166 @@ object TranslatedPageRenderer {
     ) {
         val minDim = min(safe.width(), safe.height())
         if (minDim < 8f) return
-        val lineHalf = max(1.5f, minDim * 0.015f)
-        val gap = max(3f, minDim * 0.04f)
-        // 气泡描边在 fill 边缘描，文字至少再让 borderGap。
-        val borderGap = max(2f, min(bubble.width(), bubble.height()) * 0.02f)
+        // 气泡描边/圆角余量加大（p59）。
+        val borderGap = max(
+            3f,
+            min(bubble.width(), bubble.height()) * 0.03f,
+        )
         safe.left = max(safe.left, bubble.left + borderGap)
         safe.top = max(safe.top, bubble.top + borderGap)
         safe.right = min(safe.right, bubble.right - borderGap)
         safe.bottom = min(safe.bottom, bubble.bottom - borderGap)
         if (safe.width() < 4f || safe.height() < 4f) return
 
-        val bw = bubble.width()
-        val bh = bubble.height()
-        if (bw < 12f || bh < 12f) return
+        if (bubble.width() < 12f || bubble.height() < 12f) return
+        val gap = max(5f, min(safe.width(), safe.height()) * 0.055f)
+        val scanMargin = gap + 4f
         val bx0 = bubble.left.toInt().coerceIn(0, source.width - 1)
         val by0 = bubble.top.toInt().coerceIn(0, source.height - 1)
         val bx1 = bubble.right.toInt().coerceIn(bx0 + 1, source.width)
         val by1 = bubble.bottom.toInt().coerceIn(by0 + 1, source.height)
-        val stepX = ((bw / 96f) + 0.999f).toInt().coerceAtLeast(1)
-        val stepY = ((bh / 96f) + 0.999f).toInt().coerceAtLeast(1)
+        // 扫描区只取安全区外扩一圈（线在安全区外 gap 内也要能发现），
+        // 用一次 getPixels 读取，避免逐点 getPixel 慢。
+        val regL = max(bx0, kotlin.math.floor(safe.left - scanMargin).toInt())
+        val regT = max(by0, kotlin.math.floor(safe.top - scanMargin).toInt())
+        val regR = min(bx1, kotlin.math.ceil(safe.right + scanMargin).toInt())
+        val regB = min(by1, kotlin.math.ceil(safe.bottom + scanMargin).toInt())
+        val rw = regR - regL
+        val rh = regB - regT
+        if (rw < 8 || rh < 8) return
+        val pixels = IntArray(rw * rh)
+        source.getPixels(pixels, 0, rw, regL, regT, rw, rh)
+        val darkThreshold = 0.46f
 
-        fun isDark(x: Int, y: Int): Boolean =
-            luminance(source.getPixel(x, y)) < 0.34f
-
-        // 竖格线：整列深色占比高。
-        val darkCols = mutableListOf<Int>()
-        var x = bx0
-        while (x < bx1) {
+        // 竖向：安全区高度范围内贯穿且连续的深色列。
+        val y0 = max(regT, kotlin.math.floor(safe.top).toInt())
+            .coerceIn(regT, regB - 1)
+        val y1 = min(regB, kotlin.math.ceil(safe.bottom).toInt())
+            .coerceIn(y0 + 1, regB)
+        val yStep = max(1, (y1 - y0) / 64)
+        fun columnIsLine(rx: Int): Boolean {
             var dark = 0
             var total = 0
-            var y = by0
-            while (y < by1) {
-                if (isDark(x, y)) dark++
+            var gapRun = 0
+            var maxGap = 0
+            var y = y0
+            while (y < y1) {
+                if (luminance(pixels[(y - regT) * rw + rx]) < darkThreshold) {
+                    dark++
+                    gapRun = 0
+                } else {
+                    gapRun++
+                    if (gapRun > maxGap) maxGap = gapRun
+                }
                 total++
-                y += stepY
+                y += yStep
             }
-            if (total > 0 && dark >= total * 0.70f) darkCols.add(x)
-            x += stepX
+            if (total <= 0) return false
+            // 格线一定是整条连续深色；文字行/竖排列有字间白，
+            // 用 85% 占比 + 极小白缝双门槛防误伤。
+            return dark >= total * 0.85f && maxGap <= total * 0.12f
         }
-        for (lx in darkCols) {
-            if (lx < safe.left - gap || lx > safe.right + gap) continue
-            if (lx <= safe.centerX()) {
-                val newLeft = lx + lineHalf + gap
-                if (newLeft > safe.left &&
-                    safe.right - newLeft >= max(4f, safe.width() * 0.30f)
+        val darkCols = BooleanArray(rw) { columnIsLine(it) }
+        var rx = 0
+        while (rx < rw) {
+            if (!darkCols[rx]) { rx++; continue }
+            val runStart = rx
+            while (rx < rw && darkCols[rx]) rx++
+            val lineL = (regL + runStart).toFloat()
+            val lineR = (regL + rx).toFloat()
+            val lineW = lineR - lineL
+            if (lineW > max(4f, safe.width() * 0.25f)) continue
+            if (lineR < safe.left - gap || lineL > safe.right + gap) continue
+            val cutLeft = lineL - gap
+            val cutRight = lineR + gap
+            val crosses = lineR > safe.left && lineL < safe.right
+            if (crosses) {
+                val leftW = max(0f, cutLeft - safe.left)
+                val rightW = max(0f, safe.right - cutRight)
+                if (leftW >= rightW) {
+                    if (leftW >= 4f) safe.right = cutLeft
+                } else {
+                    if (rightW >= 4f) safe.left = cutRight
+                }
+            } else if (lineR <= safe.left) {
+                if (cutRight > safe.left &&
+                    safe.right - cutRight >= 4f
                 ) {
-                    safe.left = newLeft
+                    safe.left = cutRight
                 }
             } else {
-                val newRight = lx - lineHalf - gap
-                if (newRight < safe.right &&
-                    newRight - safe.left >= max(4f, safe.width() * 0.30f)
+                if (cutLeft < safe.right &&
+                    cutLeft - safe.left >= 4f
                 ) {
-                    safe.right = newRight
+                    safe.right = cutLeft
                 }
             }
         }
         if (safe.width() < 4f || safe.height() < 4f) return
 
-        // 横格线：整行深色占比高。
-        val darkRows = mutableListOf<Int>()
-        var y = by0
-        while (y < by1) {
+        // 横向：安全区宽度范围内贯穿且连续的深色行。
+        val x0 = max(regL, kotlin.math.floor(safe.left).toInt())
+            .coerceIn(regL, regR - 1)
+        val x1 = min(regR, kotlin.math.ceil(safe.right).toInt())
+            .coerceIn(x0 + 1, regR)
+        val xStep = max(1, (x1 - x0) / 64)
+        fun rowIsLine(ry: Int): Boolean {
             var dark = 0
             var total = 0
-            var sx = bx0
-            while (sx < bx1) {
-                if (isDark(sx, y)) dark++
-                total++
-                sx += stepX
-            }
-            if (total > 0 && dark >= total * 0.70f) darkRows.add(y)
-            y += stepY
-        }
-        for (ly in darkRows) {
-            if (ly < safe.top - gap || ly > safe.bottom + gap) continue
-            if (ly <= safe.centerY()) {
-                val newTop = ly + lineHalf + gap
-                if (newTop > safe.top &&
-                    safe.bottom - newTop >= max(4f, safe.height() * 0.30f)
+            var gapRun = 0
+            var maxGap = 0
+            var x = x0
+            while (x < x1) {
+                if (luminance(pixels[(ry - regT) * rw + (x - regL)]) <
+                    darkThreshold
                 ) {
-                    safe.top = newTop
+                    dark++
+                    gapRun = 0
+                } else {
+                    gapRun++
+                    if (gapRun > maxGap) maxGap = gapRun
+                }
+                total++
+                x += xStep
+            }
+            if (total <= 0) return false
+            // 格线一定是整条连续深色；文字行/竖排列有字间白，
+            // 用 85% 占比 + 极小白缝双门槛防误伤。
+            return dark >= total * 0.85f && maxGap <= total * 0.12f
+        }
+        val darkRows = BooleanArray(rh) { rowIsLine(regT + it) }
+        var ry = 0
+        while (ry < rh) {
+            if (!darkRows[ry]) { ry++; continue }
+            val runStart = ry
+            while (ry < rh && darkRows[ry]) ry++
+            val lineT = (regT + runStart).toFloat()
+            val lineB = (regT + ry).toFloat()
+            val lineH = lineB - lineT
+            if (lineH > max(4f, safe.height() * 0.25f)) continue
+            if (lineB < safe.top - gap || lineT > safe.bottom + gap) continue
+            val cutTop = lineT - gap
+            val cutBottom = lineB + gap
+            val crosses = lineB > safe.top && lineT < safe.bottom
+            if (crosses) {
+                val topW = max(0f, cutTop - safe.top)
+                val bottomW = max(0f, safe.bottom - cutBottom)
+                if (topW >= bottomW) {
+                    if (topW >= 4f) safe.bottom = cutTop
+                } else {
+                    if (bottomW >= 4f) safe.top = cutBottom
+                }
+            } else if (lineB <= safe.top) {
+                if (cutBottom > safe.top &&
+                    safe.bottom - cutBottom >= 4f
+                ) {
+                    safe.top = cutBottom
                 }
             } else {
-                val newBottom = ly - lineHalf - gap
-                if (newBottom < safe.bottom &&
-                    newBottom - safe.top >= max(4f, safe.height() * 0.30f)
+                if (cutTop < safe.bottom &&
+                    cutTop - safe.top >= 4f
                 ) {
-                    safe.bottom = newBottom
+                    safe.bottom = cutTop
                 }
             }
         }
@@ -1807,9 +1925,9 @@ object TranslatedPageRenderer {
     // （约 24px）保可读。只缩不放大，不撑满气泡。
     private const val TARGET_TEXT_RATIO = 0.032f
     private const val MIN_TEXT_RATIO = 0.021f
-    // p51 气泡内安全区再内缩（原 15% → 20%）：真机左下气泡
-    // 译文压到竖格线/气泡边，留更大余量。
-    private const val SAFE_INSET_RATIO = 0.20f
+    // p59 气泡内安全区内缩加大（20% → 26%）：译文离气泡边/
+    // 格线再留余量，不再贴着边写。
+    private const val SAFE_INSET_RATIO = 0.26f
     // p50 极小气泡/长译文允许缩到的下限（页宽 1%，夹 6px）。
     private const val FIT_FLOOR_RATIO = 0.010f
     // p50 按气泡面积定字号：可用安全区 62% 给字面，
