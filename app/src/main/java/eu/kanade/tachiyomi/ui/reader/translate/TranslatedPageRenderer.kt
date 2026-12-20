@@ -798,21 +798,152 @@ object TranslatedPageRenderer {
                     return "超时"
                 }
             }
-            val maskCoverage = maskCount.toFloat() / (w * h)
-            // 残留判定：未进掩膜区里仍有强笔画像素（说明连通
-            // 生长/区域切分漏字），才退白框；背景细节不会命中。
-            var residualCount = 0
-            for (y in 3 until h - 3) {
+            // 气泡框硬裁剪范围（bubbleDetected 时）：像素中心落在
+            // fillBox 内才允许进掩膜/膨胀；越界直接剔除，避免擦到
+            // 气泡描边或框外画面。
+            val clipL: Int
+            val clipT: Int
+            val clipR: Int
+            val clipB: Int
+            if (placed.bubbleDetected) {
+                clipL = kotlin.math.ceil(
+                    placed.fillBox.left - left - 0.5f,
+                ).toInt().coerceIn(0, w)
+                clipT = kotlin.math.ceil(
+                    placed.fillBox.top - top - 0.5f,
+                ).toInt().coerceIn(0, h)
+                clipR = kotlin.math.ceil(
+                    placed.fillBox.right - left - 0.5f,
+                ).toInt().coerceIn(0, w)
+                clipB = kotlin.math.ceil(
+                    placed.fillBox.bottom - top - 0.5f,
+                ).toInt().coerceIn(0, h)
+            } else {
+                clipL = 0
+                clipT = 0
+                clipR = w
+                clipB = h
+            }
+            fun insideClip(x: Int, y: Int): Boolean =
+                x >= clipL && x < clipR && y >= clipT && y < clipB
+            fun isStrong(x: Int, y: Int): Boolean {
+                val p = pixels[y * w + x]
+                val bg = bgColorAt(x, y)
+                val lumDiff =
+                    kotlin.math.abs(luminance(p) - luminance(bg))
+                return lumDiff > 0.18f || colorDist(p, bg) > 64f
+            }
+            // 掩膜先按气泡框硬裁剪，后续补漏/膨胀都在框内。
+            var clippedMaskCount = 0
+            for (y in 0 until h) {
                 val base = y * w
-                for (x in 3 until w - 3) {
+                for (x in 0 until w) {
                     val i = base + x
-                    if (mask[i]) continue
-                    val p = pixels[i]
-                    val bg = bgColorAt(x, y)
-                    val lumDiff =
-                        kotlin.math.abs(luminance(p) - luminance(bg))
-                    if (lumDiff > 0.18f || colorDist(p, bg) > 64f) {
-                        residualCount++
+                    if (!insideClip(x, y)) {
+                        mask[i] = false
+                    } else if (mask[i]) {
+                        clippedMaskCount++
+                    }
+                }
+            }
+            maskCount = clippedMaskCount
+
+            // p54 残差补漏：未进掩膜的强笔画像素按 8 邻接连通域
+            // 整体加回掩膜一起重填，避免漏擦一个字/半笔；只在
+            // fillBox 裁剪区内补，不把框外背景细节算进来。
+            val residualSeen = BooleanArray(w * h)
+            var residualFilled = 0
+            for (start in 0 until w * h) {
+                if (mask[start] || residualSeen[start]) continue
+                val sx = start % w
+                val sy = start / w
+                if (!insideClip(sx, sy) || !isStrong(sx, sy)) continue
+                var head = 0
+                var tail = 0
+                residualSeen[start] = true
+                queue[tail++] = start
+                while (head < tail) {
+                    if ((head and 0x3FFF) == 0 &&
+                        System.currentTimeMillis() >= deadlineMs
+                    ) {
+                        return "超时"
+                    }
+                    val idx = queue[head++]
+                    val x = idx % w
+                    val y = idx / w
+                    val x0 = max(clipL, x - 1)
+                    val x1 = min(clipR - 1, x + 1)
+                    val y0 = max(clipT, y - 1)
+                    val y1 = min(clipB - 1, y + 1)
+                    for (ny in y0..y1) {
+                        val rowBase = ny * w
+                        for (nx in x0..x1) {
+                            val n = rowBase + nx
+                            if (mask[n] || residualSeen[n]) continue
+                            if (!isStrong(nx, ny)) continue
+                            residualSeen[n] = true
+                            queue[tail++] = n
+                        }
+                    }
+                }
+                if (tail > 0) {
+                    for (k in 0 until tail) mask[queue[k]] = true
+                    maskCount += tail
+                    residualFilled += tail
+                }
+                if ((start and 0x3FFF) == 0 &&
+                    System.currentTimeMillis() >= deadlineMs
+                ) {
+                    return "超时"
+                }
+            }
+            val maskCoverage = maskCount.toFloat() / (w * h)
+            val residualRatio = residualFilled.toFloat() / (w * h)
+
+            // p54 距离变换自适应膨胀：
+            // - depth：掩膜内到最近背景边缘的 chamfer 距离变换，
+            //   笔画越粗（离背景边缘越远）允许外扩越多，细笔画
+            //   少扩，替代固定 3/4px；
+            // - toMask：背景到最近掩膜像素的距离变换，决定外扩
+            //   距离；候选像素再按“到背景区域（fillBox/裁剪区）
+            //   边缘的距离”限膨胀上限，贴边处不外扩，避免吃气泡边；
+            // - 保护非掩膜内的高反差像素（气泡描边/未连通深色
+            //   笔画），膨胀不越过它们。
+            val dInf = 1_000_000
+            val depth = IntArray(w * h)
+            val toMask = IntArray(w * h)
+            for (i in 0 until w * h) {
+                if (mask[i]) {
+                    depth[i] = dInf
+                    toMask[i] = 0
+                } else {
+                    depth[i] = 0
+                    toMask[i] = dInf
+                }
+            }
+            for (y in 0 until h) {
+                val base = y * w
+                for (x in 0 until w) {
+                    val i = base + x
+                    if (depth[i] != 0) {
+                        var d = depth[i]
+                        if (x > 0) d = min(d, depth[i - 1] + 3)
+                        if (y > 0) {
+                            d = min(d, depth[i - w] + 3)
+                            if (x > 0) d = min(d, depth[i - w - 1] + 4)
+                            if (x < w - 1) d = min(d, depth[i - w + 1] + 4)
+                        }
+                        depth[i] = d
+                    }
+                    if (toMask[i] != 0) {
+                        var d = toMask[i]
+                        if (x > 0) d = min(d, toMask[i - 1] + 3)
+                        if (y > 0) {
+                            d = min(d, toMask[i - w] + 3)
+                            if (x > 0) d = min(d, toMask[i - w - 1] + 4)
+                            if (x < w - 1) d = min(d, toMask[i - w + 1] + 4)
+                        }
+                        toMask[i] = d
                     }
                 }
                 if ((y and 31) == 31 &&
@@ -821,52 +952,115 @@ object TranslatedPageRenderer {
                     return "超时"
                 }
             }
-            val residualRatio = residualCount.toFloat() / (w * h)
-            val hasResidual = residualCount > 0 &&
-                residualRatio > 0.006f &&
-                residualCount > maskCount * 0.25f
-            // 膨胀包住抗锯齿残影：中性底 4px（原 1px 留小灰点），
-            // 彩色底 3px；弱阈值已下调吃浅边缘，膨胀再补最外圈。
-            // 保护非掩膜内的高反差像素（气泡描边/未连通深色
-            // 笔画），膨胀不越过它们，避免吃气泡边。
-            val dilateRadius = if (bgSaturation > 40f) 3 else 4
+            for (y in h - 1 downTo 0) {
+                val base = y * w
+                for (x in w - 1 downTo 0) {
+                    val i = base + x
+                    if (depth[i] != 0) {
+                        var d = depth[i]
+                        if (x < w - 1) d = min(d, depth[i + 1] + 3)
+                        if (y < h - 1) {
+                            d = min(d, depth[i + w] + 3)
+                            if (x < w - 1) d = min(d, depth[i + w + 1] + 4)
+                            if (x > 0) d = min(d, depth[i + w - 1] + 4)
+                        }
+                        depth[i] = d
+                    }
+                    if (toMask[i] != 0) {
+                        var d = toMask[i]
+                        if (x < w - 1) d = min(d, toMask[i + 1] + 3)
+                        if (y < h - 1) {
+                            d = min(d, toMask[i + w] + 3)
+                            if (x < w - 1) d = min(d, toMask[i + w + 1] + 4)
+                            if (x > 0) d = min(d, toMask[i + w - 1] + 4)
+                        }
+                        toMask[i] = d
+                    }
+                }
+                if ((y and 31) == 31 &&
+                    System.currentTimeMillis() >= deadlineMs
+                ) {
+                    return "超时"
+                }
+            }
             val protect = BooleanArray(w * h)
             for (y in 0 until h) {
                 val base = y * w
                 for (x in 0 until w) {
                     val i = base + x
-                    if (mask[i]) continue
-                    val p = pixels[i]
-                    val bg = bgColorAt(x, y)
-                    val lumDiff =
-                        kotlin.math.abs(luminance(p) - luminance(bg))
-                    if (lumDiff > 0.18f || colorDist(p, bg) > 64f) {
-                        protect[i] = true
-                    }
+                    if (mask[i] || !insideClip(x, y)) continue
+                    if (isStrong(x, y)) protect[i] = true
                 }
             }
-            var dilated = mask
-            repeat(dilateRadius) {
-                val next = BooleanArray(w * h)
+            val maxDilate = 4.0f
+            val reach = FloatArray(w * h) { -1f }
+            for (i in 0 until w * h) {
+                if (!mask[i]) continue
+                val thickness = depth[i] / 3f
+                // 细笔画约 1.5-2px，粗笔画最多 4px。
+                reach[i] = (1.5f + thickness * 0.6f)
+                    .coerceIn(1.5f, maxDilate)
+            }
+            var dilated = mask.copyOf()
+            val maxSteps = kotlin.math.ceil(maxDilate).toInt()
+            repeat(maxSteps) {
+                val nextDilated = dilated.copyOf()
+                val nextReach = reach.copyOf()
+                for (y in clipT until clipB) {
+                    val base = y * w
+                    for (x in clipL until clipR) {
+                        val i = base + x
+                        if (dilated[i] || protect[i]) continue
+                        var best = -1f
+                        for (dy in -1..1) {
+                            val ny = y + dy
+                            if (ny < clipT || ny >= clipB) continue
+                            val nBase = ny * w
+                            for (dx in -1..1) {
+                                if (dx == 0 && dy == 0) continue
+                                val nx = x + dx
+                                if (nx < clipL || nx >= clipR) continue
+                                val nr = reach[nBase + nx]
+                                if (nr <= 0f) continue
+                                val step =
+                                    if (dx != 0 && dy != 0) 1.414f else 1f
+                                val cand = nr - step
+                                if (cand > best) best = cand
+                            }
+                        }
+                        if (best <= 0f) continue
+                        val distToMask = toMask[i] / 3f
+                        val edgeDist = min(
+                            x - clipL,
+                            min(
+                                clipR - 1 - x,
+                                min(y - clipT, clipB - 1 - y),
+                            ),
+                        ).toFloat()
+                        if (distToMask <= edgeDist) {
+                            nextDilated[i] = true
+                            nextReach[i] = best
+                        }
+                    }
+                    if ((y and 31) == 31 &&
+                        System.currentTimeMillis() >= deadlineMs
+                    ) {
+                        return "超时"
+                    }
+                }
+                dilated = nextDilated
+                for (i in reach.indices) {
+                    if (nextReach[i] > reach[i]) reach[i] = nextReach[i]
+                }
+            }
+            // 最终再硬裁剪一次，确保膨胀结果不越出气泡框。
+            if (placed.bubbleDetected) {
                 for (y in 0 until h) {
                     val base = y * w
                     for (x in 0 until w) {
-                        val i = base + x
-                        var on = dilated[i]
-                        if (!on && !protect[i]) {
-                            if (x > 0) on = dilated[i - 1]
-                            if (!on && x < w - 1) on = dilated[i + 1]
-                            if (!on && y > 0) on = dilated[i - w]
-                            if (!on && y < h - 1) on = dilated[i + w]
-                            if (!on && x > 0 && y > 0) on = dilated[i - w - 1]
-                            if (!on && x < w - 1 && y > 0) on = dilated[i - w + 1]
-                            if (!on && x > 0 && y < h - 1) on = dilated[i + w - 1]
-                            if (!on && x < w - 1 && y < h - 1) on = dilated[i + w + 1]
-                        }
-                        next[i] = on
+                        if (!insideClip(x, y)) dilated[base + x] = false
                     }
                 }
-                dilated = next
             }
             // 快路径判定：覆盖率极低=没识别出笔画；覆盖率过高
             // = 格中位色失效/整片复杂画面；真有残留才退。背景
@@ -874,7 +1068,6 @@ object TranslatedPageRenderer {
             val fastFail: String? = when {
                 maskCount == 0 || maskCoverage < 0.002f -> "擦除不足"
                 maskCoverage > 0.72f -> "背景复杂"
-                hasResidual -> "擦除残留"
                 else -> null
             }
             if (fastFail == null && edgeComplex &&
