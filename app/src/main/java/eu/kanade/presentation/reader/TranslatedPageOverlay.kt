@@ -29,7 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -699,8 +700,15 @@ fun TranslatedPageOverlay(
         // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
         // p38 顶栏是悬浮药丸（状态栏下约 56dp），菜单
         // 可见时控件整体下移 64dp 避开；沉浸时贴顶。
+        // 状态栏高度取 ignoringVisibility：系统栏在菜单栏滑出/滑入
+        // 结束（200ms 后）才切显隐，若用实时 insets + statusBarsPadding
+        // 会把状态栏高度叠在动画之后二次跳位（关菜单看似顿两下）。
+        // 把状态栏高度并入同一段位移动画，只做一次顺滑移动。
+        val statusBarHeight = with(LocalDensity.current) {
+            WindowInsets.statusBarsIgnoringVisibility.getBottom(this).toDp()
+        }
         val controlTopPadding by animateDpAsState(
-            targetValue = if (menuVisible) 80.dp else 16.dp,
+            targetValue = if (menuVisible) statusBarHeight + 80.dp else 16.dp,
             animationSpec = tween(200),
             label = "overlayControlTop",
         )
@@ -717,7 +725,6 @@ fun TranslatedPageOverlay(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
                     .offset { IntOffset(0, controlTopPadding.roundToPx()) }
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -795,7 +802,6 @@ fun TranslatedPageOverlay(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
-                        .statusBarsPadding()
                         .offset { IntOffset(0, controlTopPadding.roundToPx()) }
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -913,7 +919,6 @@ fun TranslatedPageOverlay(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
-                        .statusBarsPadding()
                         .offset {
                             IntOffset(
                                 0,
@@ -958,7 +963,6 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .graphicsLayer { alpha = controlsAlpha }
-                    .statusBarsPadding()
                     .offset {
                         IntOffset(
                             0,
@@ -995,7 +999,6 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .graphicsLayer { alpha = controlsAlpha }
-                    .statusBarsPadding()
                     .offset {
                         IntOffset(
                             0,
