@@ -248,6 +248,7 @@ fun Modifier.liquidGlassSurface(
             }
         },
         highlight = { Highlight.Default },
+        shadow = null,
         onDrawSurface = {
             drawRect(tint)
         },
