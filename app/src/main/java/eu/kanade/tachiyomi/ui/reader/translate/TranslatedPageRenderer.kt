@@ -570,9 +570,11 @@ object TranslatedPageRenderer {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val rect = placed.originalRect
             val minSide = min(rect.width(), rect.height())
+            // p57 原文框常没框全贴边日文（私/まあ/その間なら），外扩加大。
+            val maskPad = max(8, (minSide * 0.12f).toInt())
             val margin = max(
-                max(5, (placed.pad * 0.75f).toInt()),
-                max(6, (minSide * 0.05f).toInt()),
+                max(8, (placed.pad * 0.75f).toInt()),
+                max(maskPad + 4, (minSide * 0.08f).toInt()),
             )
             val left = (rect.left - margin).coerceIn(0, source.width - 1)
             val top = (rect.top - margin).coerceIn(0, source.height - 1)
@@ -588,18 +590,18 @@ object TranslatedPageRenderer {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
 
             // 掩膜：原文包围盒整体外扩，盖住整片文字区与抗锯齿灰边。
-            val maskPad = max(3, (minSide * 0.06f).toInt())
             var tx0 = (rect.left - maskPad).toFloat()
             var ty0 = (rect.top - maskPad).toFloat()
             var tx1 = (rect.right + maskPad).toFloat()
             var ty1 = (rect.bottom + maskPad).toFloat()
 
             // 气泡描边保护：检出气泡时把掩膜夹在气泡内侧安全区，
-            // 留出描边宽度（约短边 3.5%），填色绝不压到气泡边。
+            // 留出描边宽度（p57 内缩加大到约短边 6%，护住左上
+            // 气泡边不被整块回填啃缺）。
             val innerClip: RectF? = if (placed.bubbleDetected) {
                 val fb = placed.fillBox
                 val borderInset =
-                    max(3f, min(fb.width(), fb.height()) * 0.035f)
+                    max(5f, min(fb.width(), fb.height()) * 0.06f)
                 RectF(
                     fb.left + borderInset,
                     fb.top + borderInset,
@@ -626,10 +628,13 @@ object TranslatedPageRenderer {
                     tx1 = ix1
                     ty1 = iy1
                 } else {
-                    tx0 = max(tx0, placed.fillBox.left)
-                    ty0 = max(ty0, placed.fillBox.top)
-                    tx1 = min(tx1, placed.fillBox.right)
-                    ty1 = min(ty1, placed.fillBox.bottom)
+                    // 回退到气泡整框时同样留最小描边保护，避免啃到气泡边。
+                    val fb = placed.fillBox
+                    val guard = max(2f, min(fb.width(), fb.height()) * 0.03f)
+                    tx0 = max(tx0, fb.left + guard)
+                    ty0 = max(ty0, fb.top + guard)
+                    tx1 = min(tx1, fb.right - guard)
+                    ty1 = min(ty1, fb.bottom - guard)
                 }
             }
             val ml = kotlin.math.floor(tx0 - left).toInt().coerceIn(0, w)
@@ -744,6 +749,135 @@ object TranslatedPageRenderer {
             }
 
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
+            // p57 补擦：气泡安全区内未被掩膜覆盖的深色连通域（多为
+            // originalRect 没框全的贴边日文/残留笔画）。8 邻域连通，
+            // 过滤噪点/超大画面块/贴边描边，命中后膨胀 2px 吃掉灰边。
+            var extraMask: BooleanArray? = null
+            var extraCount = 0
+            var scanL = 0
+            var scanT = 0
+            var scanR = 0
+            var scanB = 0
+            if (placed.bubbleDetected && innerClip != null) {
+                scanL = kotlin.math.floor(innerClip.left - left)
+                    .toInt().coerceIn(0, w)
+                scanT = kotlin.math.floor(innerClip.top - top)
+                    .toInt().coerceIn(0, h)
+                scanR = kotlin.math.ceil(innerClip.right - left)
+                    .toInt().coerceIn(scanL, w)
+                scanB = kotlin.math.ceil(innerClip.bottom - top)
+                    .toInt().coerceIn(scanT, h)
+                val regionW = scanR - scanL
+                val regionH = scanB - scanT
+                val fillLum = luminance(fillColor)
+                val darkLimit = min(0.80f, fillLum - 0.22f)
+                if (regionW >= 8 && regionH >= 8 && darkLimit > 0.05f) {
+                    val visited = BooleanArray(regionW * regionH)
+                    val stack = IntArray(regionW * regionH)
+                    val component = IntArray(regionW * regionH)
+                    val maxComp = max(16, (regionW * regionH) / 10)
+                    val minComp = 3
+                    fun isUncoveredDark(x: Int, y: Int): Boolean {
+                        if (x >= ml - 2 && x < mr + 2 &&
+                            y >= mt - 2 && y < mb + 2
+                        ) {
+                            return false
+                        }
+                        return luminance(pixels[y * w + x]) < darkLimit
+                    }
+                    for (ry in 0 until regionH) {
+                        if ((ry and 31) == 0 &&
+                            System.currentTimeMillis() >= deadlineMs
+                        ) {
+                            return "超时"
+                        }
+                        for (rx in 0 until regionW) {
+                            val idx = ry * regionW + rx
+                            if (visited[idx]) continue
+                            val px = scanL + rx
+                            val py = scanT + ry
+                            if (!isUncoveredDark(px, py)) {
+                                visited[idx] = true
+                                continue
+                            }
+                            var sp = 0
+                            var cp = 0
+                            stack[sp++] = idx
+                            visited[idx] = true
+                            var minRx = rx
+                            var maxRx = rx
+                            var minRy = ry
+                            var maxRy = ry
+                            while (sp > 0) {
+                                val cur = stack[--sp]
+                                component[cp++] = cur
+                                val cx = cur % regionW
+                                val cy = cur / regionW
+                                if (cx < minRx) minRx = cx
+                                if (cx > maxRx) maxRx = cx
+                                if (cy < minRy) minRy = cy
+                                if (cy > maxRy) maxRy = cy
+                                for (dy in -1..1) {
+                                    for (dx in -1..1) {
+                                        if (dx == 0 && dy == 0) continue
+                                        val nx = cx + dx
+                                        val ny = cy + dy
+                                        if (nx < 0 || nx >= regionW ||
+                                            ny < 0 || ny >= regionH
+                                        ) {
+                                            continue
+                                        }
+                                        val ni = ny * regionW + nx
+                                        if (visited[ni]) continue
+                                        visited[ni] = true
+                                        if (isUncoveredDark(
+                                                scanL + nx, scanT + ny,
+                                            )
+                                        ) {
+                                            stack[sp++] = ni
+                                        }
+                                    }
+                                }
+                            }
+                            if (cp < minComp || cp > maxComp) continue
+                            // 贴安全区边缘的多半是气泡描边/网点，放过。
+                            if (minRx == 0 || minRy == 0 ||
+                                maxRx == regionW - 1 || maxRy == regionH - 1
+                            ) {
+                                continue
+                            }
+                            val bw = maxRx - minRx + 1
+                            val bh = maxRy - minRy + 1
+                            if (bw > regionW * 0.6f ||
+                                bh > regionH * 0.6f
+                            ) {
+                                continue
+                            }
+                            val mask = extraMask
+                                ?: BooleanArray(w * h).also { extraMask = it }
+                            for (k in 0 until cp) {
+                                val cur = component[k]
+                                val cx = scanL + cur % regionW
+                                val cy = scanT + cur / regionW
+                                val ey0 = max(scanT, cy - 2)
+                                val ey1 = min(scanB - 1, cy + 2)
+                                val ex0 = max(scanL, cx - 2)
+                                val ex1 = min(scanR - 1, cx + 2)
+                                for (ey in ey0..ey1) {
+                                    val base = ey * w
+                                    for (ex in ex0..ex1) {
+                                        if (!mask[base + ex]) {
+                                            mask[base + ex] = true
+                                            extraCount++
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val maskCount = (mr - ml) * (mb - mt)
             val maskCoverage = maskCount.toFloat() / (w * h)
             // 整块填气泡背景色：边缘 1-3px 羽化与周围底色平顺过渡，
@@ -770,11 +904,26 @@ object TranslatedPageRenderer {
                     return "超时"
                 }
             }
+            val extra = extraMask
+            if (extra != null) {
+                for (y in scanT until scanB) {
+                    val base = y * w
+                    for (x in scanL until scanR) {
+                        if (extra[base + x]) pixels[base + x] = fillColor
+                    }
+                    if ((y and 31) == 31 &&
+                        System.currentTimeMillis() >= deadlineMs
+                    ) {
+                        return "超时"
+                    }
+                }
+            }
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             result.setPixels(pixels, 0, w, left, top, w, h)
             eraseDetails?.add(
                 "框${rect.left},${rect.top} 覆盖" +
                     "${(maskCoverage * 100).toInt()}% " +
+                    "补擦${extraCount}px " +
                     "残留0% 整块回填成功",
             )
             val textColor =
