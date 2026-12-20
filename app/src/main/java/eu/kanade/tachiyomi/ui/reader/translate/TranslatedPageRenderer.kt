@@ -1165,6 +1165,7 @@ object TranslatedPageRenderer {
             // 再避开气泡描边，并扫掉贯穿气泡的深色格线，
             // 让文字离格线和气泡框边都有余量。
             shrinkSafeFromFrameAndLines(source, it, s)
+            s
         }
         val pad = if (safe != null) {
             min(
