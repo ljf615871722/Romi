@@ -378,6 +378,7 @@ class ReaderActivity : BaseActivity() {
                     },
                     backgroundColor = backgroundColor,
                     menuVisible = state.menuVisible,
+                    fullscreen = general.fullscreen,
                     onControlTap = {
                         lastOverlayControlTapMs = System.currentTimeMillis()
                     },

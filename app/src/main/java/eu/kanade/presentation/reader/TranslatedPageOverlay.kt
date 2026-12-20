@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -56,9 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,6 +70,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Image
@@ -314,6 +316,9 @@ fun TranslatedPageOverlay(
     // p38：菜单可见时控件下移避开顶栏，不与顶栏重叠；
     // 控件点击回调给 Activity 做点按穿透抑制（见下）。
     menuVisible: Boolean = false,
+    // 全屏时菜单关闭后系统栏会隐藏（非全屏则一直显示），
+    // 只用于两颗圆按钮计算收起后的稳定停靠位。
+    fullscreen: Boolean = true,
     onControlTap: () -> Unit = {},
     // p50 控件实际可见状态上报：Activity 的顶部点按抑制
     // 只在控件真可见时生效，淡出后不再吞点按（像断触）。
@@ -349,21 +354,16 @@ fun TranslatedPageOverlay(
     // 包装 remember 住，位移改 graphicsLayer lambda 延迟读取，
     // 跟手只走图层变换不重组 Image。
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-    // p74 点中屏开关顶底栏卡顿：原版译图整页挂 layerBackdrop
-    // 作采样源，两颗 40dp 玻璃钮用 Kyant 逐帧从整页录制层采样
-    // blur/lens；菜单显隐又触发控件淡入与 200ms 下移动画，
-    // 每次整页重组/重采。阅读器已在记录层外（AppBars 同为
-    // 静态半透明牌），不再采整页，改同款静态半透明圆钮。
+    val pageBackdrop = rememberLayerBackdrop()
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     // p39 裁边区只随 bitmap/开关算一次，不每帧扫像素。
     val cropRect = remember(bitmap, cropBorders) {
         bitmap?.let { overlayCropRect(it, cropBorders) }
     }
     var pendingMenuTap by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    // 缩放/位移用 State 对象：手势协程里读写，图面图层
-    // 在 graphicsLayer lambda 里延迟读取，不触发整层重组。
-    val scaleState = remember(pageKey) { mutableFloatStateOf(1f) }
-    val offsetState = remember(pageKey) { mutableStateOf(Offset.Zero) }
+    var scale by remember(pageKey) { mutableFloatStateOf(1f) }
+    var offset by remember(pageKey) { mutableStateOf(Offset.Zero) }
     // 跟手位移用 Animatable：松手未翻页时动画回弹到零，不瞬移、
     // 不停在半路（p7）。翻页时先复位再回调。
     val swipeOffset = remember(pageKey) {
@@ -503,21 +503,20 @@ fun TranslatedPageOverlay(
                             pendingMenuTap?.cancel()
                             if (peeking) peeking = false
                         }
-                        if (multiTouch || scaleState.floatValue > 1.01f) {
+                        if (multiTouch || scale > 1.01f) {
                             // 缩放后才自由平移；缩回接近 1 时吸附复位，
                             // 防轻微捏合后整页被拖着跑不回位（p7）。
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
-                            val newScale = (scaleState.floatValue * zoom).coerceIn(1f, 5f)
-                            scaleState.floatValue = newScale
-                            if (newScale <= 1.01f) {
-                                scaleState.floatValue = 1f
-                                offsetState.value = Offset.Zero
+                            scale = (scale * zoom).coerceIn(1f, 5f)
+                            if (scale <= 1.01f) {
+                                scale = 1f
+                                offset = Offset.Zero
                             } else {
-                                val maxX = containerSize.width * (newScale - 1f) / 2f
-                                val maxY = containerSize.height * (newScale - 1f) / 2f
-                                val next = offsetState.value + pan
-                                offsetState.value = Offset(
+                                val maxX = containerSize.width * (scale - 1f) / 2f
+                                val maxY = containerSize.height * (scale - 1f) / 2f
+                                val next = offset + pan
+                                offset = Offset(
                                     next.x.coerceIn(-maxX, maxX),
                                     next.y.coerceIn(-maxY, maxY),
                                 )
@@ -579,7 +578,7 @@ fun TranslatedPageOverlay(
                         } else {
                             Offset(0.5f, 0.5f)
                         }
-                        val tapAction = if (scaleState.floatValue > 1.01f) {
+                        val tapAction = if (scale > 1.01f) {
                             OverlayTapAction.Menu
                         } else {
                             resolveTapAction(fraction)
@@ -587,7 +586,7 @@ fun TranslatedPageOverlay(
                         onTapLog(
                             "action=$tapAction x=${fraction.x} y=${fraction.y}" +
                                 " menuVisible=$menuVisible controlsVisible=$controlsVisible" +
-                                " scale=${scaleState.floatValue} showingOriginal=$showingOriginal",
+                                " scale=$scale showingOriginal=$showingOriginal",
                         )
                         when (tapAction) {
                             OverlayTapAction.Forward -> {
@@ -605,12 +604,12 @@ fun TranslatedPageOverlay(
                                     // p40 双击放大到点/再双击复位，
                                     // 同原图 viewer，不切换菜单。
                                     pendingMenuTap?.cancel()
-                                    val target = overlayDoubleTapScale(scaleState.floatValue)
+                                    val target = overlayDoubleTapScale(scale)
                                     if (target <= 1.01f) {
-                                        scaleState.floatValue = 1f
-                                        offsetState.value = Offset.Zero
+                                        scale = 1f
+                                        offset = Offset.Zero
                                     } else {
-                                        scaleState.floatValue = target
+                                        scale = target
                                         val center = Offset(
                                             containerSize.width / 2f,
                                             containerSize.height / 2f,
@@ -618,7 +617,7 @@ fun TranslatedPageOverlay(
                                         val maxX = containerSize.width * (target - 1f) / 2f
                                         val maxY = containerSize.height * (target - 1f) / 2f
                                         val anchored = (down.position - center) * (1f - target)
-                                        offsetState.value = Offset(
+                                        offset = Offset(
                                             anchored.x.coerceIn(-maxX, maxX),
                                             anchored.y.coerceIn(-maxY, maxY),
                                         )
@@ -640,7 +639,7 @@ fun TranslatedPageOverlay(
                         }
                         return@awaitEachGesture
                     }
-                    if (scaleState.floatValue > 1.01f) {
+                    if (scale > 1.01f) {
                         scope.launch {
                             swipeOffset.animateTo(Offset.Zero, tween(180))
                         }
@@ -677,20 +676,53 @@ fun TranslatedPageOverlay(
         contentAlignment = Alignment.Center,
     ) {
         if (imageBitmap != null) {
-            // p74：译图绘制独立成子组件，菜单显隐/控件动画只
-            // 重组控件区，大图 Canvas 参数不变直接跳过重组；
-            // 不再挂 layerBackdrop（去掉整页录制层采样源）。
-            TranslatedPageImage(
-                imageBitmap = imageBitmap,
-                cropRect = cropRect,
-                backgroundColor = backgroundColor,
-                effectiveOriginal = effectiveOriginal,
-                imageScaleTypeValue = imageScaleTypeValue,
-                imageModifier = imageModifier,
-                scaleState = scaleState,
-                offsetState = offsetState,
-                swipeOffset = swipeOffset,
-            )
+            // 采样源常驻：切原图/长按预览时不卸载录制层，只隐藏译图内容，
+            // 避免玻璃按钮的 layerBackdrop 失去宿主节点。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(pageBackdrop)
+                    .background(if (effectiveOriginal) Color.Transparent else backgroundColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!effectiveOriginal) {
+                    // p39 与原图同尺寸：按裁边区 + 缩放档绘制，
+                    // imageModifier 带 viewer 同款 insets 边距。
+                    Canvas(
+                        modifier = imageModifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x + swipeOffset.value.x
+                                translationY = offset.y + swipeOffset.value.y
+                            },
+                    ) {
+                        val rect = cropRect ?: return@Canvas
+                        val (dstOffset, dstSize) = overlayDstRect(
+                            srcWidth = rect.width,
+                            srcHeight = rect.height,
+                            containerWidth = size.width.roundToInt(),
+                            containerHeight = size.height.roundToInt(),
+                            scaleTypeValue = imageScaleTypeValue,
+                        )
+                        drawImage(
+                            image = imageBitmap,
+                            srcOffset = IntOffset(rect.left, rect.top),
+                            srcSize = IntSize(rect.width, rect.height),
+                            dstOffset = IntOffset(
+                                dstOffset.x.roundToInt(),
+                                dstOffset.y.roundToInt(),
+                            ),
+                            dstSize = IntSize(
+                                dstSize.width.roundToInt(),
+                                dstSize.height.roundToInt(),
+                            ),
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
+                }
+            }
         }
 
     }
@@ -700,33 +732,39 @@ fun TranslatedPageOverlay(
         // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
         // p38 顶栏是悬浮药丸（状态栏下约 56dp），菜单
         // 可见时控件整体下移 64dp 避开；沉浸时贴顶。
-        // 状态栏高度取 ignoringVisibility：系统栏在菜单栏滑出/滑入
-        // 结束（200ms 后）才切显隐，若用实时 insets + statusBarsPadding
-        // 会把状态栏高度叠在动画之后二次跳位（关菜单看似顿两下）。
-        // 把状态栏高度并入同一段位移动画，只做一次顺滑移动。
+        val controlTopPadding by animateDpAsState(
+            targetValue = if (menuVisible) 80.dp else 16.dp,
+            animationSpec = tween(200),
+            label = "overlayControlTop",
+        )
+        // 两颗圆按钮单独处理收起的二次跳位：系统栏在栏动画结束
+        // （200ms）后 / 或立即切换显隐，实时 statusBarsPadding 会让
+        // 按钮先走 64dp 位移动画、再被状态栏 inset 跳一下（顿两下）。
+        // 这里用不含显隐变化的状态栏高度并入同一次位移动画；
+        // 卡片与顶栏保持原布局不动。
         val statusBarHeight = with(LocalDensity.current) {
             WindowInsets.statusBarsIgnoringVisibility.getBottom(this).toDp()
         }
-        val controlTopPadding by animateDpAsState(
-            targetValue = if (menuVisible) statusBarHeight + 80.dp else 16.dp,
+        val buttonTopPadding by animateDpAsState(
+            targetValue = when {
+                menuVisible -> statusBarHeight + 80.dp - 4.dp
+                fullscreen -> 16.dp - 4.dp
+                else -> statusBarHeight + 16.dp - 4.dp
+            },
             animationSpec = tween(200),
-            label = "overlayControlTop",
+            label = "overlayButtonTop",
         )
         val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
         val cardBorder = BorderStroke(
             width = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
         )
-        // p74 与阅读器顶/底栏同款半透明静态圆钮（surface 0.88 + 淡描边），
-        // 不采 backdrop、不走 Kyant blur/lens。
-        val circleColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-        val circleBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
         if (isTranslating || progressLabel != null) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset { IntOffset(0, controlTopPadding.roundToPx()) }
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -802,8 +840,8 @@ fun TranslatedPageOverlay(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
-                        .offset { IntOffset(0, controlTopPadding.roundToPx()) }
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                     color = cardColor,
                     tonalElevation = 0.dp,
@@ -919,12 +957,7 @@ fun TranslatedPageOverlay(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
-                        .offset {
-                            IntOffset(
-                                0,
-                                controlTopPadding.roundToPx() - 4.dp.roundToPx(),
-                            )
-                        }
+                        .offset { IntOffset(0, buttonTopPadding.roundToPx()) }
                         .padding(
                             start = 12.dp,
                             end = 16.dp,
@@ -942,8 +975,7 @@ fun TranslatedPageOverlay(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(circleColor, CircleShape)
-                            .border(1.dp, circleBorder, CircleShape),
+                            .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -963,18 +995,12 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .graphicsLayer { alpha = controlsAlpha }
-                    .offset {
-                        IntOffset(
-                            0,
-                            controlTopPadding.roundToPx() +
-                                if (isTranslating) {
-                                    84.dp.roundToPx()
-                                } else {
-                                    60.dp.roundToPx()
-                                },
-                        )
-                    }
-                    .padding(start = 16.dp),
+                    .statusBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        top = controlTopPadding +
+                            if (isTranslating) 84.dp else 60.dp,
+                    ),
                 shape = MaterialTheme.shapes.large,
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -999,12 +1025,7 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .graphicsLayer { alpha = controlsAlpha }
-                    .offset {
-                        IntOffset(
-                            0,
-                            controlTopPadding.roundToPx() - 4.dp.roundToPx(),
-                        )
-                    }
+                    .offset { IntOffset(0, buttonTopPadding.roundToPx()) }
                     .padding(
                         start = 16.dp,
                         end = 12.dp,
@@ -1025,8 +1046,7 @@ fun TranslatedPageOverlay(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(circleColor, CircleShape)
-                        .border(1.dp, circleBorder, CircleShape),
+                        .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1040,69 +1060,6 @@ fun TranslatedPageOverlay(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * p74 译图绘制层单独成组件：参数都与菜单显隐/控件动画无关，
- * 顶底栏开关时 Compose 直接跳过本子树重组；缩放/位移只在
- * graphicsLayer lambda 里延迟读 State，跟手也不重组大图。
- */
-@Composable
-private fun TranslatedPageImage(
-    imageBitmap: ImageBitmap,
-    cropRect: OverlayCropRect?,
-    backgroundColor: Color,
-    effectiveOriginal: Boolean,
-    imageScaleTypeValue: Int,
-    imageModifier: Modifier,
-    scaleState: State<Float>,
-    offsetState: State<Offset>,
-    swipeOffset: Animatable<Offset, AnimationVector2D>,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (effectiveOriginal) Color.Transparent else backgroundColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!effectiveOriginal) {
-            // p39 与原图同尺寸：按裁边区 + 缩放档绘制，
-            // imageModifier 带 viewer 同款 insets 边距。
-            Canvas(
-                modifier = imageModifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scaleState.value
-                        scaleY = scaleState.value
-                        translationX = offsetState.value.x + swipeOffset.value.x
-                        translationY = offsetState.value.y + swipeOffset.value.y
-                    },
-            ) {
-                val rect = cropRect ?: return@Canvas
-                val (dstOffset, dstSize) = overlayDstRect(
-                    srcWidth = rect.width,
-                    srcHeight = rect.height,
-                    containerWidth = size.width.roundToInt(),
-                    containerHeight = size.height.roundToInt(),
-                    scaleTypeValue = imageScaleTypeValue,
-                )
-                drawImage(
-                    image = imageBitmap,
-                    srcOffset = IntOffset(rect.left, rect.top),
-                    srcSize = IntSize(rect.width, rect.height),
-                    dstOffset = IntOffset(
-                        dstOffset.x.roundToInt(),
-                        dstOffset.y.roundToInt(),
-                    ),
-                    dstSize = IntSize(
-                        dstSize.width.roundToInt(),
-                        dstSize.height.roundToInt(),
-                    ),
-                    filterQuality = FilterQuality.Medium,
-                )
             }
         }
     }
