@@ -88,6 +88,7 @@ import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.OverlayTapAction
 import eu.kanade.presentation.reader.TranslatedPageOverlay
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
+import eu.kanade.presentation.reader.appbars.ReaderAppBarsAnimationMillis
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.tachiyomi.R
@@ -118,6 +119,8 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -177,6 +180,7 @@ class ReaderActivity : BaseActivity() {
     private val navigationOverlayState = ReaderNavigationOverlayState()
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
+    private var systemBarsSyncJob: Job? = null
 
     private var isLoadingViewer by mutableStateOf(false)
 
@@ -563,7 +567,7 @@ class ReaderActivity : BaseActivity() {
             Notifications.ID_NEW_CHAPTERS,
         )
 
-        setMenuVisibility(viewModel.state.value.menuVisible)
+        setMenuVisibility(viewModel.state.value.menuVisible, immediate = true)
 
         // Finish when incognito mode is disabled
         preferences.incognitoMode.changes()
@@ -643,7 +647,7 @@ class ReaderActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.restartReadTimer()
-        setMenuVisibility(viewModel.state.value.menuVisible)
+        setMenuVisibility(viewModel.state.value.menuVisible, immediate = true)
     }
 
     /**
@@ -653,7 +657,7 @@ class ReaderActivity : BaseActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            setMenuVisibility(viewModel.state.value.menuVisible)
+            setMenuVisibility(viewModel.state.value.menuVisible, immediate = true)
         }
     }
 
@@ -884,8 +888,26 @@ class ReaderActivity : BaseActivity() {
     /**
      * Sets the visibility of the menu according to [visible].
      */
-    private fun setMenuVisibility(visible: Boolean) {
+    private fun setMenuVisibility(visible: Boolean, immediate: Boolean = false) {
         viewModel.showMenus(visible)
+        if (immediate) {
+            systemBarsSyncJob?.cancel()
+            applySystemBarsVisibility(visible)
+            return
+        }
+        // 系统栏显隐与栏动画解耦：顶/底栏只动 graphicsLayer，系统栏等
+        // 栏滑入/滑出结束后再切，避免 insets 变化在动画期间撑动栏高、
+        // 触发阅读页整层重排导致掉帧。
+        systemBarsSyncJob?.cancel()
+        systemBarsSyncJob = lifecycleScope.launch {
+            delay(ReaderAppBarsAnimationMillis.toLong())
+            if (viewModel.state.value.menuVisible == visible) {
+                applySystemBarsVisibility(visible)
+            }
+        }
+    }
+
+    private fun applySystemBarsVisibility(visible: Boolean) {
         if (visible) {
             windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
         } else if (readerPreferences.fullscreen.get()) {

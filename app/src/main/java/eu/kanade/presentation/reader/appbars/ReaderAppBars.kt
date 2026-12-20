@@ -1,13 +1,7 @@
 package eu.kanade.presentation.reader.appbars
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -35,8 +29,10 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import tachiyomi.presentation.core.components.material.padding
 
-private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
-private val readerBarsFadeAnimationSpec = tween<Float>(150)
+/** 顶/底栏滑入滑出时长；ReaderActivity 的系统栏显隐按此时长延后，与栏动画解耦。 */
+const val ReaderAppBarsAnimationMillis = 200
+
+private const val ReaderBarsFadeMillis = 150
 
 @Composable
 fun ReaderAppBars(
@@ -79,14 +75,31 @@ fun ReaderAppBars(
     onToggleFullscreen: () -> Unit = {},
     onThemeChange: (Int) -> Unit = {},
 ) {
+    // 顶/底栏常驻组合，不进退场；动画只写 graphicsLayer 的 alpha/translation，
+    // 不增删节点、不改布局高度。State 在 graphicsLayer lambda 里延迟读，
+    // 动画期间不触发重组，只更新图层属性。
+    val slideProgress = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(ReaderAppBarsAnimationMillis),
+        label = "ReaderBarsSlide",
+    )
+    val fadeProgress = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(ReaderBarsFadeMillis),
+        label = "ReaderBarsFade",
+    )
+
     Column(modifier = Modifier.fillMaxHeight()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInVertically(readerBarsSlideAnimationSpec) { -it } + fadeIn(readerBarsFadeAnimationSpec),
-            exit = slideOutVertically(readerBarsSlideAnimationSpec) { -it } + fadeOut(readerBarsFadeAnimationSpec),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = fadeProgress.value
+                    translationY = -size.height * (1f - slideProgress.value)
+                },
         ) {
             ReaderTopBar(
-                modifier = Modifier.clickable(onClick = onClickTopAppBar),
+                modifier = Modifier.clickable(enabled = visible, onClick = onClickTopAppBar),
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
                 navigateUp = navigateUp,
@@ -104,32 +117,30 @@ fun ReaderAppBars(
                 LocalLayoutDirection provides if (sliderOnLeft) LayoutDirection.Ltr else LayoutDirection.Rtl,
             ) {
                 Row(modifier = Modifier.weight(1f)) {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = slideInHorizontally(readerBarsSlideAnimationSpec) { if (sliderOnLeft) -it else it } +
-                            fadeIn(readerBarsFadeAnimationSpec),
-                        exit = slideOutHorizontally(readerBarsSlideAnimationSpec) { if (sliderOnLeft) -it else it } +
-                            fadeOut(readerBarsFadeAnimationSpec),
+                    Row(
+                        modifier = Modifier.graphicsLayer {
+                            alpha = fadeProgress.value
+                            translationX = (if (sliderOnLeft) -1f else 1f) *
+                                size.width * (1f - slideProgress.value)
+                        },
                     ) {
-                        Row {
-                            Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
-                            Box(
-                                modifier = Modifier.fillMaxHeight(),
-                                contentAlignment = Alignment.BottomCenter,
-                            ) {
-                                ChapterNavigator(
-                                    modifier = Modifier.fillMaxHeight(verticalNavigatorHeight),
-                                    type = chapterNavigatorType,
-                                    onNextChapter = onNextChapter,
-                                    enabledNext = enabledNext,
-                                    onPreviousChapter = onPreviousChapter,
-                                    enabledPrevious = enabledPrevious,
-                                    currentPage = currentPage,
-                                    totalPages = totalPages,
-                                    onPageIndexChange = onPageIndexChange,
-                                    onPageIndexChangeFinished = onPageIndexChangeFinished,
-                                )
-                            }
+                        Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+                        Box(
+                            modifier = Modifier.fillMaxHeight(),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            ChapterNavigator(
+                                modifier = Modifier.fillMaxHeight(verticalNavigatorHeight),
+                                type = chapterNavigatorType,
+                                onNextChapter = onNextChapter,
+                                enabledNext = enabledNext,
+                                onPreviousChapter = onPreviousChapter,
+                                enabledPrevious = enabledPrevious,
+                                currentPage = currentPage,
+                                totalPages = totalPages,
+                                onPageIndexChange = onPageIndexChange,
+                                onPageIndexChangeFinished = onPageIndexChangeFinished,
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -139,10 +150,13 @@ fun ReaderAppBars(
             Spacer(Modifier.weight(1f))
         }
 
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInVertically(readerBarsSlideAnimationSpec) { it } + fadeIn(readerBarsFadeAnimationSpec),
-            exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = fadeProgress.value
+                    translationY = size.height * (1f - slideProgress.value)
+                },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 if (chapterNavigatorType.isHorizontal()) {
