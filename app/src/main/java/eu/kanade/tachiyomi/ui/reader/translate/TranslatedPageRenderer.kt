@@ -11,7 +11,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /**
  * 把译文嵌回原图：白框盖字或去字修复（p19 可选）+ 中文横排居中，生成"译图"
@@ -168,7 +167,7 @@ object TranslatedPageRenderer {
                 if (fill !== box) fill.offset(dx, dy)
                 clamped = true
             }
-            // p59 文字框回夹安全区：贴边钳制后也不能重新落回格线。
+            // p60 文字框回夹安全区：贴边钳制后也不能重新落回格线。
             if (placed.safeBox != null) {
                 val beforeL = box.left
                 val beforeT = box.top
@@ -269,7 +268,7 @@ object TranslatedPageRenderer {
         val charsPerColumn: Int = 0,
         // 原文包围盒：去字修复只擦这块里的笔画 mask。
         val originalRect: android.graphics.Rect,
-        // p59 排版安全区（已避气泡描边/贯穿格线）：后续贴边
+        // p60 排版安全区（已避气泡描边/贯穿格线）：后续贴边
         // 钳制与碰撞避让只能在安全区内挪文字框，不能把译文
         // 再推回格线上。
         val safeBox: RectF? = null,
@@ -282,8 +281,8 @@ object TranslatedPageRenderer {
      * 气泡的白填充就互相压。现按实际绘制区（文字框与
      * 填充框并集）判碰撞，任意重叠都处理，顺序：
      * 1) 收紧填充框（向文字框内缩，不动字）；
-     * 2) 缩小字号重排并收紧文字框；
-     * 3) 沿穿透较浅轴微移小框（贴边推不动则推大框反向）。
+     * 2) 沿穿透较浅轴微移小框（贴边推不动则推大框反向）。
+     * p62 起不再缩字号（字号固定档位，碰撞只挪位置）。
      * 返回被避让调整过的气泡数，入操作日志。
      */
     private fun resolveOverlaps(
@@ -340,62 +339,14 @@ object TranslatedPageRenderer {
                     val ow2 = min(a2.right, b2.right) - max(a2.left, b2.left)
                     val oh2 = min(a2.bottom, b2.bottom) - max(a2.top, b2.top)
                     if (ow2 <= 1f || oh2 <= 1f) continue
-                    // 2) 缩字号收紧文字框（下限页宽 2.1%）。
-                    val minSize = (pageWidth * MIN_TEXT_RATIO)
-                        .coerceIn(18f, 64f)
-                    for (placed in listOf(boxes[i], boxes[j])) {
-                        if (placed.textSize <= minSize + 0.5f) continue
-                        val newSize = max(minSize, placed.textSize * 0.9f)
-                        val ratio = newSize / placed.textSize
-                        placed.textSize = newSize
-                        val box = placed.box
-                        val cx = box.centerX()
-                        val cy = box.centerY()
-                        val newW = max(
-                            placed.pad * 2 + 32f,
-                            (box.width() - placed.pad * 2) * ratio +
-                                placed.pad * 2,
-                        )
-                        val newH = max(
-                            placed.pad * 2 + newSize * 1.2f,
-                            (box.height() - placed.pad * 2) * ratio +
-                                placed.pad * 2,
-                        )
-                        box.set(
-                            cx - newW / 2f, cy - newH / 2f,
-                            cx + newW / 2f, cy + newH / 2f,
-                        )
-                        if (!placed.vertical) {
-                            placed.layout = buildLayout(
-                                placed.text,
-                                (box.width() - placed.pad * 2).toInt()
-                                    .coerceAtLeast(32),
-                                newSize,
-                            )
-                            val needH = (placed.layout?.height ?: 0) +
-                                placed.pad * 2
-                            if (needH > box.height()) {
-                                val grow = (needH - box.height()) / 2f
-                                box.top -= grow
-                                box.bottom += grow
-                            }
-                        }
-                        // 填充框同步收紧到不小于文字框。
-                        clampBoxToSafe(box, placed.safeBox)
-                        val fill = placed.fillBox
-                        if (fill !== box) {
-                            fill.left = min(fill.left, box.left)
-                            fill.top = min(fill.top, box.top)
-                            fill.right = max(fill.right, box.right)
-                            fill.bottom = max(fill.bottom, box.bottom)
-                        }
-                    }
+                    // p62 禁止碰撞时缩字号（字号只由气泡框固定档位
+                    // 决定），重叠直接走下一步微移。
                     val a3 = eff(boxes[i])
                     val b3 = eff(boxes[j])
                     val ow3 = min(a3.right, b3.right) - max(a3.left, b3.left)
                     val oh3 = min(a3.bottom, b3.bottom) - max(a3.top, b3.top)
                     if (ow3 <= 1f || oh3 <= 1f) continue
-                    // 3) 微移：小框沿浅轴远离，贴边则大框反向让。
+                    // 2) 微移：小框沿浅轴远离，贴边则大框反向让。
                     val smallIdx = if (
                         a3.width() * a3.height() <= b3.width() * b3.height()
                     ) i else j
@@ -452,7 +403,7 @@ object TranslatedPageRenderer {
         box.top = max(0f, box.top)
     }
 
-    /** p59 把文字框整体挪回安全区内（框比安全区宽时以安全区左/上对齐）。 */
+    /** p60 把文字框整体挪回安全区内（框比安全区宽时以安全区左/上对齐）。 */
     private fun clampBoxToSafe(box: RectF, safe: RectF?) {
         if (safe == null) return
         var dx = 0f
@@ -496,7 +447,6 @@ object TranslatedPageRenderer {
     private fun drawText(canvas: Canvas, placed: PlacedBox, color: Int) {
         val box = placed.box
         val availW = (box.width() - placed.pad * 2).coerceAtLeast(1f)
-        val availH = (box.height() - placed.pad * 2).coerceAtLeast(1f)
         if (!placed.vertical) {
             val layout = placed.layout ?: return
             // 横排在文字框内居中；字色非黑时同字号重建。
@@ -510,22 +460,16 @@ object TranslatedPageRenderer {
                     placed.textSize, color,
                 )
             }
-            // 兜底缩放：排版后若字仍比框高/宽（极小气泡/碰撞
-            // 避让缩框），按比例缩到框内画，绝不越出气泡。
-            val layoutW = drawLayout.width.coerceAtLeast(1).toFloat()
-            val layoutH = drawLayout.height.coerceAtLeast(1).toFloat()
-            val scale = min(
-                1f,
-                min(availW / layoutW, availH / layoutH),
-            )
-            val drawW = layoutW * scale
-            val drawH = layoutH * scale
+            // p62 禁止兜底缩小字号：字号已由气泡框固定档位决定，
+            // 放不下只裁在文字框内，不再二次缩字。
+            val drawW = drawLayout.width.coerceAtLeast(1).toFloat()
+            val drawH = drawLayout.height.coerceAtLeast(1).toFloat()
             canvas.save()
+            canvas.clipRect(box)
             canvas.translate(
                 box.left + placed.pad + (availW - drawW) / 2f,
                 box.top + (box.height() - drawH) / 2f,
             )
-            if (scale < 1f) canvas.scale(scale, scale)
             drawLayout.draw(canvas)
             canvas.restore()
             return
@@ -535,18 +479,7 @@ object TranslatedPageRenderer {
         val chars = placed.text.toList()
         val perColumn = max(1, placed.charsPerColumn)
         val columns = (chars.size + perColumn - 1) / perColumn
-        val rawColWidth = placed.textSize * 1.18f
-        val rawCellHeight = placed.textSize * 1.08f
-        val rawWidth = columns * rawColWidth
-        val rawHeight = min(perColumn, chars.size) * rawCellHeight
-        val scale = min(
-            1f,
-            min(
-                availW / max(1f, rawWidth),
-                availH / max(1f, rawHeight),
-            ),
-        )
-        val textSize = placed.textSize * scale
+        val textSize = placed.textSize
         val colWidth = textSize * 1.18f
         val cellHeight = textSize * 1.08f
         val textHeight = min(perColumn, chars.size) * cellHeight
@@ -560,6 +493,8 @@ object TranslatedPageRenderer {
         val rightX = box.centerX() + (columns - 1) * colWidth / 2f
         val fm = paint.fontMetrics
         val baselineOffset = -(fm.ascent + fm.descent) / 2f
+        canvas.save()
+        canvas.clipRect(box)
         chars.forEachIndexed { index, ch ->
             val col = index / perColumn
             val row = index % perColumn
@@ -571,22 +506,19 @@ object TranslatedPageRenderer {
                 paint,
             )
         }
+        canvas.restore()
     }
 
     /**
-     * p55 去字修复改稳（真机 4.7.55 残留灰点/漏擦日文/左上糊斑吃边）：
-     * 旧版只擦“笔画 mask + 1.5-4px 膨胀”，残差补漏仍用同一套局部
-     * 阈值，漏字永远补不回；回填又用逐格中位色双线性，格子被文字/
-     * 气泡描边污染时整格算出灰/黑色，插值成糊斑并糊到气泡边。
-     * 现改为“整块覆盖 + 纯色回填”：
-     * - 掩膜直接覆盖原文包围盒（略外扩盖住抗锯齿灰边），再夹在气泡
-     *   内侧安全区，避开描边；漏字/灰点/断笔一次全消；
-     * - 背景色取气泡内部（或文本框外环）像素的 RGB 中位色，白气泡
-     *   （近白低饱和）直接归纯白，彩底保留中位底色；
-     * - 掩膜内整块填该背景色，边缘 1-3px 羽化过渡，不画框；
-     * - 只在区域过小/采样失败/超时返回原因退白框。
-     * 像素循环只跑原文框裁剪区，受配额+截止时刻硬界。
+     * p62 擦除根治（真机反复残留/糊边后收敛为最简单规则）：
+     * - 擦除区只由原图原文包围盒外扩 2-4px 得到，不重扫 result、
+     *   不采样底色、不做连通域补擦，原文灰边一次盖掉；
+     * - 整块直接填白（不按背景中位色回填、不羽化）；
+     * - 擦除区夹在气泡内侧保护描边，不啃气泡边；
+     * - 超时/区域过小退白框。
+     * 像素处理只在擦除矩形内，受像素配额+截止时刻硬界。
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun drawInpainted(
         canvas: Canvas,
         source: Bitmap,
@@ -601,417 +533,43 @@ object TranslatedPageRenderer {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val rect = placed.originalRect
             val minSide = min(rect.width(), rect.height())
-            // p59 原文框常没框全贴边日文（まあ/おんしらを等整字漏框）：
-            // 旧版按短边 12% 外扩，竖排漏掉一整字时常落在裁剪区外，
-            // 补擦扫不到。现按长边 40% 外扩（12–72px），气泡整框
-            // 外扩也加大，并让扫描区覆盖气泡框外一圈。
-            val maxSide = max(rect.width(), rect.height())
-            val maskPad = max(10, (minSide * 0.14f).toInt())
-            val leakMargin = (maxSide * 0.40f).toInt().coerceIn(12, 72)
-            val margin = max(
-                max(10, placed.pad.toInt()),
-                max(maskPad + 6, leakMargin),
-            )
-            var cropL = (rect.left - margin).toFloat()
-            var cropT = (rect.top - margin).toFloat()
-            var cropR = (rect.right + margin).toFloat()
-            var cropB = (rect.bottom + margin).toFloat()
+            // 膨胀 2-4px：按短边 4% 取整，盖住抗锯齿灰边。
+            val dilate = (minSide * 0.04f).toInt().coerceIn(2, 4)
+            var lf = (rect.left - dilate).toFloat()
+            var tf = (rect.top - dilate).toFloat()
+            var rf = (rect.right + dilate).toFloat()
+            var bf = (rect.bottom + dilate).toFloat()
             if (placed.bubbleDetected) {
                 val fb = placed.fillBox
-                val edgePad = max(8f, min(fb.width(), fb.height()) * 0.05f)
-                    .coerceAtMost(20f)
-                cropL = min(cropL, fb.left - edgePad)
-                cropT = min(cropT, fb.top - edgePad)
-                cropR = max(cropR, fb.right + edgePad)
-                cropB = max(cropB, fb.bottom + edgePad)
-            }
-            val left = kotlin.math.floor(cropL).toInt()
-                .coerceIn(0, source.width - 1)
-            val top = kotlin.math.floor(cropT).toInt()
-                .coerceIn(0, source.height - 1)
-            val right = kotlin.math.ceil(cropR).toInt()
-                .coerceIn(left + 1, source.width)
-            val bottom = kotlin.math.ceil(cropB).toInt()
-                .coerceIn(top + 1, source.height)
-            val w = right - left
-            val h = bottom - top
-            if (w < 16 || h < 16) return "区域太小"
-            val pixels = IntArray(w * h)
-            source.getPixels(pixels, 0, w, left, top, w, h)
-            if (System.currentTimeMillis() >= deadlineMs) return "超时"
-
-            // 掩膜：原文包围盒整体外扩，盖住整片文字区与抗锯齿灰边。
-            var tx0 = (rect.left - maskPad).toFloat()
-            var ty0 = (rect.top - maskPad).toFloat()
-            var tx1 = (rect.right + maskPad).toFloat()
-            var ty1 = (rect.bottom + maskPad).toFloat()
-
-            // 气泡描边保护：检出气泡时把掩膜夹在气泡内侧安全区，
-            // 留出描边宽度（p57 内缩加大到约短边 6%，护住左上
-            // 气泡边不被整块回填啃缺）。
-            val innerClip: RectF? = if (placed.bubbleDetected) {
-                val fb = placed.fillBox
                 val minBubbleDim = min(fb.width(), fb.height())
-                // p58 内缩封顶：大气泡不再按 6% 无限内缩，避免把贴边
-                // 日文挡在安全区外漏擦。
                 val borderInset = max(5f, minBubbleDim * 0.06f)
                     .coerceAtMost(14f)
                     .coerceAtMost(minBubbleDim * 0.20f)
-                RectF(
-                    fb.left + borderInset,
-                    fb.top + borderInset,
-                    fb.right - borderInset,
-                    fb.bottom - borderInset,
-                )
-            } else {
-                null
+                lf = max(lf, fb.left + borderInset)
+                tf = max(tf, fb.top + borderInset)
+                rf = min(rf, fb.right - borderInset)
+                bf = min(bf, fb.bottom - borderInset)
             }
-            fun areaOf(
-                x0: Float, y0: Float, x1: Float, y1: Float,
-            ): Float = max(0f, x1 - x0) * max(0f, y1 - y0)
-            val fullMaskArea = areaOf(tx0, ty0, tx1, ty1)
-            if (innerClip != null) {
-                val ix0 = max(tx0, innerClip.left)
-                val iy0 = max(ty0, innerClip.top)
-                val ix1 = min(tx1, innerClip.right)
-                val iy1 = min(ty1, innerClip.bottom)
-                // 气泡检测偏小把原文裁掉大半时退回气泡整框，
-                // 宁可贴边也不漏擦整列日文。
-                if (areaOf(ix0, iy0, ix1, iy1) >= fullMaskArea * 0.5f) {
-                    tx0 = ix0
-                    ty0 = iy0
-                    tx1 = ix1
-                    ty1 = iy1
-                } else {
-                    // 回退到气泡整框时同样留最小描边保护，避免啃到气泡边。
-                    val fb = placed.fillBox
-                    val guard = max(2f, min(fb.width(), fb.height()) * 0.03f)
-                        .coerceAtMost(8f)
-                    tx0 = max(tx0, fb.left + guard)
-                    ty0 = max(ty0, fb.top + guard)
-                    tx1 = min(tx1, fb.right - guard)
-                    ty1 = min(ty1, fb.bottom - guard)
-                }
-            }
-            val ml = kotlin.math.floor(tx0 - left).toInt().coerceIn(0, w)
-            val mt = kotlin.math.floor(ty0 - top).toInt().coerceIn(0, h)
-            val mr = kotlin.math.ceil(tx1 - left).toInt().coerceIn(0, w)
-            val mb = kotlin.math.ceil(ty1 - top).toInt().coerceIn(0, h)
-            if (mr - ml < 4 || mb - mt < 4) {
+            val left = lf.toInt().coerceIn(0, source.width)
+            val top = tf.toInt().coerceIn(0, source.height)
+            val right = rf.toInt().coerceIn(left, source.width)
+            val bottom = bf.toInt().coerceIn(top, source.height)
+            val w = right - left
+            val h = bottom - top
+            if (w < 2 || h < 2) {
                 eraseDetails?.add(
-                    "框${rect.left},${rect.top} 覆盖0% 区域太小退白框",
+                    "框${rect.left},${rect.top} 区域太小退白框",
                 )
                 return "区域太小"
             }
-
-            // 背景采样：气泡内取安全区（排除文字掩膜外 2px）像素的
-            // RGB 中位色；无气泡时取裁剪区外环。文字笔画是少数，
-            // 中位色抗笔画；近白低饱和（白气泡）直接归纯白。
-            val histR = IntArray(256)
-            val histG = IntArray(256)
-            val histB = IntArray(256)
-            var samples = 0
-            fun addSample(c: Int) {
-                histR[Color.red(c)]++
-                histG[Color.green(c)]++
-                histB[Color.blue(c)]++
-                samples++
-            }
-            fun medianOf(hist: IntArray): Int {
-                val half = (samples + 1) / 2
-                var acc = 0
-                for (v in 0..255) {
-                    acc += hist[v]
-                    if (acc >= half) return v
-                }
-                return 255
-            }
-            val sampleL: Int
-            val sampleT: Int
-            val sampleR: Int
-            val sampleB: Int
-            if (placed.bubbleDetected && innerClip != null) {
-                sampleL = kotlin.math.floor(innerClip.left - left)
-                    .toInt().coerceIn(0, w - 1)
-                sampleT = kotlin.math.floor(innerClip.top - top)
-                    .toInt().coerceIn(0, h - 1)
-                sampleR = kotlin.math.ceil(innerClip.right - left)
-                    .toInt().coerceIn(sampleL + 1, w)
-                sampleB = kotlin.math.ceil(innerClip.bottom - top)
-                    .toInt().coerceIn(sampleT + 1, h)
-            } else {
-                sampleL = 0
-                sampleT = 0
-                sampleR = w
-                sampleB = h
-            }
-            val step =
-                if ((sampleR - sampleL) * (sampleB - sampleT) > 120_000) {
-                    2
-                } else {
-                    1
-                }
-            val padExclude = 2
-            for (y in sampleT until sampleB step step) {
-                val base = y * w
-                for (x in sampleL until sampleR step step) {
-                    // 排除文字掩膜区（及其外 2px），只采背景。
-                    if (x >= ml - padExclude && x < mr + padExclude &&
-                        y >= mt - padExclude && y < mb + padExclude
-                    ) {
-                        continue
-                    }
-                    addSample(pixels[base + x])
-                }
-                if ((y and 63) == 0 &&
-                    System.currentTimeMillis() >= deadlineMs
-                ) {
-                    return "超时"
-                }
-            }
-            if (samples < 24) {
-                // 气泡被文字占满/安全区太窄：重采安全区全像素中位。
-                java.util.Arrays.fill(histR, 0)
-                java.util.Arrays.fill(histG, 0)
-                java.util.Arrays.fill(histB, 0)
-                samples = 0
-                for (y in sampleT until sampleB step step) {
-                    val base = y * w
-                    for (x in sampleL until sampleR step step) {
-                        addSample(pixels[base + x])
-                    }
-                    if ((y and 63) == 0 &&
-                        System.currentTimeMillis() >= deadlineMs
-                    ) {
-                        return "超时"
-                    }
-                }
-            }
-            if (samples == 0) {
-                eraseDetails?.add(
-                    "框${rect.left},${rect.top} 覆盖0% 采样失败退白框",
-                )
-                return "擦除不足"
-            }
-            val medR = medianOf(histR)
-            val medG = medianOf(histG)
-            val medB = medianOf(histB)
-            val cMax = max(medR, max(medG, medB))
-            val cMin = min(medR, min(medG, medB))
-            val fillColor = if (cMin >= 215 && cMax - cMin <= 32) {
-                Color.WHITE
-            } else {
-                Color.rgb(medR, medG, medB)
-            }
-
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
-            // p57 补擦：未被掩膜覆盖的深色连通域（多为 originalRect 没框全
-            // 的贴边日文/残留笔画）。8 邻域连通，过滤噪点/超大画面块/描边长线，
-            // 命中后膨胀 2px 吃掉灰边。
-            //
-            // p58 补擦失效修正：
-            // - 独立扫描区不再用内缩安全区：气泡检出时扫气泡整框（贴边也覆盖），
-            //   未检出时扫整个裁剪区，贴边漏字（私/まあ/その間なら/おんしらを）
-            //   不再被安全区/裁剪挡在外面；
-            // - 触边过滤只拒描边线（沿边延伸长且细长/超大），贴边紧凑字形放行；
-            // - 深色阈值放宽（fillLum-0.10，上限 0.88），抗锯齿灰笔画也能收进来。
-            var extraMask: BooleanArray? = null
-            var extraCount = 0
-            val scanL: Int
-            val scanT: Int
-            val scanR: Int
-            val scanB: Int
-            if (placed.bubbleDetected) {
-                val fb = placed.fillBox
-                // p59 扫描区在气泡框外再扩一圈，贴边漏字刚好在框外也补到。
-                val scanPad = max(
-                    4f, min(fb.width(), fb.height()) * 0.03f
-                ).coerceAtMost(12f)
-                scanL = kotlin.math.floor(fb.left - scanPad - left)
-                    .toInt().coerceIn(0, w)
-                scanT = kotlin.math.floor(fb.top - scanPad - top)
-                    .toInt().coerceIn(0, h)
-                scanR = kotlin.math.ceil(fb.right + scanPad - left)
-                    .toInt().coerceIn(scanL, w)
-                scanB = kotlin.math.ceil(fb.bottom + scanPad - top)
-                    .toInt().coerceIn(scanT, h)
-            } else {
-                scanL = 0
-                scanT = 0
-                scanR = w
-                scanB = h
-            }
-            val regionW = scanR - scanL
-            val regionH = scanB - scanT
-            val fillLum = luminance(fillColor)
-            // p59 残影阈值放宽：浅灰抗锯齿残笔（lum 0.88–0.92）也收进补擦。
-            val darkLimit = min(0.92f, fillLum - 0.05f)
-            if (regionW >= 8 && regionH >= 8 && darkLimit > 0.05f) {
-                val visited = BooleanArray(regionW * regionH)
-                val stack = IntArray(regionW * regionH)
-                val component = IntArray(regionW * regionH)
-                val maxComp = max(16, (regionW * regionH) / 5)
-                val minComp = 2
-                fun isUncoveredDark(x: Int, y: Int): Boolean {
-                    if (x >= ml - 2 && x < mr + 2 &&
-                        y >= mt - 2 && y < mb + 2
-                    ) {
-                        return false
-                    }
-                    return luminance(pixels[y * w + x]) < darkLimit
-                }
-                for (ry in 0 until regionH) {
-                    if ((ry and 31) == 0 &&
-                        System.currentTimeMillis() >= deadlineMs
-                    ) {
-                        return "超时"
-                    }
-                    for (rx in 0 until regionW) {
-                        val idx = ry * regionW + rx
-                        if (visited[idx]) continue
-                        val px = scanL + rx
-                        val py = scanT + ry
-                        if (!isUncoveredDark(px, py)) {
-                            visited[idx] = true
-                            continue
-                        }
-                        var sp = 0
-                        var cp = 0
-                        stack[sp++] = idx
-                        visited[idx] = true
-                        var minRx = rx
-                        var maxRx = rx
-                        var minRy = ry
-                        var maxRy = ry
-                        while (sp > 0) {
-                            val cur = stack[--sp]
-                            component[cp++] = cur
-                            val cx = cur % regionW
-                            val cy = cur / regionW
-                            if (cx < minRx) minRx = cx
-                            if (cx > maxRx) maxRx = cx
-                            if (cy < minRy) minRy = cy
-                            if (cy > maxRy) maxRy = cy
-                            for (dy in -1..1) {
-                                for (dx in -1..1) {
-                                    if (dx == 0 && dy == 0) continue
-                                    val nx = cx + dx
-                                    val ny = cy + dy
-                                    if (nx < 0 || nx >= regionW ||
-                                        ny < 0 || ny >= regionH
-                                    ) {
-                                        continue
-                                    }
-                                    val ni = ny * regionW + nx
-                                    if (visited[ni]) continue
-                                    visited[ni] = true
-                                    if (isUncoveredDark(
-                                            scanL + nx, scanT + ny,
-                                        )
-                                    ) {
-                                        stack[sp++] = ni
-                                    }
-                                }
-                            }
-                        }
-                        if (cp < minComp || cp > maxComp) continue
-                        val bw = maxRx - minRx + 1
-                        val bh = maxRy - minRy + 1
-                        // p59 触边过滤只拒真正贯穿的描边/格线：连通域须
-                        // 同时顶到扫描区两端、且贯穿长度 >=80%、足够细长；
-                        // 贴边紧凑字形（只触一边/不够贯穿）一律放行，
-                        // 旧版触一边+45% 高就拒会漏掉贴边竖排假名。
-                        val spansVertical =
-                            minRy == 0 && maxRy == regionH - 1
-                        val spansHorizontal =
-                            minRx == 0 && maxRx == regionW - 1
-                        val verticalStroke = spansVertical &&
-                            bh >= regionH * 0.80f &&
-                            bw.toFloat() <= max(6f, bh * 0.25f)
-                        val horizontalStroke = spansHorizontal &&
-                            bw >= regionW * 0.80f &&
-                            bh.toFloat() <= max(6f, bw * 0.25f)
-                        if (verticalStroke || horizontalStroke) continue
-                        if (bw > regionW * 0.70f ||
-                            bh > regionH * 0.70f
-                        ) {
-                            continue
-                        }
-                        val mask = extraMask
-                            ?: BooleanArray(w * h).also { extraMask = it }
-                        for (k in 0 until cp) {
-                            val cur = component[k]
-                            val cx = scanL + cur % regionW
-                            val cy = scanT + cur / regionW
-                            val ey0 = max(scanT, cy - 3)
-                            val ey1 = min(scanB - 1, cy + 3)
-                            val ex0 = max(scanL, cx - 3)
-                            val ex1 = min(scanR - 1, cx + 3)
-                            for (ey in ey0..ey1) {
-                                val base = ey * w
-                                for (ex in ex0..ex1) {
-                                    if (!mask[base + ex]) {
-                                        mask[base + ex] = true
-                                        extraCount++
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (System.currentTimeMillis() >= deadlineMs) return "超时"
-            val maskCount = (mr - ml) * (mb - mt)
-            val maskCoverage = maskCount.toFloat() / (w * h)
-            // 整块填气泡背景色：边缘 1-3px 羽化与周围底色平顺过渡，
-            // 内部全量替换，残字/灰点/抗锯齿边一律清干净。
-            val feather =
-                min(3f, max(1f, min(mr - ml, mb - mt) * 0.08f))
-            for (y in mt until mb) {
-                val base = y * w
-                val dy = min(y - mt, mb - 1 - y)
-                for (x in ml until mr) {
-                    val dx = min(x - ml, mr - 1 - x)
-                    val edgeDist = min(dx, dy) + 1f
-                    val alpha = (edgeDist / feather).coerceIn(0f, 1f)
-                    val i = base + x
-                    pixels[i] = if (alpha >= 0.999f) {
-                        fillColor
-                    } else {
-                        blendColor(pixels[i], fillColor, alpha)
-                    }
-                }
-                if ((y and 31) == 31 &&
-                    System.currentTimeMillis() >= deadlineMs
-                ) {
-                    return "超时"
-                }
-            }
-            val extra = extraMask
-            if (extra != null) {
-                for (y in scanT until scanB) {
-                    val base = y * w
-                    for (x in scanL until scanR) {
-                        if (extra[base + x]) pixels[base + x] = fillColor
-                    }
-                    if ((y and 31) == 31 &&
-                        System.currentTimeMillis() >= deadlineMs
-                    ) {
-                        return "超时"
-                    }
-                }
-            }
-            if (System.currentTimeMillis() >= deadlineMs) return "超时"
-            result.setPixels(pixels, 0, w, left, top, w, h)
+            val white = IntArray(w * h) { Color.WHITE }
+            result.setPixels(white, 0, w, left, top, w, h)
             eraseDetails?.add(
-                "框${rect.left},${rect.top} 覆盖" +
-                    "${(maskCoverage * 100).toInt()}% " +
-                    "补擦${extraCount}px " +
-                    "残留0% 整块回填成功",
+                "框${rect.left},${rect.top} 覆盖100% " +
+                    "整块填白膨胀${dilate}px 成功",
             )
-            val textColor =
-                if (luminance(fillColor) > 0.55f) Color.BLACK else Color.WHITE
-            drawText(canvas, placed, textColor)
+            drawText(canvas, placed, Color.BLACK)
             null
         } catch (e: Exception) {
             "异常"
@@ -1196,6 +754,14 @@ object TranslatedPageRenderer {
         )
     }
 
+    /**
+     * p62 排版根治：
+     * - 气泡/安全区（避描边+格线）从原图一次算出，后续不再回扫；
+     * - 字号只由气泡框（无气泡时原文框）短边乘固定比例得起点，
+     *   按固定档位逐档试排，取第一个装得下的档，最低到可读下限，
+     *   禁止任何迭代缩小/兜底缩字；
+     * - 竖排同样走固定档位试排，装不下退回横排。
+     */
     private fun layoutBox(
         source: Bitmap,
         block: TranslatedBlock,
@@ -1205,18 +771,12 @@ object TranslatedPageRenderer {
         val pageHeight = source.height
         val rect = block.rect
         val basePad = max(8f, pageWidth / 130f)
-        // p42 气泡区域检测（成熟方案核心：排版区=气泡区
-        // 域而非文本行框，manga2eng/BallonsTranslator）。
-        // 无气泡模型时用连通域估计；检测到则文字排进
-        // 安全区（内缩避椭圆角），白框贴合气泡整体；
-        // 检测不到（文字压画面/SFX）走面积估算框兜底。
-        // p46 门控瓣区域优先：相连双气泡各自瓣框，避免
-        // 安全区中心落在交界、译文串位。
+        val text = block.translatedText
+        val textLen = max(1, text.length)
+        // p42/p46 气泡区域检测：瓣框优先，否则从原图连通域估计。
         val bubble = block.bubbleRect?.let { RectF(it) }
             ?: if (fastLayout) null else detectBubble(source, rect)
-        // p50 气泡安全区取内接矩形：椭圆气泡内接矩形边长
-        // 约 70%（四边各内缩 15%），文字框/文字都在安全区内，
-        // 不再从椭圆角/气泡边缘探出去。
+        // p50/p60 气泡安全区：内接矩形 + 避描边/贯穿格线（原图单次扫描）。
         val safe = bubble?.let {
             val s = RectF(
                 it.left + it.width() * SAFE_INSET_RATIO,
@@ -1224,11 +784,8 @@ object TranslatedPageRenderer {
                 it.right - it.width() * SAFE_INSET_RATIO,
                 it.bottom - it.height() * SAFE_INSET_RATIO,
             )
-            // p51 真机：左下气泡译文压到黑色竖格线。安全区
-            // 再避开气泡描边，并扫掉贯穿气泡的深色格线，
-            // 让文字离格线和气泡框边都有余量。
             shrinkSafeFromFrameAndLines(source, it, s)
-            s
+            if (s.width() < 4f || s.height() < 4f) RectF(it) else s
         }
         val pad = if (safe != null) {
             min(
@@ -1238,54 +795,18 @@ object TranslatedPageRenderer {
         } else {
             basePad
         }
-        // p42 字号基准：一页统一基准、只缩不放大；下限保
-        // 可读，气泡过小时允许继续缩到 fitFloor 不越泡。
-        val targetSize = (pageWidth * TARGET_TEXT_RATIO)
-            .coerceIn(26f, 64f)
-        val fitFloor = (pageWidth * FIT_FLOOR_RATIO)
-            .coerceIn(6f, targetSize)
-        val textLen = max(1, block.translatedText.length)
-        val rectArea = max(1, rect.width()) *
-            max(1, rect.height()).toFloat()
-        var effectiveTarget = targetSize
-        if (safe != null) {
-            // p50 按气泡可用面积定字号：安全区面积 ÷ 字数，
-            // 开方得字宽。气泡大字号可到页基准，气泡小/译文
-            // 长则先缩字号，多行/竖排分列装进去，不撑大框。
-            val safeArea =
-                max(1f, safe.width()) * max(1f, safe.height())
-            val areaTarget = sqrt(
-                safeArea * BUBBLE_TEXT_FILL_RATIO /
-                    (textLen * GLYPH_CELL_AREA_RATIO),
-            )
-            effectiveTarget = min(effectiveTarget, areaTarget)
-            val maxByHeight = max(
-                1f,
-                (safe.height() - pad * 2) / 1.2f,
-            )
-            effectiveTarget = min(effectiveTarget, maxByHeight)
-        } else {
-            // 无气泡兜底：译文所需面积超原框 2 倍先按面积比
-            // 缩字号，避免小框长句框膨胀数倍遮画面。
-            val neededAtTarget = textLen * (targetSize * 1.05f) *
-                (targetSize * 1.2f) * 1.6f
-            if (neededAtTarget > rectArea * MAX_BOX_AREA_RATIO) {
-                effectiveTarget = max(
-                    fitFloor,
-                    targetSize * sqrt(
-                        rectArea * MAX_BOX_AREA_RATIO / neededAtTarget),
-                )
-            }
-        }
-        effectiveTarget = effectiveTarget.coerceIn(fitFloor, targetSize)
-        val aspect = if (safe != null) {
-            (safe.width() / max(1f, safe.height()))
-                .coerceIn(0.5f, 1.6f)
-        } else {
-            (rect.width().toFloat() / max(1, rect.height()))
-                .coerceIn(0.5f, 1.6f)
-        }
-        val maxWidthLimit = if (safe != null) {
+        // p62 字号只由气泡框大小决定：起点=框短边×比例，夹可读下限，
+        // 固定档位试排取最大装得下的一档。
+        val frameW = bubble?.width() ?: rect.width().toFloat()
+        val frameH = bubble?.height() ?: rect.height().toFloat()
+        val floorSize = (pageWidth * FIT_FLOOR_RATIO).coerceIn(14f, 32f)
+        val maxSize = (min(frameW, frameH) * BUBBLE_FONT_SIZE_RATIO)
+            .coerceIn(floorSize, MAX_TEXT_SIZE)
+        val tiers = fontSizeTiers(maxSize, floorSize)
+
+        val centerX = safe?.centerX() ?: rect.centerX().toFloat()
+        val centerY = safe?.centerY() ?: rect.centerY().toFloat()
+        val widthCap = if (safe != null) {
             safe.width()
         } else {
             min(
@@ -1296,188 +817,57 @@ object TranslatedPageRenderer {
                 ),
             )
         }
-        val maxHeightLimit = if (safe != null) {
+        val heightCap = if (safe != null) {
             safe.height()
         } else {
             pageHeight * MAX_BOX_HEIGHT_RATIO
         }
-        // p42 均衡断行（Ballons balanced line breaking）：
-        // 试行数候选，按面积+宽高比贴合+末行孤字罚分选，
-        // 另加安全区溢出罚分，优先选整块装进气泡的行数。
-        // 纯算术，无试排。
-        val neededArea = textLen * (effectiveTarget * 1.05f) *
-            (effectiveTarget * 1.2f) * 1.6f
-        var boxWidth = sqrt(neededArea * aspect)
-        var boxHeight = sqrt(neededArea / aspect)
-        var bestScore = Float.MAX_VALUE
-        val maxLines = min(60, max(1, (textLen + 1) / 2))
-        for (lines in 1..maxLines) {
-            val perLine = (textLen + lines - 1) / lines
-            if (perLine < 2 && lines > 1) break
-            val w = perLine * effectiveTarget * 1.05f + pad * 2
-            val h = lines * effectiveTarget * 1.2f + pad * 2
-            val orphan = textLen - perLine * (lines - 1)
-            val orphanPenalty = if (lines > 1 && orphan <= 1) 1.25f else 1f
-            val aspectPenalty = 1f + 0.25f * kotlin.math.abs(
-                kotlin.math.ln((w / h) / aspect))
-            val overflowPenalty = if (
-                w > maxWidthLimit + 0.5f ||
-                h > maxHeightLimit + 0.5f
-            ) 4f else 1f
-            val score = w * h * aspectPenalty * orphanPenalty *
-                overflowPenalty
-            if (score < bestScore) {
-                bestScore = score
-                boxWidth = w
-                boxHeight = h
-            }
-        }
-        val widthCap = maxWidthLimit
-        val minBoxW = min(
-            if (safe != null) {
-                max(1f, effectiveTarget * 1.05f + pad * 2)
-            } else {
-                pageWidth * 0.13f
-            },
-            widthCap,
-        )
-        boxWidth = boxWidth.coerceIn(minBoxW, widthCap)
-        if (safe == null) {
-            // 白框兜底：至少盖住原文主体宽，防原文露边；
-            // 短句下限更低，框随译文收紧。
-            val coverWidthRatio = if (textLen <= 4) 0.62f else 0.78f
-            boxWidth = max(
-                boxWidth,
-                min(rect.width() * coverWidthRatio, widthCap),
-            )
-        }
-        val heightCap = maxHeightLimit
-        val minBoxH = min(
-            if (safe != null) {
-                max(1f, effectiveTarget * 1.2f + pad * 2)
-            } else {
-                pageHeight * 0.06f
-            },
-            heightCap,
-        )
-        boxHeight = boxHeight.coerceIn(minBoxH, heightCap)
-        if (safe == null) {
-            val coverHeightRatio = if (textLen <= 4) 0.58f else 0.72f
-            boxHeight = max(
-                boxHeight,
-                min(rect.height() * coverHeightRatio, heightCap),
-            )
-        }
-        // 以安全区/原框中心定位；气泡内框严格夹在安全区，
-        // 无气泡时才做页面夹取。
-        val centerX = safe?.centerX() ?: rect.centerX().toFloat()
-        val centerY = safe?.centerY() ?: rect.centerY().toFloat()
-        var left = centerX - boxWidth / 2f
-        var right = centerX + boxWidth / 2f
-        var top = centerY - boxHeight / 2f
-        var bottom = centerY + boxHeight / 2f
-        if (safe != null) {
-            left = left.coerceIn(
-                safe.left, max(safe.left, safe.right - boxWidth))
-            right = left + boxWidth
-            top = top.coerceIn(
-                safe.top, max(safe.top, safe.bottom - boxHeight))
-            bottom = top + boxHeight
-        } else {
-            if (left < 0f) {
-                right -= left
-                left = 0f
-            }
-            if (right > pageWidth) {
-                left -= right - pageWidth
-                right = pageWidth.toFloat()
-            }
-            left = max(0f, left)
-            if (top < 0f) {
-                bottom -= top
-                top = 0f
-            }
-            if (bottom > pageHeight) {
-                top -= bottom - pageHeight
-                bottom = pageHeight.toFloat()
-            }
-            top = max(0f, top)
-        }
 
-        // p50 竖排中文：高窄气泡（原文竖排）译文竖排成列，
-        // 列数/每列字数按安全区面积与字号共同求解，宽度高度
-        // 都夹在安全区内，字不出泡。放不下才横排。
+        // p50 竖排中文：高窄气泡译文竖排成列，固定档位试排，装不下退横排。
         if (!fastLayout && rect.height() > rect.width() * 1.45f &&
             textLen >= 6
         ) {
-            val safeWidth = safe?.width() ?: max(1f, right - left)
-            val safeHeight = safe?.height() ?: max(1f, bottom - top)
             val maxVerticalWidth = min(
                 pageWidth * 0.34f,
                 max(rect.width() * 1.6f, pageWidth * 0.20f),
             )
-            val vLimitW = min(safeWidth, maxVerticalWidth)
-            if (vLimitW >= effectiveTarget * 1.18f + pad * 2) {
-                var vSize = effectiveTarget
-                var columns = 1
-                var perColumn = textLen
-                var fits = false
-                for (attempt in 0 until 6) {
-                    val usableH = max(1f, safeHeight - pad * 2)
-                    val maxCpc = max(
-                        1,
-                        (usableH / (vSize * 1.08f)).toInt(),
-                    )
-                    columns = (textLen + maxCpc - 1) / maxCpc
-                    perColumn = (textLen + columns - 1) / columns
-                    val needW = columns * vSize * 1.18f + pad * 2
-                    val needH = perColumn * vSize * 1.08f + pad * 2
-                    if (needW <= vLimitW + 0.5f &&
-                        needH <= safeHeight + 0.5f
-                    ) {
-                        fits = true
-                        break
-                    }
-                    val ratio = min(
-                        vLimitW / max(1f, needW),
-                        safeHeight / max(1f, needH),
-                    ) * 0.96f
-                    val next = max(fitFloor, vSize * ratio)
-                    if (next >= vSize - 0.01f) break
-                    vSize = next
-                }
-                if (fits) {
-                    val verticalWidth =
-                        columns * vSize * 1.18f + pad * 2
-                    val verticalHeight =
-                        perColumn * vSize * 1.08f + pad * 2
+            val vLimitW = min(widthCap, maxVerticalWidth)
+            for (vSize in tiers) {
+                val usableH = max(1f, heightCap - pad * 2)
+                val maxCpc = max(1, (usableH / (vSize * 1.08f)).toInt())
+                val columns = (textLen + maxCpc - 1) / maxCpc
+                val perColumn = (textLen + columns - 1) / columns
+                val needW = columns * vSize * 1.18f + pad * 2
+                val needH = perColumn * vSize * 1.08f + pad * 2
+                if (needW <= vLimitW + 0.5f &&
+                    needH <= heightCap + 0.5f
+                ) {
                     val vLeft = if (safe != null) {
-                        (safe.left + (safe.width() - verticalWidth) / 2f)
+                        (safe.left + (safe.width() - needW) / 2f)
                             .coerceIn(
                                 safe.left,
-                                max(safe.left, safe.right - verticalWidth),
+                                max(safe.left, safe.right - needW),
                             )
                     } else {
-                        (centerX - verticalWidth / 2f).coerceIn(
-                            0f, max(0f, pageWidth - verticalWidth))
+                        (centerX - needW / 2f).coerceIn(
+                            0f, max(0f, pageWidth - needW))
                     }
                     val vTop = if (safe != null) {
-                        (safe.top + (safe.height() - verticalHeight) / 2f)
+                        (safe.top + (safe.height() - needH) / 2f)
                             .coerceIn(
                                 safe.top,
-                                max(safe.top, safe.bottom - verticalHeight),
+                                max(safe.top, safe.bottom - needH),
                             )
                     } else {
-                        (centerY - verticalHeight / 2f).coerceIn(
-                            0f, max(0f, pageHeight - verticalHeight))
+                        (centerY - needH / 2f).coerceIn(
+                            0f, max(0f, pageHeight - needH))
                     }
                     val vBox = RectF(
-                        vLeft, vTop,
-                        vLeft + verticalWidth, vTop + verticalHeight,
+                        vLeft, vTop, vLeft + needW, vTop + needH,
                     )
                     return PlacedBox(
-                        vBox, null, pad, block.translatedText,
-                        vSize, bubble ?: vBox, bubble != null,
+                        vBox, null, pad, text, vSize,
+                        bubble ?: vBox, bubble != null,
                         vertical = true, charsPerColumn = perColumn,
                         originalRect = rect, safeBox = safe,
                     )
@@ -1485,35 +875,55 @@ object TranslatedPageRenderer {
             }
         }
 
-        val textWidth = (right - left - pad * 2).toInt()
-            .coerceAtLeast(8)
-        val maxTextHeight = max(1f, bottom - top - pad * 2)
-        val (layout, textSize) = fitLayout(
-            block.translatedText, textWidth, maxTextHeight,
-            effectiveTarget, fitFloor,
-            maxAttempts = if (fastLayout) 2 else 5,
-        )
-        // 字缩到下限还比框高：气泡内保持框在安全区不向外长
-        // （drawText 最后兜底缩放保证不出泡）；无气泡时框
-        // 上下对称长，夹在页面内不截字。
-        val neededHeight = layout.height + pad * 2
+        // 横排：文字框夹在安全区内（无气泡按原框扩展并盖住原文主体）。
+        val boxWidth: Float
+        val boxHeight: Float
         if (safe != null) {
-            val finalH = min(safe.height(), max(boxHeight, neededHeight))
-            top = safe.top + (safe.height() - finalH) / 2f
-            bottom = top + finalH
-            val finalW = min(safe.width(), right - left)
-            left = safe.left + (safe.width() - finalW) / 2f
-            right = left + finalW
-        } else if (neededHeight > bottom - top) {
-            val grow = (neededHeight - (bottom - top)) / 2f
-            top = max(0f, top - grow)
-            bottom = min(pageHeight.toFloat(), top + neededHeight)
-            top = max(0f, bottom - neededHeight)
+            boxWidth = safe.width()
+            boxHeight = safe.height()
+        } else {
+            val expand = if (textLen <= 4) 1.15f else 1.45f
+            val coverWidthRatio = if (textLen <= 4) 0.62f else 0.78f
+            val coverHeightRatio = if (textLen <= 4) 0.58f else 0.72f
+            boxWidth = min(
+                widthCap,
+                max(
+                    pageWidth * 0.13f,
+                    rect.width() * max(coverWidthRatio, expand) + pad * 2,
+                ),
+            )
+            boxHeight = min(
+                heightCap,
+                max(
+                    rect.height() * coverHeightRatio,
+                    pageHeight * 0.06f,
+                ),
+            )
         }
-
-        val box = RectF(left, top, right, bottom)
+        val textWidth = (boxWidth - pad * 2).toInt().coerceAtLeast(8)
+        val maxTextHeight = max(1f, heightCap - pad * 2)
+        val (layout, textSize) = fitLayout(text, textWidth, maxTextHeight, tiers)
+        val neededHeight = layout.height + pad * 2
+        val finalW: Float
+        val finalH: Float
+        val left: Float
+        val top: Float
+        if (safe != null) {
+            finalW = min(safe.width(), boxWidth)
+            finalH = min(safe.height(), max(boxHeight, neededHeight))
+            left = safe.left + (safe.width() - finalW) / 2f
+            top = safe.top + (safe.height() - finalH) / 2f
+        } else {
+            finalW = boxWidth
+            finalH = min(pageHeight.toFloat(), max(boxHeight, neededHeight))
+            left = (centerX - finalW / 2f)
+                .coerceIn(0f, max(0f, pageWidth - finalW))
+            top = (centerY - finalH / 2f)
+                .coerceIn(0f, max(0f, pageHeight - finalH))
+        }
+        val box = RectF(left, top, left + finalW, top + finalH)
         return PlacedBox(
-            box, layout, pad, block.translatedText, textSize,
+            box, layout, pad, text, textSize,
             bubble ?: box, bubble != null, originalRect = rect,
             safeBox = safe,
         )
@@ -1534,14 +944,12 @@ object TranslatedPageRenderer {
      * 单框有界，排版预算内。
      */
     /**
-     * p59 气泡安全区收边重做（p51 版改了几版仍压左下分格线，原因：
-     * 1) 旧的按 stepX 跳列采样，1–3px 细格线常落在采样列之间被漏掉；
-     * 2) 旧的按气泡整高 70% 判线，线只在安全区段贯穿时判不出来；
-     * 3) 旧的缩边带 30% 保留限制，线靠边/居中时直接放弃收缩。
-     * 现改为：安全区四边先让开气泡描边，再逐列/逐行全像素扫安全区
-     * 范围内的深色带（连续、贯穿、细长才算格线，防误伤竖排文字列），
-     * 命中后按两侧剩余宽度选宽的一侧硬缩安全区并留 gap，保证安全区
-     * 一定避开贯穿深色格线；横竖两向都处理。
+     * p60 小步修压线（回到 p51 结构，只做三处收口）：
+     * 1) 一次 getPixels 读气泡，逐列/逐行全像素扫，不再按 step 跳采样
+     *    （旧版 1-4px 采样会漏掉 1-3px 细格线）；
+     * 2) 竖线在安全区高度内判、横线在安全区宽度内判（线只在安全区段
+     *    贯穿时也能判出），要 88% 连续深色 + 小白缝，防误伤竖排文字列；
+     * 3) 线旁余量略加大到 5px / 5%，安全区缩到线内侧并留 gap。
      */
     private fun shrinkSafeFromFrameAndLines(
         source: Bitmap,
@@ -1550,11 +958,9 @@ object TranslatedPageRenderer {
     ) {
         val minDim = min(safe.width(), safe.height())
         if (minDim < 8f) return
-        // 气泡描边/圆角余量加大（p59）。
-        val borderGap = max(
-            3f,
-            min(bubble.width(), bubble.height()) * 0.03f,
-        )
+        val lineHalf = max(1.5f, minDim * 0.015f)
+        val gap = max(5f, minDim * 0.05f)
+        val borderGap = max(2f, min(bubble.width(), bubble.height()) * 0.02f)
         safe.left = max(safe.left, bubble.left + borderGap)
         safe.top = max(safe.top, bubble.top + borderGap)
         safe.right = min(safe.right, bubble.right - borderGap)
@@ -1562,154 +968,127 @@ object TranslatedPageRenderer {
         if (safe.width() < 4f || safe.height() < 4f) return
 
         if (bubble.width() < 12f || bubble.height() < 12f) return
-        val gap = max(5f, min(safe.width(), safe.height()) * 0.055f)
-        val scanMargin = gap + 4f
         val bx0 = bubble.left.toInt().coerceIn(0, source.width - 1)
         val by0 = bubble.top.toInt().coerceIn(0, source.height - 1)
         val bx1 = bubble.right.toInt().coerceIn(bx0 + 1, source.width)
         val by1 = bubble.bottom.toInt().coerceIn(by0 + 1, source.height)
-        // 扫描区只取安全区外扩一圈（线在安全区外 gap 内也要能发现），
-        // 用一次 getPixels 读取，避免逐点 getPixel 慢。
-        val regL = max(bx0, kotlin.math.floor(safe.left - scanMargin).toInt())
-        val regT = max(by0, kotlin.math.floor(safe.top - scanMargin).toInt())
-        val regR = min(bx1, kotlin.math.ceil(safe.right + scanMargin).toInt())
-        val regB = min(by1, kotlin.math.ceil(safe.bottom + scanMargin).toInt())
-        val rw = regR - regL
-        val rh = regB - regT
+        val rw = bx1 - bx0
+        val rh = by1 - by0
         if (rw < 8 || rh < 8) return
         val pixels = IntArray(rw * rh)
-        source.getPixels(pixels, 0, rw, regL, regT, rw, rh)
-        val darkThreshold = 0.46f
+        source.getPixels(pixels, 0, rw, bx0, by0, rw, rh)
+        fun isDark(x: Int, y: Int): Boolean =
+            luminance(pixels[(y - by0) * rw + (x - bx0)]) < 0.34f
 
-        // 竖向：安全区高度范围内贯穿且连续的深色列。
-        val y0 = max(regT, kotlin.math.floor(safe.top).toInt())
-            .coerceIn(regT, regB - 1)
-        val y1 = min(regB, kotlin.math.ceil(safe.bottom).toInt())
-            .coerceIn(y0 + 1, regB)
-        val yStep = max(1, (y1 - y0) / 64)
-        fun columnIsLine(rx: Int): Boolean {
+        // 竖格线：安全区高度范围内贯穿且连续的深色列。
+        val y0 = kotlin.math.floor(max(by0.toFloat(), safe.top)).toInt()
+            .coerceIn(by0, by1 - 1)
+        val y1 = kotlin.math.ceil(min(by1.toFloat(), safe.bottom)).toInt()
+            .coerceIn(y0 + 1, by1)
+        val ySpan = y1 - y0
+        val maxColGap = max(2, (ySpan * 0.10f).toInt())
+        val darkCols = mutableListOf<Int>()
+        for (x in bx0 until bx1) {
             var dark = 0
-            var total = 0
             var gapRun = 0
             var maxGap = 0
-            var y = y0
-            while (y < y1) {
-                if (luminance(pixels[(y - regT) * rw + rx]) < darkThreshold) {
+            for (y in y0 until y1) {
+                if (isDark(x, y)) {
                     dark++
                     gapRun = 0
                 } else {
                     gapRun++
                     if (gapRun > maxGap) maxGap = gapRun
                 }
-                total++
-                y += yStep
             }
-            if (total <= 0) return false
-            // 格线一定是整条连续深色；文字行/竖排列有字间白，
-            // 用 85% 占比 + 极小白缝双门槛防误伤。
-            return dark >= total * 0.85f && maxGap <= total * 0.12f
+            if (dark >= ySpan * 0.88f && maxGap <= maxColGap) {
+                darkCols.add(x)
+            }
         }
-        val darkCols = BooleanArray(rw) { columnIsLine(it) }
-        var rx = 0
-        while (rx < rw) {
-            if (!darkCols[rx]) { rx++; continue }
-            val runStart = rx
-            while (rx < rw && darkCols[rx]) rx++
-            val lineL = (regL + runStart).toFloat()
-            val lineR = (regL + rx).toFloat()
+        var ci = 0
+        while (ci < darkCols.size) {
+            var cj = ci
+            while (cj + 1 < darkCols.size &&
+                darkCols[cj + 1] == darkCols[cj] + 1
+            ) {
+                cj++
+            }
+            val lineL = darkCols[ci].toFloat()
+            val lineR = (darkCols[cj] + 1).toFloat()
             val lineW = lineR - lineL
+            ci = cj + 1
             if (lineW > max(4f, safe.width() * 0.25f)) continue
             if (lineR < safe.left - gap || lineL > safe.right + gap) continue
-            val cutLeft = lineL - gap
-            val cutRight = lineR + gap
-            val crosses = lineR > safe.left && lineL < safe.right
-            if (crosses) {
-                val leftW = max(0f, cutLeft - safe.left)
-                val rightW = max(0f, safe.right - cutRight)
-                if (leftW >= rightW) {
-                    if (leftW >= 4f) safe.right = cutLeft
-                } else {
-                    if (rightW >= 4f) safe.left = cutRight
-                }
-            } else if (lineR <= safe.left) {
-                if (cutRight > safe.left &&
-                    safe.right - cutRight >= 4f
+            if ((lineL + lineR) / 2f <= safe.centerX()) {
+                val newLeft = lineR + lineHalf + gap
+                if (newLeft > safe.left &&
+                    safe.right - newLeft >= max(4f, safe.width() * 0.30f)
                 ) {
-                    safe.left = cutRight
+                    safe.left = newLeft
                 }
             } else {
-                if (cutLeft < safe.right &&
-                    cutLeft - safe.left >= 4f
+                val newRight = lineL - lineHalf - gap
+                if (newRight < safe.right &&
+                    newRight - safe.left >= max(4f, safe.width() * 0.30f)
                 ) {
-                    safe.right = cutLeft
+                    safe.right = newRight
                 }
             }
         }
         if (safe.width() < 4f || safe.height() < 4f) return
 
-        // 横向：安全区宽度范围内贯穿且连续的深色行。
-        val x0 = max(regL, kotlin.math.floor(safe.left).toInt())
-            .coerceIn(regL, regR - 1)
-        val x1 = min(regR, kotlin.math.ceil(safe.right).toInt())
-            .coerceIn(x0 + 1, regR)
-        val xStep = max(1, (x1 - x0) / 64)
-        fun rowIsLine(ry: Int): Boolean {
+        // 横格线：安全区宽度范围内贯穿且连续的深色行。
+        val x0 = kotlin.math.floor(max(bx0.toFloat(), safe.left)).toInt()
+            .coerceIn(bx0, bx1 - 1)
+        val x1 = kotlin.math.ceil(min(bx1.toFloat(), safe.right)).toInt()
+            .coerceIn(x0 + 1, bx1)
+        val xSpan = x1 - x0
+        val maxRowGap = max(2, (xSpan * 0.10f).toInt())
+        val darkRows = mutableListOf<Int>()
+        for (y in by0 until by1) {
             var dark = 0
-            var total = 0
             var gapRun = 0
             var maxGap = 0
-            var x = x0
-            while (x < x1) {
-                if (luminance(pixels[(ry - regT) * rw + (x - regL)]) <
-                    darkThreshold
-                ) {
+            for (x in x0 until x1) {
+                if (isDark(x, y)) {
                     dark++
                     gapRun = 0
                 } else {
                     gapRun++
                     if (gapRun > maxGap) maxGap = gapRun
                 }
-                total++
-                x += xStep
             }
-            if (total <= 0) return false
-            // 格线一定是整条连续深色；文字行/竖排列有字间白，
-            // 用 85% 占比 + 极小白缝双门槛防误伤。
-            return dark >= total * 0.85f && maxGap <= total * 0.12f
+            if (dark >= xSpan * 0.88f && maxGap <= maxRowGap) {
+                darkRows.add(y)
+            }
         }
-        val darkRows = BooleanArray(rh) { rowIsLine(regT + it) }
-        var ry = 0
-        while (ry < rh) {
-            if (!darkRows[ry]) { ry++; continue }
-            val runStart = ry
-            while (ry < rh && darkRows[ry]) ry++
-            val lineT = (regT + runStart).toFloat()
-            val lineB = (regT + ry).toFloat()
+        var ri = 0
+        while (ri < darkRows.size) {
+            var rj = ri
+            while (rj + 1 < darkRows.size &&
+                darkRows[rj + 1] == darkRows[rj] + 1
+            ) {
+                rj++
+            }
+            val lineT = darkRows[ri].toFloat()
+            val lineB = (darkRows[rj] + 1).toFloat()
             val lineH = lineB - lineT
+            ri = rj + 1
             if (lineH > max(4f, safe.height() * 0.25f)) continue
             if (lineB < safe.top - gap || lineT > safe.bottom + gap) continue
-            val cutTop = lineT - gap
-            val cutBottom = lineB + gap
-            val crosses = lineB > safe.top && lineT < safe.bottom
-            if (crosses) {
-                val topW = max(0f, cutTop - safe.top)
-                val bottomW = max(0f, safe.bottom - cutBottom)
-                if (topW >= bottomW) {
-                    if (topW >= 4f) safe.bottom = cutTop
-                } else {
-                    if (bottomW >= 4f) safe.top = cutBottom
-                }
-            } else if (lineB <= safe.top) {
-                if (cutBottom > safe.top &&
-                    safe.bottom - cutBottom >= 4f
+            if ((lineT + lineB) / 2f <= safe.centerY()) {
+                val newTop = lineB + lineHalf + gap
+                if (newTop > safe.top &&
+                    safe.bottom - newTop >= max(4f, safe.height() * 0.30f)
                 ) {
-                    safe.top = cutBottom
+                    safe.top = newTop
                 }
             } else {
-                if (cutTop < safe.bottom &&
-                    cutTop - safe.top >= 4f
+                val newBottom = lineT - lineHalf - gap
+                if (newBottom < safe.bottom &&
+                    newBottom - safe.top >= max(4f, safe.height() * 0.30f)
                 ) {
-                    safe.bottom = cutTop
+                    safe.bottom = newBottom
                 }
             }
         }
@@ -1851,46 +1230,44 @@ object TranslatedPageRenderer {
     }
 
     /**
-     * p42 字号只缩不放大：从基准字号起，放不下才按比例
-     * 缩到下限（单次估算构建，超高只缩一档重建，最多
-     * 2 次，p29 有界教训不变）。旧版按框高反推字号撑满
-     * （上限 56px），大框字巨大、框再被字撑高，恶性循环
-     * 占半屏。基准字号一页统一，长短句同号，长句多行。
+     * p62 固定档位试排：按 [tiers] 从大到小逐个构建 StaticLayout，
+     * 第一个高度装得下即取；全装不下用最后一档（下限），
+     * 不再循环缩字号（禁止迭代缩小）。
      */
     private fun fitLayout(
         text: String,
         width: Int,
         maxHeight: Float,
-        targetSize: Float,
-        minSize: Float,
-        textColor: Int = Color.BLACK,
-        maxAttempts: Int = 5,
+        tiers: List<Float>,
     ): Pair<StaticLayout, Float> {
         val safeMaxHeight = max(1f, maxHeight)
-        val charsPerLine = max(1f, width / (targetSize * 1.05f))
-        val linesAtTarget = max(1f, text.length / charsPerLine)
-        val heightAtTarget = linesAtTarget * targetSize * 1.2f
-        var size = if (heightAtTarget <= safeMaxHeight) {
-            targetSize
-        } else {
-            targetSize * safeMaxHeight / heightAtTarget
+        var layout: StaticLayout? = null
+        var size = tiers.last()
+        for (candidate in tiers) {
+            val built = buildLayout(text, width, candidate)
+            layout = built
+            size = candidate
+            if (built.height <= safeMaxHeight + 0.5f) break
         }
-        size = (size / TEXT_SIZE_STEP).toInt() * TEXT_SIZE_STEP
-        size = size.coerceIn(minSize, targetSize)
-        var layout = buildLayout(text, width, size, textColor)
-        var attempts = 1
-        while (layout.height > safeMaxHeight &&
-            size > minSize + 0.01f && attempts < maxAttempts
-        ) {
-            val ratio = safeMaxHeight / max(1f, layout.height.toFloat())
-            val stepped = ((size * ratio * 0.98f) / 0.5f).toInt() * 0.5f
-            val newSize = max(minSize, min(size - 0.5f, stepped))
-            if (newSize >= size) break
-            size = newSize
-            layout = buildLayout(text, width, size, textColor)
-            attempts++
+        return (layout ?: buildLayout(text, width, size)) to size
+    }
+
+    /**
+     * p62 固定字号档位：起点档 × 固定比例逐档下降，末档为可读下限；
+     * 档数固定（≤ [FONT_TIER_SCALES].size + 1），试排次数有界。
+     */
+    private fun fontSizeTiers(maxSize: Float, floorSize: Float): List<Float> {
+        val tiers = ArrayList<Float>(FONT_TIER_SCALES.size + 1)
+        for (scale in FONT_TIER_SCALES) {
+            val size = max(floorSize, maxSize * scale)
+            if (tiers.isEmpty() || size < tiers.last() - 0.5f) {
+                tiers.add(size)
+            }
         }
-        return layout to size
+        if (tiers.isEmpty() || tiers.last() > floorSize + 0.5f) {
+            tiers.add(floorSize)
+        }
+        return tiers
     }
 
     private fun buildLayout(
@@ -1919,29 +1296,20 @@ object TranslatedPageRenderer {
             .build()
     }
 
-    // p42 字号按页宽比例（页面图常见宽 1200–2000px，
-    // 显示时整页缩放，比例字号在各分辨率下观感一致）：
-    // 基准 3.2% 页宽（1128px 约 36px），下限 2.1%
-    // （约 24px）保可读。只缩不放大，不撑满气泡。
-    private const val TARGET_TEXT_RATIO = 0.032f
-    private const val MIN_TEXT_RATIO = 0.021f
-    // p59 气泡内安全区内缩加大（20% → 26%）：译文离气泡边/
-    // 格线再留余量，不再贴着边写。
-    private const val SAFE_INSET_RATIO = 0.26f
-    // p50 极小气泡/长译文允许缩到的下限（页宽 1%，夹 6px）。
-    private const val FIT_FLOOR_RATIO = 0.010f
-    // p50 按气泡面积定字号：可用安全区 62% 给字面，
-    // 单字占格 = 字宽 1.05 × 行高 1.2 ≈ 1.26。
-    private const val BUBBLE_TEXT_FILL_RATIO = 0.62f
-    private const val GLYPH_CELL_AREA_RATIO = 1.26f
-    private const val TEXT_SIZE_STEP = 2f
+    // p61 安全区退回 20%（p60 的 23% 把可用区挤小、字被迫缩小）：
+    // 译文离气泡边/格线留一点余量即可。
+    private const val SAFE_INSET_RATIO = 0.20f
+    // p62 字号只由气泡框大小决定：起点 = 框短边 × 16%（夹 48px），
+    // 固定档位逐档试排，末档为页宽 1.6%（夹 14–32px）可读下限。
+    private const val BUBBLE_FONT_SIZE_RATIO = 0.16f
+    private const val MAX_TEXT_SIZE = 48f
+    private val FONT_TIER_SCALES = floatArrayOf(1.00f, 0.85f, 0.72f, 0.61f)
+    private const val FIT_FLOOR_RATIO = 0.016f
     // p42 框硬上限：宽不超页宽 50%、高不超页高 35%；
     // 相对原框宽不超 2.2 倍（原框更宽时受 50% 硬上限）。
     private const val MAX_BOX_WIDTH_RATIO = 0.50f
     private const val MAX_BOX_HEIGHT_RATIO = 0.35f
     private const val MAX_WIDEN_RATIO = 2.2f
-    // p42 框面积软上限：超原框 2 倍先缩字号（下限保可读）。
-    private const val MAX_BOX_AREA_RATIO = 2.0f
 
     /** p30 排版总预算：超了剩余框走快速排版。 */
     private const val MAX_LAYOUT_MS = 1_500L
