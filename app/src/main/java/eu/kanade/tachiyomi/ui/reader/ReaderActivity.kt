@@ -339,17 +339,17 @@ class ReaderActivity : BaseActivity() {
                 }
                 // p74：译图边距 modifier remember 住，菜单显隐重组时
                 // 参数引用不变，译图绘制子树可跳过重组。
+                val translatedImageInsets = when {
+                    !general.fullscreen -> WindowInsets.systemBars
+                    !general.drawUnderCutout -> WindowInsets.displayCutout
+                    else -> WindowInsets(0)
+                }
                 val translatedImageModifier = remember(
                     general.fullscreen,
                     general.drawUnderCutout,
+                    translatedImageInsets,
                 ) {
-                    Modifier.windowInsetsPadding(
-                        when {
-                            !general.fullscreen -> WindowInsets.systemBars
-                            !general.drawUnderCutout -> WindowInsets.displayCutout
-                            else -> WindowInsets(0)
-                        },
-                    )
+                    Modifier.windowInsetsPadding(translatedImageInsets)
                 }
                 TranslatedPageOverlay(
                     bitmap = (translationState as? ReaderViewModel.PageTranslationState.Showing)?.bitmap,
