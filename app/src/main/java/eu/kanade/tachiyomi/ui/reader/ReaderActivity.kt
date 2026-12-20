@@ -337,6 +337,20 @@ class ReaderActivity : BaseActivity() {
                     is ReaderViewModel.PageTranslationState.Showing -> ts.progress
                     else -> null
                 }
+                // p74：译图边距 modifier remember 住，菜单显隐重组时
+                // 参数引用不变，译图绘制子树可跳过重组。
+                val translatedImageModifier = remember(
+                    general.fullscreen,
+                    general.drawUnderCutout,
+                ) {
+                    Modifier.windowInsetsPadding(
+                        when {
+                            !general.fullscreen -> WindowInsets.systemBars
+                            !general.drawUnderCutout -> WindowInsets.displayCutout
+                            else -> WindowInsets(0)
+                        },
+                    )
+                }
                 TranslatedPageOverlay(
                     bitmap = (translationState as? ReaderViewModel.PageTranslationState.Showing)?.bitmap,
                     isTranslating = translationState is ReaderViewModel.PageTranslationState.Translating,
@@ -377,13 +391,7 @@ class ReaderActivity : BaseActivity() {
                     } else {
                         readerPreferences.cropBordersWebtoon.get()
                     },
-                    imageModifier = Modifier.windowInsetsPadding(
-                        when {
-                            !general.fullscreen -> WindowInsets.systemBars
-                            !general.drawUnderCutout -> WindowInsets.displayCutout
-                            else -> WindowInsets(0)
-                        },
-                    ),
+                    imageModifier = translatedImageModifier,
                     onTapToggleMenu = ::toggleMenu,
                     // p40 点按分区跟阅读器 navigation 设置走。
                     resolveTapAction = { pos ->
