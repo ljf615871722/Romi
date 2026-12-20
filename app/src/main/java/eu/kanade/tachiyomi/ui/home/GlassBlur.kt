@@ -626,7 +626,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             tint = GlassTokens.liquidGlassTintColor(isLightTheme),
                             isLightTheme = isLightTheme,
                             shape = visibleShape,
-                            tintAlphaOverride = 1f,
+                            tintAlphaOverride = GlassTokens.LiquidGlassTintAlpha,
                             blurRadius = GlassTokens.MenuBlur,
                             lensEnabled = false,
                             backdropShape = RoundedCornerShape(
