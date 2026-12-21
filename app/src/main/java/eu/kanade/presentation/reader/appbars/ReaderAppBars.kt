@@ -29,8 +29,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import tachiyomi.presentation.core.components.material.padding
 
-/** 顶/底栏滑入滑出时长；ReaderActivity 的系统栏显隐按此时长延后，与栏动画解耦。 */
-const val ReaderAppBarsAnimationMillis = 200
+/** 顶/底栏滑入滑出时长。 */
+private const val ReaderAppBarsAnimationMillis = 200
 
 private const val ReaderBarsFadeMillis = 150
 

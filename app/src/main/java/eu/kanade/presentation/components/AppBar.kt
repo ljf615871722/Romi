@@ -12,6 +12,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -307,6 +311,11 @@ fun AppBar(
                 )
             },
             scrollBehavior = scrollBehavior,
+            // 顶栏顶部 inset 用不随系统栏显隐变化的稳定值，避免系统栏
+            // 切显隐时顶栏高度跟着 inset 跳动、触发整页重排卡顿。
+            windowInsets = WindowInsets.statusBarsIgnoringVisibility.only(
+                WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+            ),
         )
     }
 }
