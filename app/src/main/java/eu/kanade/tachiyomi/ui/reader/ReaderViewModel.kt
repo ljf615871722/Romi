@@ -1880,10 +1880,12 @@ class ReaderViewModel(
             // p45 神经修复就绪后换后缀：旧去字修复缓存里
             // 退白框的页自动失效重渲染吃到神经修复，不用
             // Boss 手动清缓存；旧文件靠 LRU 上限回收。
+            // 4.7.62–4.7.68 期间去字修复退化为整块填白，恢复
+            // 真修复后加 2 代后缀，避免继续命中那批白块译图。
             if (mangaPageTranslator.neuralInpaintReady()) {
-                "-inpaint-n"
+                "-inpaint2-n"
             } else {
-                "-inpaint"
+                "-inpaint2"
             }
         } else {
             ""

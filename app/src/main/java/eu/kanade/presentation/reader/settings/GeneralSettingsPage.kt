@@ -291,7 +291,8 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
     }
     Text(
         text = "联网翻译只发送识别出的日文文本、不发送图片，失败自动退回本地；" +
-            "去字修复背景太复杂时自动退回白框。看译图时长按画面看原图、" +
+            "去字修复会按原文笔画擦除并回填气泡背景，背景太复杂时用神经模型补全，" +
+            "模型未下载或失败退回白框。看译图时长按画面看原图、" +
             "松手恢复，右上角按钮切换原图/译图。模型下载、自定义接口与" +
             "译文缓存管理在全局设置「数据与存储 → 日漫翻译」",
         style = MaterialTheme.typography.bodySmall,

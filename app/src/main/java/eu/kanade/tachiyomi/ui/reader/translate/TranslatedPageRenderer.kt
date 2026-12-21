@@ -29,10 +29,10 @@ import kotlin.math.min
 /**
  * p19 气泡渲染方式（Boss 要求自己选，阅读设置切换）：
  * - [WhiteBox] 白框盖字（现状，默认）：圆角白框盖原文写中文；
- * - [Inpaint] 去字修复：采样气泡边缘背景色渐变填充擦掉原文，
- *   无框无边、边缘羽化贴原气泡，中文直接写在修复背景上；
- *   单气泡背景太复杂（边缘采样离散）或修复异常时该气泡退白框，
- *   不整页失败、不糊成片。
+ * - [Inpaint] 去字修复：只擦原文笔画 mask 并回填气泡背景
+ *   （简单气泡渐变回填，复杂画面走神经修复），无框无边，
+ *   中文直接写在修复背景上；单气泡模型未下载/修复失败时
+ *   退白框，不整页失败、不糊成片。
  */
 enum class BubbleRenderStyle { WhiteBox, Inpaint }
 
@@ -510,15 +510,20 @@ object TranslatedPageRenderer {
     }
 
     /**
-     * p62 擦除根治（真机反复残留/糊边后收敛为最简单规则）：
-     * - 擦除区只由原图原文包围盒外扩 2-4px 得到，不重扫 result、
-     *   不采样底色、不做连通域补擦，原文灰边一次盖掉；
-     * - 整块直接填白（不按背景中位色回填、不羽化）；
-     * - 擦除区夹在气泡内侧保护描边，不啃气泡边；
-     * - 超时/区域过小退白框。
-     * 像素处理只在擦除矩形内，受像素配额+截止时刻硬界。
+     * p45 去字修复（真修复）：
+     * - 工作区 = 原文包围盒按 pad/2 外扩（4–10px），检测到气泡
+     *   时夹在气泡内侧保护描边；
+     * - 按与所在行背景的亮度差/颜色距离提取原文笔画 mask
+     *   （白底黑字、浅底彩字都能检出），膨胀 2–3px 包住抗锯齿
+     *   灰边；只回填 mask 内像素，保留气泡底色与轮廓，不再
+     *   整块填白；
+     * - 简单气泡：按上下边背景中位色渐变回填 mask；
+     * - 背景复杂（边缘离散）/覆盖率偏高/有残留：把残留像素
+     *   并入 mask，走 [tryNeuralInpaint]（MI-GAN）补全画面；
+     *   模型未下载/超配额/超时/失败再退白框，不叠字、不整页
+     *   失败；
+     * - 像素循环只在工作区内，受像素配额+截止时刻硬界。
      */
-    @Suppress("UNUSED_PARAMETER")
     private fun drawInpainted(
         canvas: Canvas,
         source: Bitmap,
@@ -532,13 +537,11 @@ object TranslatedPageRenderer {
         return try {
             if (System.currentTimeMillis() >= deadlineMs) return "超时"
             val rect = placed.originalRect
-            val minSide = min(rect.width(), rect.height())
-            // 膨胀 2-4px：按短边 4% 取整，盖住抗锯齿灰边。
-            val dilate = (minSide * 0.04f).toInt().coerceIn(2, 4)
-            var lf = (rect.left - dilate).toFloat()
-            var tf = (rect.top - dilate).toFloat()
-            var rf = (rect.right + dilate).toFloat()
-            var bf = (rect.bottom + dilate).toFloat()
+            val margin = max(4, (placed.pad / 2f).toInt()).coerceAtMost(10)
+            var lf = (rect.left - margin).toFloat()
+            var tf = (rect.top - margin).toFloat()
+            var rf = (rect.right + margin).toFloat()
+            var bf = (rect.bottom + margin).toFloat()
             if (placed.bubbleDetected) {
                 val fb = placed.fillBox
                 val minBubbleDim = min(fb.width(), fb.height())
@@ -556,20 +559,226 @@ object TranslatedPageRenderer {
             val bottom = bf.toInt().coerceIn(top, source.height)
             val w = right - left
             val h = bottom - top
-            if (w < 2 || h < 2) {
+            if (w < 8 || h < 8) {
                 eraseDetails?.add(
                     "框${rect.left},${rect.top} 区域太小退白框",
                 )
                 return "区域太小"
             }
-            if (System.currentTimeMillis() >= deadlineMs) return "超时"
-            val white = IntArray(w * h) { Color.WHITE }
-            result.setPixels(white, 0, w, left, top, w, h)
-            eraseDetails?.add(
-                "框${rect.left},${rect.top} 覆盖100% " +
-                    "整块填白膨胀${dilate}px 成功",
+            val pixels = IntArray(w * h)
+            source.getPixels(pixels, 0, w, left, top, w, h)
+
+            // 背景色：上下边内侧行中位色；任一采样离散即标记
+            // 复杂背景，后续改走神经修复（mask 参考色退用边环
+            // 中位色）。
+            val insetY = min(3, max(0, (h - 2) / 4))
+            val topColor = edgeMedian(
+                source, left, top + insetY, right, top + insetY,
             )
-            drawText(canvas, placed, Color.BLACK)
+            val bottomColor = edgeMedian(
+                source,
+                left,
+                bottom - 1 - insetY,
+                right,
+                bottom - 1 - insetY,
+            )
+            val edgeComplex = topColor == null || bottomColor == null
+            val bg = if (topColor != null && bottomColor != null) {
+                blendColor(topColor, bottomColor, 0.5f)
+            } else {
+                borderMedianColor(pixels, w, h)
+            }
+            val bgLum = luminance(bg)
+            val fillTop = topColor ?: bg
+            val fillBottom = bottomColor ?: bg
+
+            fun colorDistTo(color: Int, ref: Int): Float {
+                val dr = (Color.red(color) - Color.red(ref)).toFloat()
+                val dg = (Color.green(color) - Color.green(ref)).toFloat()
+                val db = (Color.blue(color) - Color.blue(ref)).toFloat()
+                return kotlin.math.sqrt(dr * dr + dg * dg + db * db)
+            }
+            fun rowColor(y: Int): Int = blendColor(
+                fillTop,
+                fillBottom,
+                if (h <= 1) 0f else y.toFloat() / (h - 1),
+            )
+
+            // 原文笔画 mask：与所在行背景比亮度差或颜色距离。
+            // 用行渐变参考色，纵向渐变气泡不会被整片误判成残留。
+            val mask = BooleanArray(w * h)
+            var maskCount = 0
+            for (y in 0 until h) {
+                if ((y and 63) == 0 &&
+                    System.currentTimeMillis() >= deadlineMs
+                ) {
+                    return "超时"
+                }
+                val rowRef = rowColor(y)
+                val rowLum = luminance(rowRef)
+                val base = y * w
+                for (x in 0 until w) {
+                    val i = base + x
+                    val color = pixels[i]
+                    if (kotlin.math.abs(luminance(color) - rowLum) > 0.22f ||
+                        colorDistTo(color, rowRef) > 85f
+                    ) {
+                        mask[i] = true
+                        maskCount++
+                    }
+                }
+            }
+            val coverage = maskCount.toFloat() / (w * h)
+            fun detail(reason: String, residual: Float = -1f) {
+                eraseDetails?.add(
+                    "框${rect.left},${rect.top}" +
+                        " 覆盖${(coverage * 100).toInt()}%" +
+                        (if (residual >= 0f) {
+                            " 残留${(residual * 100).toInt()}%"
+                        } else {
+                            ""
+                        }) +
+                        " $reason",
+                )
+            }
+
+            // 膨胀包住抗锯齿灰边：中性底 2px，彩色底 3px。
+            val bgSaturation = max(
+                Color.red(bg),
+                max(Color.green(bg), Color.blue(bg)),
+            ) - min(
+                Color.red(bg),
+                min(Color.green(bg), Color.blue(bg)),
+            )
+            val dilateRadius = if (bgSaturation > 40) 3 else 2
+            var dilated = mask
+            repeat(dilateRadius) {
+                if (System.currentTimeMillis() >= deadlineMs) return "超时"
+                val next = BooleanArray(w * h)
+                for (y in 0 until h) {
+                    val base = y * w
+                    for (x in 0 until w) {
+                        val i = base + x
+                        next[i] = dilated[i] ||
+                            (x > 0 && dilated[i - 1]) ||
+                            (x < w - 1 && dilated[i + 1]) ||
+                            (y > 0 && dilated[i - w]) ||
+                            (y < h - 1 && dilated[i + w])
+                    }
+                }
+                dilated = next
+            }
+
+            // 残留判定：膨胀后、排除外圈 3px 描边，仍与所在行
+            // 背景色差/亮度差超阈值的像素视为没擦干净。
+            var residualCount = 0
+            for (y in 3 until h - 3) {
+                val rowRef = rowColor(y)
+                val rowLum = luminance(rowRef)
+                val base = y * w
+                for (x in 3 until w - 3) {
+                    val i = base + x
+                    if (!dilated[i]) {
+                        val color = pixels[i]
+                        if (colorDistTo(color, rowRef) > 55f ||
+                            kotlin.math.abs(luminance(color) - rowLum) > 0.22f
+                        ) {
+                            residualCount++
+                        }
+                    }
+                }
+            }
+            val residualRatio = residualCount.toFloat() / (w * h)
+            val hasResidual = residualCount >= 12 &&
+                (residualRatio > 0.003f || residualCount > maskCount * 0.15f)
+
+            // 失败分档：擦除不足（mask 不可靠）不送神经，宁退
+            // 白框；覆盖率过高不送神经；背景复杂/覆盖偏高/残留
+            // 改走神经修复，模型不可用再退白框。
+            val fastFail: String? = when {
+                maskCount == 0 || coverage < 0.005f -> "擦除不足"
+                coverage > 0.65f -> "背景复杂"
+                edgeComplex || coverage > 0.45f -> "背景复杂"
+                hasResidual -> "擦除残留"
+                else -> null
+            }
+            if (fastFail != null) {
+                val neuralCandidate = fastFail != "擦除不足" &&
+                    coverage <= 0.65f
+                if (neuralCandidate) {
+                    if (hasResidual) {
+                        var added = 0
+                        for (y in 3 until h - 3) {
+                            val rowRef = rowColor(y)
+                            val rowLum = luminance(rowRef)
+                            val base = y * w
+                            for (x in 3 until w - 3) {
+                                val i = base + x
+                                if (!dilated[i]) {
+                                    val color = pixels[i]
+                                    if (colorDistTo(color, rowRef) > 55f ||
+                                        kotlin.math.abs(
+                                            luminance(color) - rowLum,
+                                        ) > 0.22f
+                                    ) {
+                                        dilated[i] = true
+                                        added++
+                                    }
+                                }
+                            }
+                        }
+                        if (added > 0) {
+                            if (System.currentTimeMillis() >= deadlineMs) {
+                                return "超时"
+                            }
+                            val next = BooleanArray(w * h)
+                            for (y in 0 until h) {
+                                val base = y * w
+                                for (x in 0 until w) {
+                                    val i = base + x
+                                    next[i] = dilated[i] ||
+                                        (x > 0 && dilated[i - 1]) ||
+                                        (x < w - 1 && dilated[i + 1]) ||
+                                        (y > 0 && dilated[i - w]) ||
+                                        (y < h - 1 && dilated[i + w])
+                                }
+                            }
+                            dilated = next
+                        }
+                    }
+                    val neuralOk = tryNeuralInpaint(
+                        canvas, source, result, placed,
+                        left, top, w, h, dilated, bgLum,
+                        deadlineMs, neuralInpainter, neuralStats,
+                    )
+                    if (neuralOk) {
+                        detail("神经修复成功", residualRatio)
+                        return null
+                    }
+                }
+                detail("${fastFail}退白框", residualRatio)
+                return fastFail
+            }
+
+            if (System.currentTimeMillis() >= deadlineMs) return "超时"
+            // 只改 mask 像素：未遮像素从 result 现状读回，避免覆盖
+            // 相邻气泡已写好的修复结果。
+            val resultPixels = IntArray(w * h)
+            result.getPixels(resultPixels, 0, w, left, top, w, h)
+            for (y in 0 until h) {
+                val rowRef = rowColor(y)
+                val base = y * w
+                for (x in 0 until w) {
+                    val i = base + x
+                    if (dilated[i]) {
+                        resultPixels[i] = rowRef
+                    }
+                }
+            }
+            result.setPixels(resultPixels, 0, w, left, top, w, h)
+            val textColor = if (bgLum > 0.55f) Color.BLACK else Color.WHITE
+            drawText(canvas, placed, textColor)
+            detail("修复成功", residualRatio)
             null
         } catch (e: Exception) {
             "异常"
