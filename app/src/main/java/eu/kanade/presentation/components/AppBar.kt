@@ -192,13 +192,13 @@ fun AppBar(
     // SearchToolbar 传 searchQuery == null。
     glassCapsuleActions: Boolean = true,
 ) {
-    // Fork V4.7: glass top bar. The state may come from the hazeState parameter
-    // or from LocalGlassHazeState (provided by HomeScreen for the 4 home tabs).
-    // With a state the bar blurs content scrolling underneath it using the full
-    // glassTopBar recipe (24dp frosted blur + surface tint + readability scrim,
-    // fallbackColorEffect covers the V4.1 "content showing through" concern);
-    // without one it keeps the V4.1 opaque surfaceContainerLow bar. The overflow
-    // menu stays opaque (V4.6.20 decision, untouched).
+    // Fork V4.7: glass top bar. The state may come from the explicit hazeState
+    // parameter (secondary pages) or LocalGlassHazeState (legacy provider; p75
+    // 起 HomeScreen 不再 provide). With a state the bar blurs content scrolling
+    // underneath it using the full glassTopBar recipe (24dp frosted blur +
+    // surface tint + readability scrim, fallbackColorEffect covers the V4.1
+    // "content showing through" concern); without one it keeps the V4.1 opaque
+    // surfaceContainerLow bar. The overflow menu stays opaque (V4.6.20 decision).
     // p62 顶栏 overlay 化：LocalGlassBackdrop 只由各 tab 屏在
     // Scaffold topBar 槽内 provide（记录层外），读到即走 Kyant
     // 玻璃（渐进模糊+雾玫瑰线，与底栏同一采样源、单引擎）。
@@ -213,13 +213,20 @@ fun AppBar(
     Column(
         modifier = modifier.then(
             when {
-                effectiveHazeState != null ->
-                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
+                // p75 顶栏单引擎：显式 hazeState（二级页自建）保持旧 Haze 路；
+                // 主页只 provide Kyant contentBackdrop，走 Kyant。若有遗留
+                // LocalGlassHazeState 残留也不抢 Kyant 分支，避免双引擎采样。
+                hazeState != null -> Modifier.glassTopBar(
+                    hazeState,
+                    tint = surfaceColor,
+                )
                 glassBackdrop != null -> Modifier.glassTopBar(
                     glassBackdrop,
                     tint = surfaceColor,
                     isLightTheme = isLightTheme,
                 )
+                effectiveHazeState != null ->
+                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)
             },
         ),

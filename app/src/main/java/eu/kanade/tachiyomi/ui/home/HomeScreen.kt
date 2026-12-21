@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -290,7 +292,6 @@ fun HomeScreen() {
     }
     // p65 菜单 overlay 宿主：根层渲染、记录层外采 contentBackdrop。
     val glassMenuHost = rememberGlassMenuHost()
-    val homeHazeState = rememberGlassHazeState()
 
     if (tabletUi) {
         NavigationSuiteScaffold(
@@ -308,7 +309,6 @@ fun HomeScreen() {
             Box(modifier = Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
-                    LocalGlassHazeState provides homeHazeState,
                     LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()
@@ -329,6 +329,20 @@ fun HomeScreen() {
         // while covers slide behind the glass; the bar still
         // hides while selecting, via the same showBottomNav
         // event as before.
+        // p75 底栏常驻组合，不再用 AnimatedVisibility 进退场重建
+        // （旧版每次隐藏销毁、显示重建，指示器/玻璃层都重启）。动画只写
+        // graphicsLayer 的 alpha/translationY，State 在 lambda 里延迟读，
+        // 动画期间不触发重组；完全收起时整层滑出屏幕外不挡触摸。
+        val bottomBarSlide = animateFloatAsState(
+            targetValue = if (showBottomNav && !scrollHidesNav) 1f else 0f,
+            animationSpec = tween(200),
+            label = "HomeBottomBarSlide",
+        )
+        val bottomBarFade = animateFloatAsState(
+            targetValue = if (showBottomNav && !scrollHidesNav) 1f else 0f,
+            animationSpec = tween(150),
+            label = "HomeBottomBarFade",
+        )
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -337,22 +351,20 @@ fun HomeScreen() {
             ) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
-                    LocalGlassHazeState provides homeHazeState,
                     LocalGlassMenuHost provides glassMenuHost,
                 ) {
                     tabContent()
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showBottomNav && !scrollHidesNav,
-                enter = androidx.compose.animation.fadeIn() +
-                    androidx.compose.animation.slideInVertically { it },
-                exit = androidx.compose.animation.fadeOut() +
-                    androidx.compose.animation.slideOutVertically { it },
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     // p56/p59：指示器鼓起溢出栏高，显隐动画层不裁剪。
-                    .graphicsLayer { clip = false }
+                    .graphicsLayer {
+                        clip = false
+                        alpha = bottomBarFade.value
+                        translationY = size.height * (1f - bottomBarSlide.value)
+                    }
                     // 2026-12-15 检查修复：底栏要避让系统导航栏/手势条再留 12dp。
                     // 内屏列表的 Scaffold contentPadding 已含导航栏 inset，故
                     // BottomBarReservePadding 只补底栏自身高度，不重复加 inset。

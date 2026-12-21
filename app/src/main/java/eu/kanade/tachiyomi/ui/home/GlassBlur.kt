@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -108,10 +109,10 @@ import eu.kanade.presentation.theme.GlassTokens
 fun rememberGlassHazeState(): HazeState = rememberHazeState()
 
 /**
- * Fork V4.7: CompositionLocal carrying the home HazeState down to top bars,
- * so AppBar can blur content scrolling underneath it without every caller
- * threading a HazeState through. Default null = opaque bar (V4.1 behavior).
- * Same pattern as BiliPai v0.11.6's AdaptiveChrome.kt (LocalAdaptiveScaffoldHaze).
+ * Fork V4.7: legacy CompositionLocal for HazeState. p75 起 HomeScreen 不再
+ * provide（主页顶栏统一走 Kyant contentBackdrop 单引擎），二级页显式把
+ * hazeState 传给 AppBar；这里保留给仍通过 Local 提供 Haze 的旧调用方。
+ * Default null = opaque bar (V4.1 behavior).
  */
 val LocalGlassHazeState: ProvidableCompositionLocal<HazeState?> =
     compositionLocalOf { null }
@@ -511,6 +512,35 @@ private class InsetRoundedShape(
     )
 }
 
+/**
+ * p75 菜单揭开口裁剪形：视口盒按最终尺寸固定摆放，只在右上角按
+ * 动画进度露出当前可见区域；由 graphicsLayer 每帧读取进度求值，
+ * 不再在 composition 里读 progress.value，展开/收起不触发重组。
+ */
+private class MenuRevealShape(
+    private val visibleWidthPx: Float,
+    private val visibleHeightPx: Float,
+    private val overscanPx: Float,
+    private val cornerPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val right = size.width - overscanPx
+        val top = overscanPx
+        val left = (right - visibleWidthPx).coerceAtMost(right)
+        val bottom = (top + visibleHeightPx).coerceAtMost(size.height)
+        return Outline.Rounded(
+            RoundRect(
+                rect = Rect(left, top, right, bottom),
+                cornerRadius = CornerRadius(cornerPx, cornerPx),
+            ),
+        )
+    }
+}
+
 /** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
 @Composable
 fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
@@ -566,7 +596,6 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                         enabled = host.items != null,
                     ) { host.dismiss() },
             )
-            val p = progress.value.coerceIn(0f, 1f)
             val density = LocalDensity.current
             val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
             val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
@@ -583,34 +612,43 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                 startVisiblePx
             }
             val startHeightPx = minOf(startVisiblePx, targetVisibleHeightPx)
-            // 只动画视口尺寸（不 scale 采样层）：右、上边固定，向左/下展开。
-            val visibleWidthPx = lerp(startVisiblePx, menuWidthPx, p)
-            val visibleHeightPx = lerp(startHeightPx, targetVisibleHeightPx, p)
-            val viewportWidthPx = visibleWidthPx + overscanPx * 2f
-            val viewportHeightPx = visibleHeightPx + overscanPx * 2f
+            val finalViewportWidthPx = menuWidthPx + overscanPx * 2f
+            val finalViewportHeightPx = targetVisibleHeightPx + overscanPx * 2f
 
             val anchorRightPx = host.anchor.right - rootPos.x
             val menuLeftPx = (anchorRightPx - menuWidthPx).coerceAtLeast(marginPx)
             val visibleRightPx = menuLeftPx + menuWidthPx
             val visibleTopPx = host.anchor.bottom - rootPos.y +
                 with(density) { 4.dp.toPx() }
-            val viewportX = (visibleRightPx + overscanPx - viewportWidthPx).roundToInt()
+            val viewportX = (visibleRightPx + overscanPx - finalViewportWidthPx).roundToInt()
             val viewportY = (visibleTopPx - overscanPx).roundToInt()
 
             val visibleShape = InsetRoundedShape(
                 insetPx = overscanPx,
                 cornerPx = cornerPx,
             )
-            // 外层视口：固定圆角裁剪 + 尺寸动画。裁剪层不含采样/缩放，
-            // 只是把固定尺寸的玻璃采样层从右上角逐步「揭开」。
+            // 外层视口按最终尺寸固定，裁剪形只在 graphicsLayer 里按进度
+            // 更新（右/上边固定，向左/下揭开固定尺寸采样层），等价旧版
+            // 视口尺寸动画且不触发逐帧重组/重排。
             Box(
                 modifier = Modifier
                     .offset { IntOffset(viewportX, viewportY) }
                     .size(
-                        width = with(density) { viewportWidthPx.toDp() },
-                        height = with(density) { viewportHeightPx.toDp() },
+                        width = with(density) { finalViewportWidthPx.toDp() },
+                        height = with(density) { finalViewportHeightPx.toDp() },
                     )
-                    .clip(visibleShape),
+                    .graphicsLayer {
+                        val p = progress.value.coerceIn(0f, 1f)
+                        val visibleWidthPx = lerp(startVisiblePx, menuWidthPx, p)
+                        val visibleHeightPx = lerp(startHeightPx, targetVisibleHeightPx, p)
+                        shape = MenuRevealShape(
+                            visibleWidthPx = visibleWidthPx,
+                            visibleHeightPx = visibleHeightPx,
+                            overscanPx = overscanPx,
+                            cornerPx = cornerPx,
+                        )
+                        clip = true
+                    },
                 contentAlignment = Alignment.TopEnd,
             ) {
                 // 采样层：全尺寸固定宽高，不随动画重排/缩放/改 alpha。

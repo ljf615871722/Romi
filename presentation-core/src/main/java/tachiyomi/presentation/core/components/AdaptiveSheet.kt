@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -159,6 +160,10 @@ fun AdaptiveSheet(
         val anchoredDraggableState = rememberSaveable(saver = AnchoredDraggableState.Saver()) {
             AnchoredDraggableState(initialValue = 1)
         }
+        // p75 弹窗首帧：anchors 要等 onSizeChanged 才建立，之前 offset 为
+        // NaN、兜底 0 会让弹窗在最终位置闪一帧再跳回底部滑入。anchors
+        // 就绪前整面透明，就绪后再启动上滑动画，首帧不再闪位/闪高。
+        var anchorsReady by remember { mutableStateOf(false) }
         val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
             state = anchoredDraggableState,
             positionalThreshold = { _: Float -> with(density) { 56.dp.toPx() } },
@@ -178,11 +183,14 @@ fun AdaptiveSheet(
                 )
                 .fillMaxSize()
                 .onSizeChanged {
-                    val anchors = DraggableAnchors {
-                        0 at 0f
-                        1 at it.height.toFloat()
+                    if (it.height > 0) {
+                        val anchors = DraggableAnchors {
+                            0 at 0f
+                            1 at it.height.toFloat()
+                        }
+                        anchoredDraggableState.updateAnchors(anchors)
+                        anchorsReady = true
                     }
-                    anchoredDraggableState.updateAnchors(anchors)
                 },
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -224,7 +232,8 @@ fun AdaptiveSheet(
                         flingBehavior = flingBehavior,
                     )
                     .navigationBarsPadding()
-                    .statusBarsPadding(),
+                    .statusBarsPadding()
+                    .alpha(if (anchorsReady) 1f else 0f),
                 // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
                 shape = RoundedCornerShape(28.dp),
                 color = containerColor
@@ -261,7 +270,8 @@ fun AdaptiveSheet(
                 },
             )
 
-            LaunchedEffect(anchoredDraggableState) {
+            LaunchedEffect(anchoredDraggableState, anchorsReady) {
+                if (!anchorsReady) return@LaunchedEffect
                 scope.launch { anchoredDraggableState.animateTo(0) }
                 snapshotFlow { anchoredDraggableState.settledValue }
                     .drop(1)
