@@ -397,8 +397,9 @@ private fun MangaScreenSmallImpl(
 
     // 4.7.73：详情页迁 Kyant 单引擎——列表内容录入独立 backdrop，
     // 顶栏在 topBar 槽（记录层外）用同一份 backdrop 真采样，与主页一致。
+    val backdropBackground = MaterialTheme.colorScheme.surface
     val glassBackdrop = rememberLayerBackdrop {
-        drawRect(MaterialTheme.colorScheme.surface)
+        drawRect(backdropBackground)
         drawContent()
     }
 
@@ -734,8 +735,9 @@ fun MangaScreenLargeImpl(
     val chapterListState = rememberLazyListState()
 
     // 4.7.73：平板详情页同样迁 Kyant，内容区录进独立 backdrop。
+    val backdropBackground = MaterialTheme.colorScheme.surface
     val glassBackdrop = rememberLayerBackdrop {
-        drawRect(MaterialTheme.colorScheme.surface)
+        drawRect(backdropBackground)
         drawContent()
     }
 
