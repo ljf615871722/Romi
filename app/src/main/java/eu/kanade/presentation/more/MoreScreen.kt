@@ -80,19 +80,19 @@ fun MoreScreen(
             // p68 短弹窗统一玻璃降级面（深浅 tint+圆角28+
             // 关 tonal 防漂色），长文本才实色。
             onDismissRequest = { showQrCode = false },
-            title = { Text(stringResource(MR.strings.fengman_my_qr_code)) },
+            title = { Text(stringResource(MR.strings.romi_my_qr_code)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(MR.strings.fengman_qr_support_message))
+                    Text(stringResource(MR.strings.romi_qr_support_message))
                     if (qrBitmap != null) {
                         Image(
                             bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = stringResource(MR.strings.fengman_my_qr_code),
+                            contentDescription = stringResource(MR.strings.romi_my_qr_code),
                             modifier = Modifier.fillMaxWidth(),
                             contentScale = ContentScale.FillWidth,
                         )
                     } else {
-                        Text(stringResource(MR.strings.fengman_qr_load_failed))
+                        Text(stringResource(MR.strings.romi_qr_load_failed))
                     }
                 }
             },
@@ -135,7 +135,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_content))
+                ListGroupHeader(text = stringResource(MR.strings.romi_more_section_content))
             }
 
             item {
@@ -190,7 +190,7 @@ fun MoreScreen(
             }
 
             item {
-                ListGroupHeader(text = stringResource(MR.strings.fengman_more_section_other))
+                ListGroupHeader(text = stringResource(MR.strings.romi_more_section_other))
             }
 
             item {
@@ -202,7 +202,7 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.fengman_my_qr_code),
+                    title = stringResource(MR.strings.romi_my_qr_code),
                     icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
                     onPreferenceClick = { showQrCode = true },
                 )

@@ -1,9 +1,8 @@
 package eu.kanade.presentation.theme
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 /**
  * 岚漫设计系统 v2（2026-12-15）：唯一 token 入口。
@@ -21,26 +20,26 @@ import androidx.compose.ui.unit.dp
 object RomiTokens {
 
     object Spacing {
-        val ExtraSmall = 4.dp
-        val Small = 8.dp
-        val Medium = 12.dp
-        val Large = 16.dp
-        val ExtraLarge = 24.dp
-        val Huge = 32.dp
+        val ExtraSmall = RomiCoreTokens.Spacing.ExtraSmall
+        val Small = RomiCoreTokens.Spacing.Small
+        val Medium = RomiCoreTokens.Spacing.Medium
+        val Large = RomiCoreTokens.Spacing.Large
+        val ExtraLarge = RomiCoreTokens.Spacing.ExtraLarge
+        val Huge = RomiCoreTokens.Spacing.Huge
     }
 
     object Radius {
-        val Label = 8.dp
-        val Input = 12.dp
-        val Cover = 12.dp
-        val Card = 16.dp
-        val Dialog = 28.dp
+        val Label = RomiCoreTokens.Radius.Label
+        val Input = RomiCoreTokens.Radius.Input
+        val Cover = RomiCoreTokens.Radius.Cover
+        val Card = RomiCoreTokens.Radius.Card
+        val Dialog = RomiCoreTokens.Radius.Dialog
 
-        val CardShape = RoundedCornerShape(Card)
-        val CoverShape = RoundedCornerShape(Cover)
-        val DialogShape = RoundedCornerShape(Dialog)
-        val PillShape = RoundedCornerShape(percent = 50)
-        val CircleShape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.CircleShape
+        val CardShape = RomiCoreTokens.Radius.CardShape
+        val CoverShape = RomiCoreTokens.Radius.CoverShape
+        val DialogShape = RomiCoreTokens.Radius.DialogShape
+        val PillShape = RomiCoreTokens.Radius.PillShape
+        val CircleShape = RomiCoreTokens.Radius.CircleShape
     }
 
     object Sizing {
@@ -52,9 +51,9 @@ object RomiTokens {
     }
 
     object Border {
-        val Hairline = 0.5.dp
-        val Thin = 1.dp
-        const val OutlineAlpha = 0.5f
+        val Hairline = RomiCoreTokens.Border.Hairline
+        val Thin = RomiCoreTokens.Border.Thin
+        val OutlineAlpha = RomiCoreTokens.Border.OutlineAlpha
     }
 
     /**

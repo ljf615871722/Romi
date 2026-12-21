@@ -47,9 +47,17 @@ class ReleaseServiceImpl(
     }
 
     private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
-        val map = release.assets.associate { asset ->
-            BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
-        }
+        val map = release.assets
+            // 同一 release 里同时挂了正式 APK 和 -debug / -benchmark 包，
+            // 文件名都带 ABI；必须显式排除调试/基准包，避免更新下到
+            // debuggable 版本（包名 app.mihon.dev 无法覆盖安装正式版）。
+            .filterNot { asset ->
+                "-debug" in asset.name || "-benchmark" in asset.name ||
+                    "-dev" in asset.name
+            }
+            .associate { asset ->
+                BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
+            }
 
         return if (!isFoss) {
             map[Build.SUPPORTED_ABIS[0]] ?: map[null]

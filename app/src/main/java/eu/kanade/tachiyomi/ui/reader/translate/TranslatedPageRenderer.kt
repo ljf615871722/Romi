@@ -985,18 +985,61 @@ object TranslatedPageRenderer {
         // p42/p46 气泡区域检测：瓣框优先，否则从原图连通域估计。
         val bubble = block.bubbleRect?.let { RectF(it) }
             ?: if (fastLayout) null else detectBubble(source, rect)
-        // p50/p60 气泡安全区：内接矩形 + 避描边/贯穿格线（原图单次扫描）。
-        val safe = bubble?.let {
-            val s = RectF(
-                it.left + it.width() * SAFE_INSET_RATIO,
-                it.top + it.height() * SAFE_INSET_RATIO,
-                it.right - it.width() * SAFE_INSET_RATIO,
-                it.bottom - it.height() * SAFE_INSET_RATIO,
+        // 无气泡（含 fastLayout 超时兜底）也按原无气泡排版公式先算出
+        // 目标框，再走同一套安全区避格线；避免旁白/超时页译文直接压线。
+        val fallbackFrame = if (bubble == null) {
+            val expand = if (textLen <= 4) 1.15f else 1.45f
+            val coverWidthRatio = if (textLen <= 4) 0.62f else 0.78f
+            val coverHeightRatio = if (textLen <= 4) 0.58f else 0.72f
+            val fbWidthCap = min(
+                pageWidth * MAX_BOX_WIDTH_RATIO,
+                max(
+                    rect.width() * MAX_WIDEN_RATIO + basePad * 2,
+                    pageWidth * 0.22f,
+                ),
             )
-            shrinkSafeFromFrameAndLines(source, it, s)
-            if (s.width() < 4f || s.height() < 4f) RectF(it) else s
+            val fbHeightCap = pageHeight * MAX_BOX_HEIGHT_RATIO
+            val fw = min(
+                fbWidthCap,
+                max(
+                    pageWidth * 0.13f,
+                    rect.width() * max(coverWidthRatio, expand) + basePad * 2,
+                ),
+            )
+            val fh = min(
+                fbHeightCap,
+                max(
+                    rect.height() * coverHeightRatio,
+                    pageHeight * 0.06f,
+                ),
+            )
+            val fl = (rect.centerX() - fw / 2f)
+                .coerceIn(0f, max(0f, pageWidth - fw))
+            val ft = (rect.centerY() - fh / 2f)
+                .coerceIn(0f, max(0f, pageHeight - fh))
+            RectF(fl, ft, fl + fw, ft + fh)
+        } else {
+            null
         }
-        val pad = if (safe != null) {
+        // p50/p60 安全区：气泡内接矩形，或无气泡目标框；统一避描边/
+        // 贯穿格线（原图单次扫描）。
+        val safe = if (bubble != null) {
+            val s = RectF(
+                bubble.left + bubble.width() * SAFE_INSET_RATIO,
+                bubble.top + bubble.height() * SAFE_INSET_RATIO,
+                bubble.right - bubble.width() * SAFE_INSET_RATIO,
+                bubble.bottom - bubble.height() * SAFE_INSET_RATIO,
+            )
+            shrinkSafeFromFrameAndLines(source, bubble, s)
+            if (s.width() < 4f || s.height() < 4f) RectF(bubble) else s
+        } else {
+            fallbackFrame?.let { frame ->
+                val s = RectF(frame)
+                shrinkSafeFromFrameAndLines(source, frame, s)
+                if (s.width() < 4f || s.height() < 4f) frame else s
+            }
+        }
+        val pad = if (bubble != null && safe != null) {
             min(
                 basePad,
                 min(safe.width(), safe.height()) * 0.08f,
@@ -1154,11 +1197,13 @@ object TranslatedPageRenderer {
      */
     /**
      * p60 小步修压线（回到 p51 结构，只做三处收口）：
-     * 1) 一次 getPixels 读气泡，逐列/逐行全像素扫，不再按 step 跳采样
-     *    （旧版 1-4px 采样会漏掉 1-3px 细格线）；
+     * 1) 一次 getPixels 读气泡/目标框，逐列/逐行全像素扫，不再按 step
+     *    跳采样（旧版 1-4px 采样会漏掉 1-3px 细格线）；
      * 2) 竖线在安全区高度内判、横线在安全区宽度内判（线只在安全区段
-     *    贯穿时也能判出），要 88% 连续深色 + 小白缝，防误伤竖排文字列；
-     * 3) 线旁余量略加大到 5px / 5%，安全区缩到线内侧并留 gap。
+     *    贯穿时也能判出），按背景中位亮度自适应阈值，仍是 88% 连续
+     *    偏暗 + 小白缝，防误伤竖排文字列；
+     * 3) 线旁余量略加大到 5px / 5%，安全区缩到线内侧并留 gap；
+     *    无气泡/快速超时页也走本函数，不再直接放过格线。
      */
     private fun shrinkSafeFromFrameAndLines(
         source: Bitmap,
@@ -1186,8 +1231,27 @@ object TranslatedPageRenderer {
         if (rw < 8 || rh < 8) return
         val pixels = IntArray(rw * rh)
         source.getPixels(pixels, 0, rw, bx0, by0, rw, rh)
-        fun isDark(x: Int, y: Int): Boolean =
-            luminance(pixels[(y - by0) * rw + (x - bx0)]) < 0.34f
+        // 背景亮度中位数自适应定线阈值：白底/浅底上的浅灰细格线
+        // （亮度 0.40–0.58）也能检出；仍要求比背景明显更暗，避免
+        // 深色气泡整片被当成线。
+        val lumSamples = ArrayList<Float>()
+        val sampleStep = max(1, min(rw, rh) / 24)
+        var sy = 0
+        while (sy < rh) {
+            var sx = 0
+            while (sx < rw) {
+                lumSamples.add(luminance(pixels[sy * rw + sx]))
+                sx += sampleStep
+            }
+            sy += sampleStep
+        }
+        lumSamples.sort()
+        val bgLum = lumSamples[lumSamples.size / 2]
+        val darkCut = (bgLum - 0.15f).coerceIn(0.12f, 0.58f)
+        fun isDark(x: Int, y: Int): Boolean {
+            val lum = luminance(pixels[(y - by0) * rw + (x - bx0)])
+            return lum < darkCut && bgLum - lum > 0.10f
+        }
 
         // 竖格线：安全区高度范围内贯穿且连续的深色列。
         val y0 = kotlin.math.floor(max(by0.toFloat(), safe.top)).toInt()

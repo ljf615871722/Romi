@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 211
-        versionName = "4.7.69"
+        versionCode = 212
+        versionName = "4.7.70"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -328,9 +328,8 @@ dependencies {
     implementation(libs.haze.blur.materials)
     // V3.4: official Haze Glass — real edge refraction / rim highlight / chromatic aberration.
     implementation(libs.haze.glass)
-    // p59（B 方案）：底栏 Miuix 壳路删除，staging 内已无引用；
-    // 依赖先保留，合并前全仓 grep 确认无其他引用再删（不动版本）。
-    implementation(libs.miuix.blur)
+    // p59（B 方案）：底栏 Miuix 壳路删除；旧 LiquidLens 死文件已清，
+    // 全仓仅剩 Kyant backdrop 一套液态玻璃采样引擎。
     // Kyant backdrop 2.0.2（Apache-2.0，Maven Central）——p59 起
     // 底栏单引擎：官方 LiquidBottomTabs 移植版的壳/副本/指示器
     // 全走它。AAR 约 128KB。

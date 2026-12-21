@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -789,7 +790,7 @@ fun TranslatedPageOverlay(
                         end = if (bitmap != null) 72.dp else 16.dp,
                         bottom = 16.dp,
                     ),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                shape = RomiTokens.Radius.DialogShape,
                 color = cardColor,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -798,7 +799,10 @@ fun TranslatedPageOverlay(
                 Column(
                     modifier = Modifier
                         .width(264.dp)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = RomiTokens.Spacing.Large,
+                            vertical = RomiTokens.Spacing.Medium,
+                        ),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -865,8 +869,12 @@ fun TranslatedPageOverlay(
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
                         .offset { IntOffset(0, controlsTopOffset.roundToPx()) }
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        .padding(
+                            start = RomiTokens.Spacing.Large,
+                            end = 72.dp,
+                            bottom = RomiTokens.Spacing.Large,
+                        ),
+                    shape = RomiTokens.Radius.DialogShape,
                     color = cardColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
@@ -875,8 +883,13 @@ fun TranslatedPageOverlay(
                     Column(
                         modifier = Modifier
                             .width(264.dp)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(
+                                horizontal = RomiTokens.Spacing.Large,
+                                vertical = RomiTokens.Spacing.Medium,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(
+                            RomiTokens.Spacing.Small,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
@@ -907,11 +920,15 @@ fun TranslatedPageOverlay(
                             )
                         }
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = RomiTokens.Border.OutlineAlpha,
+                            ),
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                RomiTokens.Spacing.Small,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Surface(
@@ -920,11 +937,12 @@ fun TranslatedPageOverlay(
                                     detailExpanded = false
                                     onRetry()
                                 },
-                                shape = CircleShape,
+                                shape = RomiTokens.Radius.PillShape,
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
-                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                                modifier = Modifier.weight(1f)
+                                    .heightIn(min = RomiTokens.Sizing.TouchTargetMin),
                             ) {
                                 Box(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -950,11 +968,12 @@ fun TranslatedPageOverlay(
                                         onPretranslateChapter()
                                     }
                                 },
-                                shape = CircleShape,
+                                shape = RomiTokens.Radius.PillShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
-                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                                modifier = Modifier.weight(1f)
+                                    .heightIn(min = RomiTokens.Sizing.TouchTargetMin),
                             ) {
                                 Box(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -993,7 +1012,14 @@ fun TranslatedPageOverlay(
                             controlsVisible = true
                             detailExpanded = true
                         }
-                        .semantics { contentDescription = "翻译详情" },
+                        .semantics { contentDescription = "翻译详情" }
+                        .then(
+                            if (controlsVisible || detailExpanded) {
+                                Modifier
+                            } else {
+                                Modifier.clearAndSetSemantics {}
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -1027,7 +1053,14 @@ fun TranslatedPageOverlay(
                         }
                         IntOffset(0, (controlsTopOffset + progressGap).roundToPx())
                     }
-                    .padding(start = 16.dp),
+                    .padding(start = 16.dp)
+                    .then(
+                        if (controlsVisible || menuVisible || detailExpanded) {
+                            Modifier
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
                 shape = RomiTokens.Radius.PillShape,
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -1039,7 +1072,9 @@ fun TranslatedPageOverlay(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
-                        horizontal = 12.dp, vertical = 8.dp),
+                        horizontal = RomiTokens.Spacing.Medium,
+                        vertical = RomiTokens.Spacing.Small,
+                    ),
                 )
             }
         }
@@ -1067,7 +1102,14 @@ fun TranslatedPageOverlay(
                     }
                     .semantics {
                         contentDescription = if (effectiveOriginal) "看译图" else "看原图"
-                    },
+                    }
+                    .then(
+                        if (!menuVisible && (controlsVisible || detailExpanded)) {
+                            Modifier
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

@@ -679,6 +679,8 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             vertical = GlassTokens.MenuOverscan + 4.dp,
                         ),
                 ) {
+                    // 菜单 tint 与底栏共用 LiquidGlassTintAlpha（0.45），blur 18dp，
+                    // 不是 0.82/0.86 的旧档；与 token 注释一致。
                     items.forEach { item ->
                         if (item.dividerBefore) {
                             HorizontalDivider(
@@ -857,9 +859,8 @@ fun Modifier.drawLiquidIndicator(isDark: Boolean): Modifier = drawBehind {
 
 /**
  * Fork (personal use, V3.9): unified liquid-glass design language applied
- * across the app. These two helpers reuse the SAME Haze backdrop recipe as the
- * floating dock, so every glass surface looks consistent (24dp frosted blur +
- * surface tint + saturation lift), with no new dependencies.
+ * across the app. 4.7.69 起二级页 Haze 配方与主页 Kyant 顶栏/底栏共用
+ * GlassTokens（顶栏 blur 20dp、tint 浅 0.55 / 深 0.70；卡片 tint 0.45）。
  *
  * IMPORTANT performance note: these use [glassBlur] (HazeBlur), NOT the heavier
  * [glassLiquid] optics. Refraction/chromatic dispersion is reserved for the
@@ -868,18 +869,31 @@ fun Modifier.drawLiquidIndicator(isDark: Boolean): Modifier = drawBehind {
  * V3.7 fixed. Below API 31 both fall back to a translucent surface.
  */
 
-/** Full-width frosted top bar: content scrolls underneath and is blurred. */
+/**
+ * Full-width frosted top bar: content scrolls underneath and is blurred.
+ * 4.7.69：二级页 Haze 顶栏与主页 Kyant 顶栏共用同一配方 token
+ * （[GlassTokens.TopBarBlur] 20dp、浅 0.55 / 深 0.70 tint），
+ * 不再各用 24dp / 固定 0.55。
+ */
 fun Modifier.glassTopBar(
     hazeState: HazeState,
     tint: Color,
-): Modifier = glassBlur(
-    hazeState = hazeState,
-    shape = RoundedCornerShape(0.dp),
-    tint = tint,
-    blurRadius = 24.dp,
-)
+): Modifier {
+    val isLightTheme = tint.luminance() > 0.5f
+    return glassBlur(
+        hazeState = hazeState,
+        shape = RoundedCornerShape(0.dp),
+        tint = tint,
+        blurRadius = GlassTokens.TopBarBlur,
+        surfaceAlpha = if (isLightTheme) {
+            GlassTokens.TopBarTintAlphaLight
+        } else {
+            GlassTokens.TopBarTintAlphaDark
+        },
+    )
+}
 
-/** Frosted card surface for list items / stat cards. */
+/** Frosted card surface for list items / stat cards（配方对齐液态玻璃 token）。 */
 fun Modifier.glassCard(
     hazeState: HazeState,
     tint: Color,
@@ -888,7 +902,8 @@ fun Modifier.glassCard(
     hazeState = hazeState,
     shape = RoundedCornerShape(cornerRadius),
     tint = tint,
-    blurRadius = 14.dp,
+    blurRadius = GlassTokens.LiquidGlassBlur,
+    surfaceAlpha = GlassTokens.LiquidGlassTintAlpha,
 )
 
 /**

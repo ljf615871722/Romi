@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 /**
  * 岚漫风格分组卡：实色 surfaceContainerLow + 16dp 圆角（shapes.medium）+ 发丝描边，
@@ -45,13 +46,15 @@ fun LazyItemScope.SectionCard(
                 horizontal = MaterialTheme.padding.medium,
                 vertical = MaterialTheme.padding.small,
             ),
-        shape = MaterialTheme.shapes.medium,
+        shape = RomiCoreTokens.Radius.CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            width = RomiCoreTokens.Border.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = RomiCoreTokens.Border.OutlineAlpha,
+            ),
         ),
     ) {
         Column(

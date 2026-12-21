@@ -995,7 +995,7 @@ private fun MangaSummary(
     }
 }
 
-private val DefaultTagChipModifier = Modifier.padding(vertical = 4.dp)
+private val DefaultTagChipModifier = Modifier
 
 @Composable
 private fun TagsChip(
@@ -1005,22 +1005,32 @@ private fun TagsChip(
     onLongClick: (() -> Unit)? = null,
 ) {
     // 岚漫规范 v1：标签芯片用实色奶油容器 + 全圆角，不铺 Material 灰底、不做玻璃、无水波纹。
+    // 外圈点击区至少 44dp（视觉仍是小芯片），满足触控下限。
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(colors.surfaceContainerHigh)
-            .clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .defaultMinSize(minHeight = RomiTokens.Sizing.TouchTargetMin)
+            .clickableNoIndication(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            modifier = Modifier
+                .clip(RomiTokens.Radius.PillShape)
+                .background(colors.surfaceContainerHigh)
+                .padding(
+                    horizontal = RomiTokens.Spacing.Medium,
+                    vertical = RomiTokens.Spacing.ExtraSmall,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

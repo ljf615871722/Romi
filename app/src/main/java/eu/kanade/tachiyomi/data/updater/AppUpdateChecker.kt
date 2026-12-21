@@ -37,11 +37,8 @@ class AppUpdateChecker(
 }
 
 /**
- * 更新源改为岚漫 Romi fork。
- * 原值（romi-v44-full 的 AppUpdateChecker.kt:39-45）：
- *   nightly -> "mihonapp/mihon-preview"
- *   stable  -> "mihonapp/mihon"
- * 仓库现名 ljf615871722/Romi（旧名 romi），nightly 与 stable 两个分支都同步。
+ * 更新源为岚漫 Romi fork（仓库现名 ljf615871722/Romi，旧名 fengman
+ * 自动跳转）；nightly 与 stable 都指向同一仓库，不再请求旧上游。
  */
 val GITHUB_REPO: String by lazy {
     if (isNightlyBuildType) {

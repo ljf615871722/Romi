@@ -195,8 +195,8 @@ fun AppBar(
     // Fork V4.7: glass top bar. The state may come from the explicit hazeState
     // parameter (secondary pages) or LocalGlassHazeState (legacy provider; p75
     // 起 HomeScreen 不再 provide). With a state the bar blurs content scrolling
-    // underneath it using the full glassTopBar recipe (24dp frosted blur +
-    // surface tint + readability scrim, fallbackColorEffect covers the V4.1
+    // underneath it using the full glassTopBar recipe (GlassTokens.TopBarBlur 20dp +
+    // surface tint 浅 0.55 / 深 0.70 + readability scrim, fallbackColorEffect covers the V4.1
     // "content showing through" concern); without one it keeps the V4.1 opaque
     // surfaceContainerLow bar. The overflow menu stays opaque (V4.6.20 decision).
     // p62 顶栏 overlay 化：LocalGlassBackdrop 只由各 tab 屏在

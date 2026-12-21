@@ -39,12 +39,23 @@ class UiPreferences(
     private val themeRoseMigrated: Preference<Boolean> =
         preferenceStore.getBoolean("pref_theme_rose_migrated_v1", false)
 
+    // 旧紫/蓝紫/热粉主题已退役（titleRes=null）：已存过这些主题的老用户
+    // 一次性迁回 DEFAULT 雾玫瑰，避免升级后仍停在旧色板。
+    private val themeLegacyRetiredMigrated: Preference<Boolean> =
+        preferenceStore.getBoolean("pref_theme_legacy_retired_v1", false)
+
     init {
         if (!themeRoseMigrated.get()) {
             if (appTheme.get() == AppTheme.MONET) {
                 appTheme.set(AppTheme.DEFAULT)
             }
             themeRoseMigrated.set(true)
+        }
+        if (!themeLegacyRetiredMigrated.get()) {
+            if (appTheme.get().titleRes == null) {
+                appTheme.set(AppTheme.DEFAULT)
+            }
+            themeLegacyRetiredMigrated.set(true)
         }
     }
 

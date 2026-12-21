@@ -1,9 +1,9 @@
-Características:
-* Lee a tu manera con modos de visualización personalizables, incluido el tradicional de derecha a izquierda, de izquierda a derecha y modo cascada para webtoons.
-* Organiza tu colección en categorías personalizadas, consulta las insignias de no leídos y recibe actualizaciones automáticas cuando salgan nuevos capítulos.
-* Sincroniza tu progreso de lectura automáticamente con servicios populares como MangaBaka, MyAnimeList, AniList, Kitsu y muchos más.
-* Descarga capítulos para leer sin conexión y haz copias de seguridad de toda tu biblioteca y ajustes fácilmente para migrar de dispositivo o mantenerlo todo a salvo.
-* Disfruta de una interfaz Material You con personalización completa del tema, incluido un modo True Dark estricto.
-* Y mucho más...
+Hay una rosa en la niebla, y un latido en cada página.
 
-El desarrollador de esta aplicación no tiene ninguna afiliación con los proveedores de contenido disponibles, y esta aplicación no aloja ningún contenido.
+Romi es un pequeño rincón para los amantes del manga japonés: una estantería limpia, un modo nocturno tranquilo, avisos de nuevos capítulos sin prisa y un poco de cariño escondido en un corazón.
+
+Guarda tus mangas favoritos en tu «invernadero», sigue tus series en «esperando florecer» y lee dos páginas antes de dormir.
+
+No hacemos ruido, no insistimos, no molestamos: solo dejamos que el próximo capítulo te espere.
+
+Esta app no aloja ningún contenido ni tiene relación con los proveedores de contenido.

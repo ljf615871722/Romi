@@ -2,7 +2,6 @@ package tachiyomi.presentation.core.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 @Composable
 fun Pill(
@@ -25,14 +24,17 @@ fun Pill(
 ) {
     Surface(
         modifier = modifier
-            .padding(start = 4.dp),
-        shape = RoundedCornerShape(percent = 50),
+            .padding(start = RomiCoreTokens.Spacing.ExtraSmall),
+        shape = RomiCoreTokens.Radius.PillShape,
         color = color,
         contentColor = contentColor,
     ) {
         Box(
             modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(
+                    horizontal = RomiCoreTokens.Spacing.Small,
+                    vertical = RomiCoreTokens.Spacing.ExtraSmall,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(

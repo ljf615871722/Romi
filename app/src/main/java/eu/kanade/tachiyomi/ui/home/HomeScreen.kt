@@ -54,6 +54,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -370,7 +371,16 @@ fun HomeScreen() {
                     // BottomBarReservePadding 只补底栏自身高度，不重复加 inset。
                     .navigationBarsPadding()
                     .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
-                    .padding(bottom = BottomBarBottomMargin),
+                    .padding(bottom = BottomBarBottomMargin)
+                    // 隐藏/选择态淡出后清掉底栏语义，避免 TalkBack/开关控制
+                    // 聚焦到已经看不见的 tab；不改动画层结构。
+                    .then(
+                        if (showBottomNav && !scrollHidesNav) {
+                            Modifier
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
             ) {
                 LiquidGlassBottomBar(contentBackdrop, tabNavigator)
             }

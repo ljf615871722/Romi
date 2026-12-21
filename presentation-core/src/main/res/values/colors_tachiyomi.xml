@@ -32,8 +32,8 @@
     <color name="tachiyomi_surfaceVariant">#E8E3D8</color>
     <color name="tachiyomi_onSurfaceVariant">#59544B</color>
     <color name="tachiyomi_surfaceTint">#9E5563</color>
-    <color name="tachiyomi_inverseSurface">#303034</color>
-    <color name="tachiyomi_inverseOnSurface">#F2F0F4</color>
+    <color name="tachiyomi_inverseSurface">#302D29</color>
+    <color name="tachiyomi_inverseOnSurface">#F4F1EA</color>
     <color name="tachiyomi_error">#BA1A1A</color>
     <color name="tachiyomi_onError">#FFFFFF</color>
     <color name="tachiyomi_errorContainer">#FFDAD6</color>

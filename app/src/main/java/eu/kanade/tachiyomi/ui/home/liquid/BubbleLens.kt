@@ -1,8 +1,8 @@
 /*
  * 底栏指示器玻璃气泡：静止常驻微弱折射 + 边缘 7-tap 光谱色散。
  *
- * 思路与着色器来自仓内 LiquidLens.kt（compose-miuix-ui/miuix 的
- * LiquidLens，Apache-2.0，经 BiliPai 移植），改成 Kyant backdrop 2.0.2
+ * 思路与着色器来自 compose-miuix-ui/miuix 的 LiquidLens
+ * （Apache-2.0，经 BiliPai 移植），改成 Kyant backdrop 2.0.2
  * 的 BackdropEffectScope（runtimeShaderEffect）接线，直接挂在现有
  * 指示器 drawBackdrop 的 effects 链上，不换采样管线、不新增采样源。
  *

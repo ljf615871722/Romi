@@ -48,19 +48,19 @@ internal object TachiyomiColorScheme : BaseColorScheme() {
         surfaceVariant = Color(0xFF2E2A25), // Navigation bar background (ThemePrefWidget)
         onSurfaceVariant = Color(0xFFBFB9AC),
         surfaceTint = Color(0xFFE3B7BC),
-        inverseSurface = Color(0xFFE3E2E6),
-        inverseOnSurface = Color(0xFF1B1B1F),
+        inverseSurface = Color(0xFFE9E3DA),
+        inverseOnSurface = Color(0xFF2A2722),
         error = Color(0xFFFFB4AB),
         onError = Color(0xFF690005),
         errorContainer = Color(0xFF93000A),
         onErrorContainer = Color(0xFFFFDAD6),
         outline = Color(0xFFBFB9AC),
         outlineVariant = Color(0xFF6B655B),
-        surfaceContainerLowest = Color(0xFF201D19),
+        surfaceContainerLowest = Color(0xFF1B1916),
         surfaceContainerLow = Color(0xFF24211D),
         surfaceContainer = Color(0xFF2E2A25), // Navigation bar background
-        surfaceContainerHigh = Color(0xFF24211D),
-        surfaceContainerHighest = Color(0xFF2E2A25),
+        surfaceContainerHigh = Color(0xFF34302A),
+        surfaceContainerHighest = Color(0xFF3A352F),
     )
 
     override val lightScheme = lightColorScheme(
@@ -84,8 +84,8 @@ internal object TachiyomiColorScheme : BaseColorScheme() {
         surfaceVariant = Color(0xFFE8E3D8), // Navigation bar background (ThemePrefWidget)
         onSurfaceVariant = Color(0xFF59544B),
         surfaceTint = Color(0xFF9E5563),
-        inverseSurface = Color(0xFF303034),
-        inverseOnSurface = Color(0xFFF2F0F4),
+        inverseSurface = Color(0xFF302D29),
+        inverseOnSurface = Color(0xFFF4F1EA),
         error = Color(0xFFBA1A1A),
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFFFDAD6),

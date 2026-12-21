@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -98,7 +99,10 @@ fun ReaderAppBars(
                 .graphicsLayer {
                     alpha = fadeProgress.value
                     translationY = -size.height * (1f - slideProgress.value)
-                },
+                }
+                .then(
+                    if (visible) Modifier else Modifier.clearAndSetSemantics {},
+                ),
         ) {
             ReaderTopBar(
                 modifier = Modifier.clickable(enabled = visible, onClick = onClickTopAppBar),
@@ -120,11 +124,19 @@ fun ReaderAppBars(
             ) {
                 Row(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier.graphicsLayer {
-                            alpha = fadeProgress.value
-                            translationX = (if (sliderOnLeft) -1f else 1f) *
-                                size.width * (1f - slideProgress.value)
-                        },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = fadeProgress.value
+                                translationX = (if (sliderOnLeft) -1f else 1f) *
+                                    size.width * (1f - slideProgress.value)
+                            }
+                            .then(
+                                if (visible) {
+                                    Modifier
+                                } else {
+                                    Modifier.clearAndSetSemantics {}
+                                },
+                            ),
                     ) {
                         Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
                         Box(
@@ -158,7 +170,10 @@ fun ReaderAppBars(
                 .graphicsLayer {
                     alpha = fadeProgress.value
                     translationY = size.height * (1f - slideProgress.value)
-                },
+                }
+                .then(
+                    if (visible) Modifier else Modifier.clearAndSetSemantics {},
+                ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 if (chapterNavigatorType.isHorizontal()) {
