@@ -103,7 +103,7 @@ fun SettingsSearchScreen() {
                 RomiSearchTopBar(
                     state = textFieldState,
                     placeholder = stringResource(MR.strings.action_search_settings),
-                    onNavigateUp = if (LocalBackButtonVisibility.current) navigator::pop else null,
+                    onNavigateUp = if (LocalBackButtonVisibility.current) ({ navigator.pop() }) else null,
                     onSearch = focusManager::clearFocus,
                     focusRequester = focusRequester,
                 )
