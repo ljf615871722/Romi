@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -103,6 +104,9 @@ fun GroupHeaderRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = RomiTokens.Sizing.TouchTargetMin)
+                // 4.7.73 修复：Text 撑到 44dp 触控高后文字默认贴顶，
+                // 需在最小高度内垂直居中，否则分组名比箭头钮/数量胶囊偏上。
+                .wrapContentHeight(align = Alignment.CenterVertically)
                 .padding(horizontal = 4.dp)
                 .then(
                     if (onRename != null) {

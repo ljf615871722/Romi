@@ -78,7 +78,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.presentation.theme.GlassTokens
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import eu.kanade.presentation.theme.RomiTokens
+import eu.kanade.presentation.util.LocalOuterNavAnimatedContentScope
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -283,34 +285,41 @@ fun HomeScreen() {
     }
 
     val tabStateHolder = rememberSaveableStateHolder()
+    // 4.7.73 修复：把外层 HomeRoute 的动画作用域透传给内层 Tab，
+    // 避免封面共享元素用错内层 scope 导致退场卡在原位置。
+    val outerNavAnimatedContentScope = LocalNavAnimatedContentScope.current
     val tabContent: @Composable () -> Unit = {
-        NavigatorDisplay(
-            navigator = tabNavigator,
-            entryDecorators = listOf(
-                remember(tabStateHolder) {
-                    NavEntryDecorator { entry ->
-                        tabStateHolder.SaveableStateProvider(entry.contentKey) { entry.Content() }
+        CompositionLocalProvider(
+            LocalOuterNavAnimatedContentScope provides outerNavAnimatedContentScope,
+        ) {
+            NavigatorDisplay(
+                navigator = tabNavigator,
+                entryDecorators = listOf(
+                    remember(tabStateHolder) {
+                        NavEntryDecorator { entry ->
+                            tabStateHolder.SaveableStateProvider(entry.contentKey) { entry.Content() }
+                        }
+                    },
+                ),
+                transitionSpec = { spec },
+                popTransitionSpec = { spec },
+                predictivePopTransitionSpec = { spec },
+                entryProvider = entryProvider {
+                    entry<TopLevelRoute.Library> {
+                        LibraryTab()
+                    }
+                    entry<TopLevelRoute.Updates> {
+                        UpdatesTab()
+                    }
+                    entry<TopLevelRoute.History> {
+                        HistoryTab()
+                    }
+                    entry<TopLevelRoute.Browse> {
+                        BrowseTab()
                     }
                 },
-            ),
-            transitionSpec = { spec },
-            popTransitionSpec = { spec },
-            predictivePopTransitionSpec = { spec },
-            entryProvider = entryProvider {
-                entry<TopLevelRoute.Library> {
-                    LibraryTab()
-                }
-                entry<TopLevelRoute.Updates> {
-                    UpdatesTab()
-                }
-                entry<TopLevelRoute.History> {
-                    HistoryTab()
-                }
-                entry<TopLevelRoute.Browse> {
-                    BrowseTab()
-                }
-            },
-        )
+            )
+        }
     }
 
     // p62 顶栏 overlay 化（Boss 批准）：记录层不再挂 tabContent

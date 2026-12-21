@@ -2,6 +2,7 @@
 
 package eu.kanade.presentation.util
 
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.Composable
@@ -19,13 +20,23 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 val LocalRomiSharedTransitionScope: ProvidableCompositionLocal<SharedTransitionScope?> =
     compositionLocalOf { null }
 
+/**
+ * 4.7.73 修复：HomeScreen 内层 Tab NavDisplay 的 AnimatedContentScope 在
+ * 主页 Route 退场时不会变 invisible，导致封面 overlay 卡在书架原位置/回程错位。
+ * 由 HomeScreen 把外层 HomeRoute 的 AnimatedContentScope 透传进来，共享元素源端
+ * 才能跟随外层路由一起退场。
+ */
+val LocalOuterNavAnimatedContentScope: ProvidableCompositionLocal<AnimatedVisibilityScope?> =
+    compositionLocalOf { null }
+
 private const val COVER_SHARED_KEY_PREFIX = "romi_manga_cover_"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.romiSharedCover(mangaId: Long): Modifier {
     val sharedScope = LocalRomiSharedTransitionScope.current ?: return this
-    val animatedScope = LocalNavAnimatedContentScope.current
+    val animatedScope = LocalOuterNavAnimatedContentScope.current
+        ?: LocalNavAnimatedContentScope.current
     return with(sharedScope) {
         this@romiSharedCover.sharedElement(
             rememberSharedContentState(key = "$COVER_SHARED_KEY_PREFIX$mangaId"),
