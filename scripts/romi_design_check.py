@@ -5,7 +5,7 @@
 1. 禁止在 theme 包外硬编码 Color(0x...)，颜色必须来自 MaterialTheme.colorScheme 或 RomiTokens。
 2. 全 App 只允许 RomiChip.kt 直接调用 Material FilterChip / FilterChipDefaults。
 3. 禁止使用 Material ElevatedCard（用 RomiCard）。
-4. 禁止在代码里用 FontFamily.Serif（统一系统无衬线）。
+4. 禁止在代码里用 FontFamily.Serif（统一 Romi Rounded 品牌圆体）。
 5. 禁止 literal tonalElevation/shadowElevation > 0（拖动/阅读器两处存量白名单除外）。
 6. 主题对比度：检查默认雾玫瑰亮/暗色板关键前景-背景对 WCAG 对比度 >= 4.5:1。
 7. 禁止静态仿玻璃 roseLiquidGlass / RoseGlass* 令牌（Boss 2026-12-15 21:09 否决）：

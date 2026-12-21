@@ -3,10 +3,13 @@ package eu.kanade.presentation.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.R
 
 /**
  * 岚漫 V4.7：全 App 统一的形状 + 字阶（单点注入，所有页面自动生效）。
@@ -37,58 +40,85 @@ internal val AppShapes = Shapes(
  * - labelMedium   12/16 Medium    标签 / 底栏 tab 文字（选中时加 Bold）
  * - labelSmall    11/14 Medium    徽章数字、极小标注
  *
- * V4.7 关键改动：去掉 headlineSmall / titleLarge 上的 FontFamily.Serif。
- * 宋体刊头 + 黑体正文是「风格不统一」的元凶之一；现在全 App 统一系统无衬线，
- * 只靠字号和字重建立层级。不引入任何新字体文件。
+ * V4.7.72 字体：全 App 统一打包「Romi Rounded」品牌圆体。
+ * 来源：Resource Han Rounded CN（基于思源黑体的圆体，SIL OFL 1.1，允许商用、
+ * 修改与子集化），仅保留 ASCII / 常用标点 / GB2312 一级汉字(3755) / 项目文案字符，
+ * 子集后 Regular + Medium + Bold 三档共约 5.5MB；授权文件随包放在
+ * app/src/main/assets/licenses/ResourceHanRounded-OFL.txt。
+ * 说明：jf 粉圆为台湾繁体字型缺简体常用字；普惠体/方圆体授权不允许修改与拆分，
+ * 因此选择同样免费商用且可合法子集化的 OFL 圆体。
  */
+internal val RomiRoundedFontFamily = FontFamily(
+    Font(R.font.romi_rounded_regular, FontWeight.Normal),
+    Font(R.font.romi_rounded_medium, FontWeight.Medium),
+    // SemiBold 档沿用 Bold 文件，保证 titleLarge/titleMedium 的层级更明确。
+    Font(R.font.romi_rounded_bold, FontWeight.SemiBold),
+    Font(R.font.romi_rounded_bold, FontWeight.Bold),
+)
+
 internal val AppTypography = Typography().run {
     copy(
+        displayLarge = displayLarge.copy(fontFamily = RomiRoundedFontFamily),
+        displayMedium = displayMedium.copy(fontFamily = RomiRoundedFontFamily),
+        displaySmall = displaySmall.copy(fontFamily = RomiRoundedFontFamily),
+        headlineLarge = headlineLarge.copy(fontFamily = RomiRoundedFontFamily),
+        headlineMedium = headlineMedium.copy(fontFamily = RomiRoundedFontFamily),
         headlineSmall = headlineSmall.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 28.sp,
             lineHeight = 34.sp,
             fontWeight = FontWeight.Bold,
         ),
         titleLarge = titleLarge.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 22.sp,
             lineHeight = 28.sp,
             fontWeight = FontWeight.SemiBold,
         ),
         titleMedium = titleMedium.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 16.sp,
             lineHeight = 22.sp,
             fontWeight = FontWeight.SemiBold,
         ),
         titleSmall = titleSmall.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Medium,
         ),
         bodyLarge = bodyLarge.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 16.sp,
             lineHeight = 22.sp,
             fontWeight = FontWeight.Normal,
         ),
         bodyMedium = bodyMedium.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Normal,
         ),
         bodySmall = bodySmall.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Normal,
         ),
         labelLarge = labelLarge.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 14.sp,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
         ),
         labelMedium = labelMedium.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
         ),
         labelSmall = labelSmall.copy(
+            fontFamily = RomiRoundedFontFamily,
             fontSize = 11.sp,
             lineHeight = 14.sp,
             fontWeight = FontWeight.Medium,
