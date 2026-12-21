@@ -58,7 +58,8 @@ import androidx.compose.ui.util.fastMap
 import coil3.asDrawable
 import coil3.imageLoader
 import coil3.request.ImageRequest
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
@@ -75,7 +76,7 @@ import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.presentation.theme.colorscheme.CoverColorExtractor
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaTranslationViewModel
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -394,10 +395,12 @@ private fun MangaScreenSmallImpl(
 ) {
     val chapterListState = rememberLazyListState()
 
-    // Fork V4.7 (4.6.34): detail page owns its HazeState (PreferenceScaffold
-    // pattern) — the chapter list below is the blur source, the toolbar above
-    // goes glass once it has faded in (see MangaToolbar).
-    val hazeState = rememberGlassHazeState()
+    // 4.7.73：详情页迁 Kyant 单引擎——列表内容录入独立 backdrop，
+    // 顶栏在 topBar 槽（记录层外）用同一份 backdrop 真采样，与主页一致。
+    val glassBackdrop = rememberLayerBackdrop {
+        drawRect(MaterialTheme.colorScheme.surface)
+        drawContent()
+    }
 
     // V4.4 修复：hero 折叠只用透明度淡出，不再固定高度。
     // 固定 200.dp 会挤压长标题（封面 + 两行大标题 + 作者实际超过 200dp），
@@ -441,6 +444,7 @@ private fun MangaScreenSmallImpl(
                 if (!isFirstItemVisible || isFirstItemScrolled) 1f else 0f,
                 label = "Top Bar Background",
             )
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
             MangaToolbar(
                 title = state.manga.title,
                 hasFilters = state.filterActive,
@@ -461,8 +465,9 @@ private fun MangaScreenSmallImpl(
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { backgroundAlpha },
-                hazeState = hazeState,
+                hazeState = null,
             )
+            }
         },
         bottomBar = {
             SharedMangaBottomActionMenu(
@@ -524,7 +529,7 @@ private fun MangaScreenSmallImpl(
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight().hazeSource(hazeState),
+                    modifier = Modifier.fillMaxHeight().layerBackdrop(glassBackdrop),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
@@ -728,9 +733,11 @@ fun MangaScreenLargeImpl(
 
     val chapterListState = rememberLazyListState()
 
-    // Fork V4.7 (4.6.34): tablet detail page owns its HazeState too; the
-    // tablet toolbar is always opaque (backgroundAlpha 1f), so glass applies.
-    val hazeState = rememberGlassHazeState()
+    // 4.7.73：平板详情页同样迁 Kyant，内容区录进独立 backdrop。
+    val glassBackdrop = rememberLayerBackdrop {
+        drawRect(MaterialTheme.colorScheme.surface)
+        drawContent()
+    }
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
@@ -738,6 +745,7 @@ fun MangaScreenLargeImpl(
 
     Scaffold(
         topBar = {
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
@@ -759,8 +767,9 @@ fun MangaScreenLargeImpl(
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { 1f },
                 backgroundAlphaProvider = { 1f },
-                hazeState = hazeState,
+                hazeState = null,
             )
+            }
         },
         bottomBar = {
             // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
@@ -824,7 +833,7 @@ fun MangaScreenLargeImpl(
                 modifier = Modifier.padding(
                     start = contentPadding.calculateStartPadding(layoutDirection),
                     end = contentPadding.calculateEndPadding(layoutDirection),
-                ).hazeSource(hazeState),
+                ).layerBackdrop(glassBackdrop),
                 startContent = {
                     Column(
                         modifier = Modifier

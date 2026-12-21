@@ -110,6 +110,12 @@ data object SettingsAppearanceScreen : SearchableSettings {
                     // 4.7.71：纯黑偏好可观察，TachiyomiTheme 会就地重组，无需重建 Activity。
                     onValueChanged = { true },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.reduceGlassEffects,
+                    title = stringResource(MR.strings.romi_reduce_glass_title),
+                    subtitle = stringResource(MR.strings.romi_reduce_glass_summary),
+                    onValueChanged = { true },
+                ),
             ),
         )
     }

@@ -192,6 +192,8 @@ fun AppBar(
     // p71：搜索展开时右侧不套胶囊（给输入框留宽），
     // SearchToolbar 传 searchQuery == null。
     glassCapsuleActions: Boolean = true,
+    // 4.7.73：详情页顶栏在 hero 未滚动时需保持透明，由调用方按背景 alpha 门控玻璃。
+    glassEnabled: Boolean = true,
 ) {
     // Fork V4.7: glass top bar. The state may come from the explicit hazeState
     // parameter (secondary pages) or LocalGlassHazeState (legacy provider; p75
@@ -210,6 +212,7 @@ fun AppBar(
     val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
     val hasGlass = glassBackdrop != null || effectiveHazeState != null
+    val effectiveGlassEnabled = glassEnabled || isActionMode
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Column(
         modifier = modifier.then(
@@ -217,16 +220,16 @@ fun AppBar(
                 // p75 顶栏单引擎：显式 hazeState（二级页自建）保持旧 Haze 路；
                 // 主页只 provide Kyant contentBackdrop，走 Kyant。若有遗留
                 // LocalGlassHazeState 残留也不抢 Kyant 分支，避免双引擎采样。
-                hazeState != null -> Modifier.glassTopBar(
+                hazeState != null && effectiveGlassEnabled -> Modifier.glassTopBar(
                     hazeState,
                     tint = surfaceColor,
                 )
-                glassBackdrop != null -> Modifier.glassTopBar(
+                glassBackdrop != null && effectiveGlassEnabled -> Modifier.glassTopBar(
                     glassBackdrop,
                     tint = surfaceColor,
                     isLightTheme = isLightTheme,
                 )
-                effectiveHazeState != null ->
+                effectiveHazeState != null && effectiveGlassEnabled ->
                     Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)
             },
@@ -256,7 +259,7 @@ fun AppBar(
                 // topBar 槽记录层外采同一 backdrop；无玻璃的
                 // 屏（详情/图源未迁）保持原样不套胶囊。高 48
                 // 与触摸区同高，尺寸适合岚漫不照搬相册。
-                if (glassBackdrop != null && glassCapsuleActions) {
+                if (glassBackdrop != null && glassCapsuleActions && effectiveGlassEnabled) {
                     // p72c：胶囊玻璃单独一层并录进 capsuleBackdrop；
                     // 胶囊内按钮气泡采 content + 胶囊玻璃，与底栏
                     // 指示器的 combinedBackdrop 同构（单 Kyant 引擎，

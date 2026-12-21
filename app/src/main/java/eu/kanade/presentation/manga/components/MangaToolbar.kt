@@ -176,5 +176,9 @@ fun MangaToolbar(
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
         hazeState = if (toolbarBackgroundAlpha > 0.5f) hazeState else null,
+        // 4.7.73：详情页迁 Kyant 后，顶部 hero 未滚动时不启用玻璃（保持透明）。
+        glassEnabled = toolbarBackgroundAlpha > 0.5f,
+        // 详情页动作项多（下载/筛选/溢出），不套主页式玻璃胶囊，避免顶栏过挤。
+        glassCapsuleActions = false,
     )
 }

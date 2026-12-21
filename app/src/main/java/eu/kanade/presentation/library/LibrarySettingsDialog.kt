@@ -1,20 +1,30 @@
 package eu.kanade.presentation.library
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.GlassTokens
+import kotlinx.coroutines.launch
 import eu.kanade.presentation.components.RomiChip
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
@@ -29,6 +39,7 @@ import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.components.BaseSortItem
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
@@ -74,6 +85,59 @@ fun LibrarySettingsDialog(
                     viewModel = viewModel,
                     isDisplayModeEnabled = isDisplayModeEnabled,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 4.7.73：书架筛选同窗 overlay 内容（不套独立 Dialog 窗口）。
+ * 由 LibraryTab 通过 GlassDialogHost 挂到 HomeScreen 根层，真采样 contentBackdrop。
+ */
+@Composable
+fun LibrarySettingsOverlayContent(
+    viewModel: LibrarySettingsViewModel,
+    category: Category?,
+    isDisplayModeEnabled: Boolean = true,
+) {
+    val tabTitles = listOf(
+        stringResource(MR.strings.action_filter),
+        stringResource(MR.strings.action_sort),
+        stringResource(MR.strings.action_display),
+    )
+    val pagerState = rememberPagerState { tabTitles.size }
+    val scope = rememberCoroutineScope()
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    Column {
+        PrimaryTabRow(
+            selectedTabIndex = pagerState.currentPage,
+            containerColor = Color.Transparent,
+            contentColor = if (isLight) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark,
+        ) {
+            tabTitles.forEachIndexed { index, tab ->
+                Tab(
+                    selected = pagerState.currentPage == index,
+                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    text = { TabText(text = tab) },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        HorizontalPager(
+            state = pagerState,
+            verticalAlignment = androidx.compose.ui.Alignment.Top,
+            modifier = Modifier.animateContentSize(),
+        ) { page ->
+            Column(
+                modifier = Modifier
+                    .padding(vertical = TabbedDialogPaddings.Vertical)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                when (page) {
+                    0 -> FilterPage(viewModel = viewModel)
+                    1 -> SortPage(category = category, viewModel = viewModel)
+                    2 -> DisplayPage(viewModel = viewModel, isDisplayModeEnabled = isDisplayModeEnabled)
+                }
             }
         }
     }

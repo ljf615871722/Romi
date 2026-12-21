@@ -1217,4 +1217,6 @@
     <string name="romi_retranslate">Translate again</string>
     <string name="romi_pretranslate_chapter">Pre-translate chapter</string>
     <string name="romi_cancel_pretranslate">Cancel pre-translation</string>
+    <string name="romi_reduce_glass_title">Reduce liquid glass effects</string>
+    <string name="romi_reduce_glass_summary">Disable real-time blur and refraction, use static frosted surfaces to save GPU</string>
 </resources>

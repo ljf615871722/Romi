@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
+import eu.kanade.presentation.library.LibrarySettingsOverlayContent
 import eu.kanade.presentation.library.components.AuthorGridContent
 import eu.kanade.presentation.library.components.CategoryPickerEntry
 import eu.kanade.presentation.library.components.CategoryPickerSheet
@@ -65,6 +67,7 @@ import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
 import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
+import eu.kanade.tachiyomi.ui.home.LocalGlassDialogHost
 import eu.kanade.tachiyomi.ui.home.glassContentBackdrop
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TabEvent
@@ -105,6 +108,7 @@ fun LibraryTab() {
     val resultBus = LocalResultEventBus.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val glassDialogHost = LocalGlassDialogHost.current
 
     val viewModel = metroViewModel<LibraryViewModel>()
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
@@ -476,8 +480,36 @@ fun LibraryTab() {
     }
 
     val onDismissRequest = viewModel::closeDialog
+    // 4.7.73：书架筛选试点同窗 overlay 真玻璃（挂在 HomeScreen 根层、记录层外）。
+    // 无宿主时（预览/独立复用）回落原 Dialog 雾面实现。
+    DisposableEffect(glassDialogHost) {
+        onDispose { glassDialogHost?.hide() }
+    }
+    val settingsOverlayContent: @Composable () -> Unit = {
+        LibrarySettingsOverlayContent(
+            viewModel = settingsViewModel,
+            category = state.activeCategory,
+            isDisplayModeEnabled = !isAuthorGridView && !isSingleColumnView,
+        )
+    }
+    LaunchedEffect(
+        state.dialog,
+        glassDialogHost,
+        state.activeCategory,
+        isAuthorGridView,
+        isSingleColumnView,
+    ) {
+        if (glassDialogHost == null) return@LaunchedEffect
+        when (state.dialog) {
+            is LibraryViewModel.Dialog.SettingsSheet -> glassDialogHost.show(
+                onDismiss = { viewModel.closeDialog() },
+                content = settingsOverlayContent,
+            )
+            else -> glassDialogHost.hide()
+        }
+    }
     when (val dialog = state.dialog) {
-        is LibraryViewModel.Dialog.SettingsSheet -> run {
+        is LibraryViewModel.Dialog.SettingsSheet -> if (glassDialogHost == null) {
             LibrarySettingsDialog(
                 onDismissRequest = onDismissRequest,
                 viewModel = settingsViewModel,

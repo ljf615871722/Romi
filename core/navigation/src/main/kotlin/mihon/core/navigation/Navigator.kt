@@ -91,10 +91,12 @@ fun rememberNavigator(root: NavKey): Navigator {
     return remember(backStack) { Navigator(backStack) }
 }
 
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun NavigatorDisplay(
     navigator: Navigator,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: androidx.compose.animation.SharedTransitionScope? = null,
     entryDecorators: List<NavEntryDecorator<NavKey>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     sceneStrategies: List<SceneStrategy<NavKey>> = listOf(SinglePaneSceneStrategy()),
     sizeTransform: SizeTransform? = null,
@@ -125,6 +127,7 @@ fun NavigatorDisplay(
         entries = entries,
         modifier = modifier,
         onBack = { navigator.pop() },
+        sharedTransitionScope = sharedTransitionScope,
         sceneStrategies = sceneStrategies,
         sizeTransform = sizeTransform,
         transitionSpec = transitionSpec,

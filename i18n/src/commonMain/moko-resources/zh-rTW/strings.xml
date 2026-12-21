@@ -978,4 +978,6 @@
     <string name="romi_retranslate">重新翻譯</string>
     <string name="romi_pretranslate_chapter">預譯本章</string>
     <string name="romi_cancel_pretranslate">取消預譯</string>
+    <string name="romi_reduce_glass_title">減弱液態玻璃效果</string>
+    <string name="romi_reduce_glass_summary">關閉即時模糊與折射，改用靜態磨砂表面，降低 GPU 佔用</string>
 </resources>

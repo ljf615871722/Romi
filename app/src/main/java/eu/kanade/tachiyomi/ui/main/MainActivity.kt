@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package eu.kanade.tachiyomi.ui.main
 
 import android.animation.ValueAnimator
@@ -129,6 +131,9 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import eu.kanade.presentation.theme.isRomiTwoPane
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import eu.kanade.presentation.util.LocalRomiSharedTransitionScope
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
@@ -146,6 +151,7 @@ import kotlin.time.Instant
 import kotlin.time.TimeSource
 import kotlin.time.times
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 class MainActivity : BaseActivity() {
 
     private val graph: AppGraph by lazy { metroGraph() }
@@ -290,11 +296,15 @@ class MainActivity : BaseActivity() {
                     },
                     contentWindowInsets = scaffoldInsets,
                 ) { contentPadding ->
+                    // 4.7.73：书架封面 → 详情封面共享元素容器。
+                    SharedTransitionLayout {
+                    CompositionLocalProvider(LocalRomiSharedTransitionScope provides this@SharedTransitionLayout) {
                     // Consume insets already used by app state banners
                     Box {
                         val slideDistance = rememberSlideDistance()
                         NavigatorDisplay(
                             navigator = navigator,
+                            sharedTransitionScope = this@SharedTransitionLayout,
                             sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
                             transitionSpec = { materialSharedAxisX(forward = true, slideDistance = slideDistance) },
                             popTransitionSpec = { materialSharedAxisX(forward = false, slideDistance = slideDistance) },
@@ -325,6 +335,8 @@ class MainActivity : BaseActivity() {
                                     .background(MaterialTheme.colorScheme.surfaceContainer),
                             )
                         }
+                    }
+                    }
                     }
                 }
 

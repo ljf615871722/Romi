@@ -327,6 +327,8 @@ fun HomeScreen() {
     }
     // p65 菜单 overlay 宿主：根层渲染、记录层外采 contentBackdrop。
     val glassMenuHost = rememberGlassMenuHost()
+    // 4.7.73：同窗弹窗 overlay 宿主（书架筛选试点），同样挂根层记录层外。
+    val glassDialogHost = rememberGlassDialogHost()
 
     if (tabletUi) {
         // 4.7.72：平板导航改为品牌化实色 rail（奶油底 + 雾玫瑰选中胶囊 + 品牌图标），
@@ -440,10 +442,12 @@ fun HomeScreen() {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
                     LocalGlassMenuHost provides glassMenuHost,
+                    LocalGlassDialogHost provides glassDialogHost,
                 ) {
                     tabContent()
                 }
                 GlassMenuOverlay(glassMenuHost, contentBackdrop)
+                GlassDialogOverlay(glassDialogHost, contentBackdrop)
             }
         }
     } else {
@@ -483,6 +487,7 @@ fun HomeScreen() {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
                     LocalGlassMenuHost provides glassMenuHost,
+                    LocalGlassDialogHost provides glassDialogHost,
                 ) {
                     tabContent()
                 }
@@ -516,6 +521,7 @@ fun HomeScreen() {
             }
             // p65 菜单 overlay 在根层最上（底栏之上、记录层外）。
             GlassMenuOverlay(glassMenuHost, contentBackdrop)
+            GlassDialogOverlay(glassDialogHost, contentBackdrop)
         }
     }
     ResultEffect<TabEvent> { event ->

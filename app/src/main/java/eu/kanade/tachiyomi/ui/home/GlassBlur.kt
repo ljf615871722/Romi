@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,6 +88,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.presentation.theme.rememberRomiTwoPane
 
 /**
  * Fork (personal use, V3/V3.4): real backdrop blur + liquid glass for the bottom bar.
@@ -171,8 +173,17 @@ fun GlassTopBarBackdrop(content: @Composable () -> Unit) {
  * 极端封面（纯黑/纯白）下标题对比度 ≥4.5（verify 镜像测算）。
  * SDK < 33 无 RuntimeShader：静态半透明面（同底栏降级口径）。
  */
+/**
+ * 4.7.73：设置里的「减弱液态玻璃效果」开关。
+ * 开启后所有 Kyant/Haze 实时玻璃统一走静态磨砂降级，省 GPU、防低端机掉帧。
+ */
+object RomiGlassPerformance {
+    var reduceEffects by mutableStateOf(false)
+}
+
 internal fun areGlassAnimationsEnabled(): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+    !RomiGlassPerformance.reduceEffects &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled())
 
 fun Modifier.glassTopBar(
     backdrop: Backdrop,
@@ -493,6 +504,90 @@ val LocalGlassMenuHost: ProvidableCompositionLocal<GlassMenuHostState?> =
 
 @Composable
 fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState() }
+
+/**
+ * 4.7.73：通用同窗弹窗 overlay 宿主（试点：书架筛选）。
+ * 与菜单同构——挂 HomeScreen 根层（记录层外），直接采 contentBackdrop，
+ * 单 Kyant 引擎真模糊/折射，不再走独立 Dialog 窗口的静态雾面降级。
+ * 防自采样：content 在记录层内只调用 host.show；overlay 永远渲染在记录层外。
+ */
+class GlassDialogHostState {
+    var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+        private set
+    var onDismiss by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun show(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        this.onDismiss = onDismiss
+        this.content = content
+    }
+
+    fun hide() {
+        content = null
+        onDismiss = null
+    }
+}
+
+val LocalGlassDialogHost: ProvidableCompositionLocal<GlassDialogHostState?> =
+    compositionLocalOf { null }
+
+@Composable
+fun rememberGlassDialogHost(): GlassDialogHostState = remember { GlassDialogHostState() }
+
+/** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
+@Composable
+fun GlassDialogOverlay(
+    host: GlassDialogHostState,
+    backdrop: Backdrop,
+) {
+    val content = host.content ?: return
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isTabletUi = rememberRomiTwoPane()
+    BackHandler { host.onDismiss?.invoke() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (isLightTheme) 0.28f else 0.42f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { host.onDismiss?.invoke() },
+        )
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = if (isTabletUi) Alignment.Center else Alignment.BottomCenter,
+        ) {
+            val sheetShape = if (isTabletUi) {
+                RoundedCornerShape(GlassTokens.DialogCornerRadius)
+            } else {
+                RoundedCornerShape(
+                    topStart = GlassTokens.DialogCornerRadius,
+                    topEnd = GlassTokens.DialogCornerRadius,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .then(if (isTabletUi) Modifier.padding(16.dp) else Modifier)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .glassDialogSurface(
+                        backdrop = backdrop,
+                        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        isLightTheme = isLightTheme,
+                        shape = sheetShape,
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                content()
+            }
+        }
+    }
+}
 
 
 /**

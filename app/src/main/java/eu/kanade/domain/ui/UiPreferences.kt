@@ -61,6 +61,9 @@ class UiPreferences(
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
+    // 4.7.73：性能开关——关闭实时玻璃模糊/折射，改用静态磨砂面，降低 GPU 占用。
+    val reduceGlassEffects: Preference<Boolean> = preferenceStore.getBoolean("pref_reduce_glass_effects_key", false)
+
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")

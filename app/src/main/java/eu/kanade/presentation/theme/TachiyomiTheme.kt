@@ -1,6 +1,8 @@
 package eu.kanade.presentation.theme
 
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -10,8 +12,11 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.ui.home.RomiGlassPerformance
 import tachiyomi.presentation.core.util.collectAsState
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
@@ -38,6 +43,7 @@ fun TachiyomiTheme(
     BaseTachiyomiTheme(
         appTheme = appTheme ?: uiPreferences.appTheme.collectAsState().value,
         isAmoled = amoled ?: uiPreferences.themeDarkAmoled.collectAsState().value,
+        reduceGlassEffects = uiPreferences.reduceGlassEffects.collectAsState().value,
         content = content,
     )
 }
@@ -47,17 +53,20 @@ fun TachiyomiPreviewTheme(
     appTheme: AppTheme = AppTheme.DEFAULT,
     isAmoled: Boolean = false,
     content: @Composable () -> Unit,
-) = BaseTachiyomiTheme(appTheme, isAmoled, content)
+) = BaseTachiyomiTheme(appTheme, isAmoled, false, content)
 
 @Composable
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
+    reduceGlassEffects: Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
-    val colorScheme = remember(appTheme, isDark, isAmoled) {
+    // 4.7.73：性能开关同步到全局玻璃降级开关。
+    SideEffect { RomiGlassPerformance.reduceEffects = reduceGlassEffects }
+    val targetColorScheme = remember(appTheme, isDark, isAmoled) {
         getThemeColorScheme(
             context = context,
             appTheme = appTheme,
@@ -65,6 +74,8 @@ private fun BaseTachiyomiTheme(
             isAmoled = isAmoled,
         )
     }
+    // 4.7.73：主题/纯黑切换时 300ms 颜色过渡，避免整屏瞬间跳色。
+    val colorScheme = animateRomiColorScheme(targetColorScheme)
     // 岚漫规范 v1 §5：全局轻雾玫瑰按压反馈，替代 Foundation/Material 默认灰 ripple。
     val pressColor = colorScheme.primary.copy(alpha = RomiTokens.PressAlpha)
     val indication = remember(pressColor) { RosePressIndication(pressColor) }
@@ -83,6 +94,85 @@ private fun BaseTachiyomiTheme(
             content()
         }
     }
+}
+
+@Composable
+private fun animateRomiColorScheme(target: ColorScheme): ColorScheme {
+    val spec = tween(durationMillis = RomiTokens.Motion.EmphasizedMs)
+    val primary by animateColorAsState(target.primary, spec, label = "theme_primary")
+    val onPrimary by animateColorAsState(target.onPrimary, spec, label = "theme_onPrimary")
+    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "theme_primaryContainer")
+    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec, label = "theme_onPrimaryContainer")
+    val inversePrimary by animateColorAsState(target.inversePrimary, spec, label = "theme_inversePrimary")
+    val secondary by animateColorAsState(target.secondary, spec, label = "theme_secondary")
+    val onSecondary by animateColorAsState(target.onSecondary, spec, label = "theme_onSecondary")
+    val secondaryContainer by animateColorAsState(target.secondaryContainer, spec, label = "theme_secondaryContainer")
+    val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec, label = "theme_onSecondaryContainer")
+    val tertiary by animateColorAsState(target.tertiary, spec, label = "theme_tertiary")
+    val onTertiary by animateColorAsState(target.onTertiary, spec, label = "theme_onTertiary")
+    val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec, label = "theme_tertiaryContainer")
+    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec, label = "theme_onTertiaryContainer")
+    val background by animateColorAsState(target.background, spec, label = "theme_background")
+    val onBackground by animateColorAsState(target.onBackground, spec, label = "theme_onBackground")
+    val surface by animateColorAsState(target.surface, spec, label = "theme_surface")
+    val onSurface by animateColorAsState(target.onSurface, spec, label = "theme_onSurface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "theme_surfaceVariant")
+    val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, spec, label = "theme_onSurfaceVariant")
+    val surfaceTint by animateColorAsState(target.surfaceTint, spec, label = "theme_surfaceTint")
+    val inverseSurface by animateColorAsState(target.inverseSurface, spec, label = "theme_inverseSurface")
+    val inverseOnSurface by animateColorAsState(target.inverseOnSurface, spec, label = "theme_inverseOnSurface")
+    val error by animateColorAsState(target.error, spec, label = "theme_error")
+    val onError by animateColorAsState(target.onError, spec, label = "theme_onError")
+    val errorContainer by animateColorAsState(target.errorContainer, spec, label = "theme_errorContainer")
+    val onErrorContainer by animateColorAsState(target.onErrorContainer, spec, label = "theme_onErrorContainer")
+    val outline by animateColorAsState(target.outline, spec, label = "theme_outline")
+    val outlineVariant by animateColorAsState(target.outlineVariant, spec, label = "theme_outlineVariant")
+    val scrim by animateColorAsState(target.scrim, spec, label = "theme_scrim")
+    val surfaceBright by animateColorAsState(target.surfaceBright, spec, label = "theme_surfaceBright")
+    val surfaceContainer by animateColorAsState(target.surfaceContainer, spec, label = "theme_surfaceContainer")
+    val surfaceContainerHigh by animateColorAsState(target.surfaceContainerHigh, spec, label = "theme_surfaceContainerHigh")
+    val surfaceContainerHighest by animateColorAsState(target.surfaceContainerHighest, spec, label = "theme_surfaceContainerHighest")
+    val surfaceContainerLow by animateColorAsState(target.surfaceContainerLow, spec, label = "theme_surfaceContainerLow")
+    val surfaceContainerLowest by animateColorAsState(target.surfaceContainerLowest, spec, label = "theme_surfaceContainerLowest")
+    val surfaceDim by animateColorAsState(target.surfaceDim, spec, label = "theme_surfaceDim")
+    return target.copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = inversePrimary,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        onTertiary = onTertiary,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = surfaceTint,
+        inverseSurface = inverseSurface,
+        inverseOnSurface = inverseOnSurface,
+        error = error,
+        onError = onError,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        scrim = scrim,
+        surfaceBright = surfaceBright,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceDim = surfaceDim,
+    )
 }
 
 private fun getThemeColorScheme(
