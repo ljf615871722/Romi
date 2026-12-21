@@ -33,7 +33,7 @@ fun GlobalSearchScreen(
     }
 
     if (showSingleLoadingScreen) {
-        LoadingScreen()
+        LoadingScreen(skeleton = true)
 
         LaunchedEffect(state.items) {
             when (val result = state.items.values.singleOrNull()) {

@@ -11,6 +11,8 @@
 7. 禁止静态仿玻璃 roseLiquidGlass / RoseGlass* 令牌（Boss 2026-12-15 21:09 否决）：
    玻璃只认真采样（记录层外 Kyant backdrop），内容层内按钮一律实色。
 8. 禁止 Modifier.shadow(...) 投影（4.7.71 起：实色表面 + 细描边，不用灰影）。
+9. 禁止业务组件直接写 Color.White / Color.Black（玻璃高光/阅读器/主题底层白名单除外），改用主题色或 RomiTokens。
+10. 禁止业务组件硬编码 RoundedCornerShape(N.dp)（N>=4），统一走 RomiTokens.Radius.* 形状令牌。
 
 用法：python3 scripts/romi_design_check.py
 """
@@ -28,6 +30,20 @@ THEME_DIR = APP_KT / "eu" / "kanade" / "presentation" / "theme"
 # - CategoryHopper：分组跳转条拖拽浮起
 # - ReaderActivity：阅读器既有面板层级
 ELEVATION_ALLOWLIST = {"CategoryHopper.kt", "ReaderActivity.kt"}
+
+# 允许写 Color.White / Color.Black 的底层白名单：
+# - 玻璃高光/边缘光/菜单气泡物理效果（GlassBlur / LiquidBottomTabs / AppBar / InteractiveHighlight）
+# - 雾面弹窗玻璃 rim 与封面角标压暗（RomiDialog / AdaptiveSheet / CommonMangaItem / TranslatedPageOverlay）
+COLOR_LITERAL_ALLOWLIST = {
+    "GlassBlur.kt",
+    "LiquidBottomTabs.kt",
+    "AppBar.kt",
+    "InteractiveHighlight.kt",
+    "RomiDialog.kt",
+    "AdaptiveSheet.kt",
+    "CommonMangaItem.kt",
+    "TranslatedPageOverlay.kt",
+}
 
 violations: list[str] = []
 
@@ -101,6 +117,25 @@ def check_rules() -> None:
         for lineno, line in enumerate(code_lines, 1):
             if re.search(r"\.shadow\s*\(", line):
                 violations.append(f"{rel}:{lineno}: 禁止 Modifier.shadow 投影，改用实色表面 + 细描边")
+
+        # 9. Color.White / Color.Black 白名单（4.7.72）
+        if (
+            THEME_DIR not in path.parents
+            and "reader" not in path.parts
+            and path.name not in COLOR_LITERAL_ALLOWLIST
+        ):
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\bColor\.(?:White|Black)\b", line):
+                    violations.append(
+                        f"{rel}:{lineno}: 禁止直接写 Color.White/Black，改用 MaterialTheme.colorScheme 或 RomiTokens"
+                    )
+
+        # 10. RoundedCornerShape literal 圆角 >=4dp（4.7.72）
+        for lineno, line in enumerate(code_lines, 1):
+            if re.search(r"RoundedCornerShape\(\s*(?:[4-9]|[1-9]\d+)(?:\.\d+)?\.dp\s*\)", line):
+                violations.append(
+                    f"{rel}:{lineno}: 禁止硬编码 RoundedCornerShape(N.dp)，改用 RomiTokens.Radius.* 形状令牌"
+                )
 
 
 def rel_luminance(hex6: str) -> float:
@@ -202,7 +237,7 @@ def main() -> int:
         for v in violations:
             print("  - " + v)
         return 1
-    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 投影 / 静态仿玻璃，主题对比度达标")
+    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 投影 / 静态仿玻璃 / 硬编码圆角，主题对比度达标")
     return 0
 
 

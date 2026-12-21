@@ -753,7 +753,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
  */
 fun Modifier.glassBlur(
     hazeState: HazeState,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = eu.kanade.presentation.theme.RomiTokens.Radius.DialogShape,
     tint: Color,
     blurRadius: Dp = 25.dp,
     surfaceAlpha: Float = 0.55f,

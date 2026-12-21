@@ -244,7 +244,7 @@ fun LibraryTab() {
         Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         when {
             state.isLoading -> {
-                LoadingScreen(Modifier.padding(contentPadding))
+                LoadingScreen(Modifier.padding(contentPadding), skeleton = true)
             }
             state.searchQuery.isNullOrEmpty() && state.tagFilter.isNullOrEmpty() &&
                 !state.hasActiveFilters && state.isLibraryEmpty -> {

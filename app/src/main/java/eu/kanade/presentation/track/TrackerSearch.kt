@@ -211,7 +211,7 @@ fun TrackerSearch(
         },
     ) { innerPadding ->
         if (queryResult == null) {
-            LoadingScreen(modifier = Modifier.padding(innerPadding))
+            LoadingScreen(modifier = Modifier.padding(innerPadding), skeleton = true)
         } else {
             val availableTracks = queryResult.getOrNull()
             if (availableTracks != null) {
@@ -262,7 +262,7 @@ private fun SearchResultItem(
     val type = trackSearch.publishing_type.toLowerCase(locale).capitalize(locale)
     val status = trackSearch.publishing_status.toLowerCase(locale).capitalize(locale)
     val description = trackSearch.summary.trim()
-    val shape = RoundedCornerShape(16.dp)
+    val shape = eu.kanade.presentation.theme.RomiTokens.Radius.CardShape
     val borderColor = if (selected) MaterialTheme.colorScheme.outline else Color.Transparent
     var dropDownMenuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

@@ -83,7 +83,7 @@ fun HistoryScreen(
         Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         state.list.let {
             if (it == null) {
-                LoadingScreen(Modifier.padding(contentPadding))
+                LoadingScreen(Modifier.padding(contentPadding), skeleton = true)
             } else if (it.isEmpty()) {
                 val msg = if (!state.searchQuery.isNullOrEmpty()) {
                     MR.strings.no_results_found

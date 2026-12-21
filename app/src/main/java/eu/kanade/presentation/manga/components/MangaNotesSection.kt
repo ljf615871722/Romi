@@ -48,7 +48,7 @@ fun MangaNotesSection(
                     containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(eu.kanade.presentation.theme.RomiTokens.Radius.Label),
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {

@@ -226,7 +226,7 @@ private fun TrackInfoItem(
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(6.dp)),
+                .clip(RoundedCornerShape(eu.kanade.presentation.theme.RomiTokens.Radius.Label)),
         ) {
             Column {
                 Row(modifier = Modifier.height(IntrinsicSize.Min)) {

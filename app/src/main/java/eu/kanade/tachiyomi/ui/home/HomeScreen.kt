@@ -9,14 +9,22 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
@@ -29,6 +37,7 @@ import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
@@ -46,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,6 +64,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -318,20 +329,114 @@ fun HomeScreen() {
     val glassMenuHost = rememberGlassMenuHost()
 
     if (tabletUi) {
-        NavigationSuiteScaffold(
-            navigationSuiteType = NavigationSuiteType.NavigationRail,
-            state = navigationSuiteState,
-            // 4.7.71：平板导航栏改用实色 surfaceContainerLow（品牌底层），
-            // 去掉 surfaceColorAtElevation(3dp) 的灰色抬升，和手机端实色内容层一致。
-            navigationSuiteColors = NavigationSuiteDefaults.colors(
-                navigationRailContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            navigationItemVerticalArrangement = Arrangement.Center,
-            navigationItems = {
-                TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, NavigationSuiteType.NavigationRail) }
-            },
-        ) {
-            Box(modifier = Modifier.fillMaxSize().then(tabEntranceModifier)) {
+        // 4.7.72：平板导航改为品牌化实色 rail（奶油底 + 雾玫瑰选中胶囊 + 品牌图标），
+        // 与手机底栏共享同一套 TABS/角标/重选事件，不再走默认 M3 NavigationRail。
+        Row(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(88.dp)
+                        .navigationBarsPadding()
+                        .padding(vertical = RomiTokens.Spacing.Large),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(RomiTokens.Sizing.TouchTargetMin)
+                            .clip(RomiTokens.Radius.CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CollectionsBookmark,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(RomiTokens.Spacing.Large))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(RomiTokens.Spacing.Small),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TABS.fastForEach { tab ->
+                            val selected = tabNavigator.current == tab
+                            val options = tab.options(selected)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(76.dp)
+                                    .clip(RomiTokens.Radius.CardShape)
+                                    .then(
+                                        if (selected) {
+                                            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable(role = Role.Tab) {
+                                        if (!selected) {
+                                            tabNavigator.replaceAll(tab)
+                                        } else {
+                                            resultEventBus.sendResult(
+                                                resultKey = tab.reselectEventKey,
+                                                result = Unit,
+                                            )
+                                        }
+                                    }
+                                    .padding(vertical = RomiTokens.Spacing.Small),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = options.icon,
+                                        contentDescription = options.title,
+                                        modifier = Modifier.size(24.dp),
+                                        tint = if (selected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                    if (selected) {
+                                        tabBadge(tab)?.let { badge ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 8.dp, y = (-3).dp),
+                                            ) {
+                                                badge()
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(RomiTokens.Spacing.ExtraSmall))
+                                Text(
+                                    text = options.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(tabEntranceModifier),
+            ) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
                     LocalGlassMenuHost provides glassMenuHost,

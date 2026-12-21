@@ -229,7 +229,7 @@ fun MangaActionRow(
     var showFavoriteMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-        shape = RoundedCornerShape(28.dp),
+        shape = RomiTokens.Radius.DialogShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

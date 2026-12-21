@@ -160,7 +160,7 @@ data object SettingsMainScreen : NavKey {
                             modifier = Modifier
                                 .padding(horizontal = 12.dp)
                                 // 岚漫 V4.1：双栏选中卡片用 medium 16dp 圆角
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(eu.kanade.presentation.theme.RomiTokens.Radius.CardShape)
                                 .then(
                                     if (selected) {
                                         // 岚漫 V4.1：平铺卡 + 淡描边替代厚重色块

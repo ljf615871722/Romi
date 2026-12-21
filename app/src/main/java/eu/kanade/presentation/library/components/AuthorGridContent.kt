@@ -81,14 +81,14 @@ fun AuthorGridContent(
                     MangaCover.Square(
                         data = entry.cover,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = eu.kanade.presentation.theme.RomiTokens.Radius.CoverShape,
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(eu.kanade.presentation.theme.RomiTokens.Radius.CoverShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

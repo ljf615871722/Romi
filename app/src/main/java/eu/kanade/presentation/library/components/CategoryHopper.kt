@@ -138,7 +138,7 @@ fun CategoryHopper(
         } else {
             // 展开态：原完整胶囊，仍在侧边，不向屏幕中央延伸。
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = eu.kanade.presentation.theme.RomiTokens.Radius.DialogShape,
                 color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
                 shadowElevation = 6.dp,
                 tonalElevation = 2.dp,

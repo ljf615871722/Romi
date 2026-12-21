@@ -60,7 +60,7 @@ fun TrackStatusSelector(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(eu.kanade.presentation.theme.RomiTokens.Radius.Label))
                                 .selectable(
                                     selected = isSelected,
                                     onClick = { onSelectionChange(key) },

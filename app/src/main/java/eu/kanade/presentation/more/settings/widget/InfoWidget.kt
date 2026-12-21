@@ -31,7 +31,7 @@ internal fun InfoWidget(text: String) {
                 vertical = MaterialTheme.padding.medium,
             )
             // 岚漫 V4.1：信息提示用 surfaceContainerLow 平铺卡 + 淡描边，无厚重投影
-            .clip(RoundedCornerShape(16.dp))
+            .clip(eu.kanade.presentation.theme.RomiTokens.Radius.CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(
                 horizontal = MaterialTheme.padding.medium,

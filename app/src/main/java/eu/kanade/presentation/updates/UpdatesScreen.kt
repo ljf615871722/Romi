@@ -121,7 +121,7 @@ fun UpdateScreen(
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize().glassContentBackdrop()) {
         when {
-            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding), skeleton = true)
             else -> {
                 var isRefreshing by remember { mutableStateOf(false) }
 

@@ -467,7 +467,7 @@ private fun CategoryDialogScrollbar(
                 .offset { IntOffset(0, thumbOffsetPx.roundToInt()) }
                 .background(
                     color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(2.dp),
+                    shape = eu.kanade.presentation.theme.RomiTokens.Radius.PillShape,
                 ),
         )
     }

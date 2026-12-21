@@ -460,7 +460,7 @@ class ReaderActivity : BaseActivity() {
                     // 完整原因展开在条内滚动看。
                     var showErrorDetail by remember(detail) { mutableStateOf(false) }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RomiTokens.Radius.CardShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         tonalElevation = 6.dp,
                         shadowElevation = 6.dp,

@@ -384,7 +384,7 @@ private fun KeywordChip(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(eu.kanade.presentation.theme.RomiTokens.Radius.Input),
         color = if (rule.exact) colors.primary else colors.surfaceVariant,
         border = BorderStroke(
             1.dp,

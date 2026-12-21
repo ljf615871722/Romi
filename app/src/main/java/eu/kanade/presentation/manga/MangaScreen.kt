@@ -997,6 +997,8 @@ private fun LazyListScope.sharedChapterItems(
     ) { item ->
         val haptic = LocalHapticFeedback.current
 
+        // 4.7.72：章节排序/筛选/删除变化时行位置平滑过渡。
+        Box(modifier = Modifier.animateItem()) {
         when (item) {
             is ChapterList.MissingCount -> {
                 MissingChapterCountListItem(count = item.count)
@@ -1051,6 +1053,7 @@ private fun LazyListScope.sharedChapterItems(
                     },
                 )
             }
+        }
         }
     }
 }

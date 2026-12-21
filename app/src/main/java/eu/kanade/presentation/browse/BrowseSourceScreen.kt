@@ -79,7 +79,7 @@ fun BrowseSourceContent(
     }
 
     if (mangaList.itemCount == 0 && mangaList.loadState.refresh is LoadState.Loading) {
-        LoadingScreen(Modifier.padding(contentPadding))
+        LoadingScreen(Modifier.padding(contentPadding), skeleton = true)
         return
     }
 

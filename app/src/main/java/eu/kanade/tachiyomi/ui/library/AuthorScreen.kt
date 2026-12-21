@@ -52,7 +52,7 @@ fun AuthorScreen(author: String) {
         },
     ) { contentPadding ->
         if (state.isLoading) {
-            LoadingScreen(Modifier.padding(contentPadding))
+            LoadingScreen(Modifier.padding(contentPadding), skeleton = true)
             return@Scaffold
         }
         if (state.works.isEmpty()) {
