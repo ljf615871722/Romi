@@ -52,6 +52,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.tachiyomi.data.coil.ImageDecoder
 import eu.kanade.tachiyomi.data.coil.newDecoder
@@ -282,17 +283,18 @@ fun MangaCoverDialog(
 
 @Composable
 private fun ActionsPill(content: @Composable () -> Unit) {
-    // 墨卷：动作条由胶囊改为方角平铺，底色取 surface，发丝线描边
+    // 岚漫设计系统 v2：动作条 = 实色卡片 16dp 圆角 + 发丝描边
     Row(
         modifier = Modifier
-            .clip(MaterialTheme.shapes.large)
+            .clip(RomiTokens.Radius.CardShape)
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    width = RomiTokens.Border.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                        .copy(alpha = RomiTokens.Border.OutlineAlpha),
                 ),
-                shape = MaterialTheme.shapes.large,
+                shape = RomiTokens.Radius.CardShape,
             ),
     ) {
         content()

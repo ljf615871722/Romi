@@ -3,6 +3,7 @@ package eu.kanade.presentation.library.components
 import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.library.LibraryGroupLayout
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.coroutines.delay
@@ -329,8 +331,12 @@ private fun SectionSnapScroller(
         // 分组名气泡：只在拖动时出现，贴在滑块左侧、与滑块同高（48dp）对齐。
         if (isDragging) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RomiTokens.Radius.CardShape,
+                border = BorderStroke(
+                    width = RomiTokens.Border.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset { IntOffset(0, thumbOffsetY.roundToInt()) }
@@ -353,9 +359,9 @@ private fun SectionSnapScroller(
             }
         }
 
-        // 滑块：28dp 宽的点击区（VerticalFastScroller 同款），中间 12dp 主色圆头；
+        // 滑块：44dp 宽点击区（触控下限），中间 12dp 主色圆头；
         // 只有滑块可见时才能拖（淡出后先滑列表让它出现，跟现有滚动条一致）。
-        // 拖动修饰符挂在外层 28dp 点击区上（不是 12dp 的色条），手指好抓。
+        // 拖动修饰符挂在外层 44dp 点击区上（不是 12dp 的色条），手指好抓。
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -396,7 +402,7 @@ private fun SectionSnapScroller(
 
 private val ThumbLength = 48.dp
 private val ThumbThickness = 12.dp
-private val ThumbHitWidth = 28.dp
+private val ThumbHitWidth = RomiTokens.Sizing.TouchTargetMin
 private val ScrollBarVisibilityDuration = 2.seconds
 private val ImmediateFadeOutAnimationSpec = tween<Float>(
     durationMillis = ViewConfiguration.getScrollBarFadeDuration(),

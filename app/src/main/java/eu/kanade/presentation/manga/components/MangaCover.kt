@@ -2,7 +2,6 @@ package eu.kanade.presentation.manga.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,8 +25,8 @@ enum class MangaCover(val ratio: Float) {
         data: Any?,
         modifier: Modifier = Modifier,
         contentDescription: String = "",
-        // Fork V4.6.18：默认形状改成 large（配合全 App 圆角，详情页等处的封面也变圆）。
-        shape: Shape = MaterialTheme.shapes.large,
+        // 岚漫设计系统 v2：封面统一 12dp 圆角（RomiTokens.Radius.CoverShape）。
+        shape: Shape = RomiTokens.Radius.CoverShape,
         onClick: (() -> Unit)? = null,
     ) {
         AsyncImage(

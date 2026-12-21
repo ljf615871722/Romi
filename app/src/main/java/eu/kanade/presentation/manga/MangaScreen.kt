@@ -780,12 +780,19 @@ fun MangaScreenLargeImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = state.hasUnreadChapters && !isAnySelected
+            // 与手机端保持一致：全部读完时也显示 FAB（重新阅读），未读/有已读时给继续阅读。
+            val isFABVisible = (state.hasUnreadChapters || state.hasReadChapters) && !isAnySelected
             SmallExtendedFloatingActionButton(
                 text = {
                     Text(
                         text = stringResource(
-                            if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
+                            if (!state.hasUnreadChapters && state.hasReadChapters) {
+                                MR.strings.action_restart_reading
+                            } else if (state.hasReadChapters) {
+                                MR.strings.action_resume
+                            } else {
+                                MR.strings.action_start
+                            },
                         ),
                     )
                 },

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.CropOff
@@ -48,13 +49,13 @@ fun ReaderBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) {},
-        shape = MaterialTheme.shapes.large,
+        shape = RomiTokens.Radius.DialogShape,
         color = readerBarColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+            width = RomiTokens.Border.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
         ),
     ) {
         Row(

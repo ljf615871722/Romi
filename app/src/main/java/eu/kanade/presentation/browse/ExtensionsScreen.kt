@@ -44,6 +44,7 @@ import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.label
 import eu.kanade.presentation.components.WarningBanner
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -308,15 +309,15 @@ private fun ExtensionItem(
     }
 
     BaseBrowseItem(
-        // 岚漫 V4：列表项改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角，扁平无重投影
+        // 岚漫 V4：列表项 = surfaceContainerLow 实色卡 16dp 圆角 + 发丝描边
         modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clip(MaterialTheme.shapes.large)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RomiTokens.Radius.CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                shape = MaterialTheme.shapes.large,
+                width = RomiTokens.Border.Hairline,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+                shape = RomiTokens.Radius.CardShape,
             ),
         onClickItem = { onClickItem(extension) },
         onLongClickItem = { onLongClickItem(extension) },

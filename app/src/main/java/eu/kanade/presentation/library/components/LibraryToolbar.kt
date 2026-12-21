@@ -277,7 +277,7 @@ private fun LibraryCountPill(count: Int) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Surface(
         modifier = Modifier
-            .padding(start = 6.dp)
+            .padding(start = 8.dp)
             .liquidGlassSurface(
                 backdrop = LocalGlassBackdrop.current,
                 isLightTheme = isLightTheme,
@@ -292,7 +292,7 @@ private fun LibraryCountPill(count: Int) {
         color = Color.Transparent,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -302,7 +302,7 @@ private fun LibraryCountPill(count: Int) {
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-            Spacer(modifier = Modifier.width(2.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = "部",
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),

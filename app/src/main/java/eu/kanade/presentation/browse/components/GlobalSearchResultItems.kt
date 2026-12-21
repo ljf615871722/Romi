@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.RomiTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.roundedfilled.Error
@@ -44,34 +46,36 @@ fun GlobalSearchResultItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // 墨卷：结果卡改方角平铺 + 发丝线描边，源名徽章取朱砂红小角标。
+    // 岚漫设计系统 v2：搜索结果卡 = 奶油实色卡 16dp 圆角 + 发丝描边，
+    // 源名徽章取雾玫瑰小角标；间距只用 4/8/12/16 档，源信息行触控高 ≥44dp。
     // 去掉详情页返回时的 "▶ " 标记，只用干净的名字做徽章
     val badgeText = title.trimStart('▶', ' ').take(1).uppercase()
-    val cardShape = MaterialTheme.shapes.large
-    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val cardShape = RomiTokens.Radius.CardShape
+    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha)
 
     Column(
         modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .fillMaxWidth()
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(width = 1.dp, color = hairlineColor, shape = cardShape),
+            .border(width = RomiTokens.Border.Hairline, color = hairlineColor, shape = cardShape),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = RomiTokens.Sizing.TouchTargetMin)
                 .clip(cardShape)
                 .clickable(onClick = onClick)
-                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(RomiTokens.Sizing.ChipHeight)
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .border(width = 1.dp, color = hairlineColor, shape = MaterialTheme.shapes.small),
+                    .border(width = RomiTokens.Border.Hairline, color = hairlineColor, shape = MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -80,7 +84,7 @@ fun GlobalSearchResultItem(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -100,14 +104,14 @@ fun GlobalSearchResultItem(
                 imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward,
                 contentDescription = null,
                 modifier = Modifier
-                    .padding(horizontal = 6.dp)
-                    .size(16.dp)
+                    .padding(horizontal = 8.dp)
+                    .size(RomiTokens.Sizing.ChipIcon)
                     .alpha(0.55f),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         content()
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 

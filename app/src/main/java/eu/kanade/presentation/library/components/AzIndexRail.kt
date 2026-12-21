@@ -1,12 +1,12 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,7 +27,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.RomiTokens
 
 /** 字母轨出现的最低条目数（Google Play Books 的规则：超过 25 个才显示）。 */
 const val AZ_RAIL_MIN_ITEMS = 25
@@ -41,12 +41,11 @@ data class AzRailEntry(
 /**
  * P2: A–Z 字母轨（书架列表视图右侧，点字母/上下拖动跳到该首字母处）。
  *
- * 样式不发明，直接抄书架筛选条（GroupFilterBar / TagFilterBar）的磨砂卡片语言：
- * Surface + RoundedCornerShape(24.dp) + surfaceContainerHigh @ 0.92f；字只用
- * labelSmall（11/14，App 字阶里“徽章数字、极小标注”那级）；颜色只用主题色——
- * 当前字母 primary、平时 onSurface、没有的字母 onSurface 低透明度置灰、
- * 本数 onSurfaceVariant。不写死任何 hex（主题的 primary 现在就是雾玫瑰
- * #9E5563 / #E3B7BC）。没有新颜色、新圆角、新字号。
+ * 样式跟书架状态条（GroupFilterBar / TagFilterBar）一致：实色卡片
+ * surfaceContainerLow + 16dp 圆角 + 发丝描边，宽度 44dp 保证触控区；
+ * 字只用 labelSmall（11/14，App 字阶里“徽章数字、极小标注”那级）；
+ * 颜色只用主题色——当前字母 primary、平时 onSurface、没有的字母 onSurface
+ * 低透明度置灰、本数 onSurfaceVariant。不写死任何 hex。
  *
  * 手势：点按 + 按住拖动都跳；字母变化时给一次轻震动（TextHandleMove）。
  * 触点纵坐标按实测高度换算成字母序号，屏高变化不用改代码。
@@ -86,13 +85,17 @@ fun AzIndexRail(
 
     Surface(
         modifier = modifier.onSizeChanged { railHeightPx = it.height.toFloat() },
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerHigh.copy(alpha = 0.92f),
+        shape = RomiTokens.Radius.CardShape,
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(
+            width = RomiTokens.Border.Hairline,
+            color = colors.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(34.dp)
+                .width(RomiTokens.Sizing.TouchTargetMin)
                 .pointerInput(entries) {
                     awaitPointerEventScope {
                         while (true) {

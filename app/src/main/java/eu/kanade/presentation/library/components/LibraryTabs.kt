@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.RomiTokens
 import tachiyomi.domain.category.model.Category
 import tachiyomi.presentation.core.components.material.TabText
 
@@ -76,7 +77,7 @@ internal fun LibraryTabs(
                             interactionSource = null,
                             indication = null,
                         ) { onTabItemClick(index) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -100,18 +101,26 @@ internal fun LibraryTabs(
                 }
             }
         }
-        Text(
-            text = "全部分组",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .defaultMinSize(
+                    minWidth = RomiTokens.Sizing.TouchTargetMin,
+                    minHeight = RomiTokens.Sizing.TouchTargetMin,
+                )
+                .clip(RomiTokens.Radius.PillShape)
                 .clickable(
                     interactionSource = null,
                     indication = null,
                     onClick = onShowAllCategories,
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
+        ) {
+            Text(
+                text = "全部分组",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }

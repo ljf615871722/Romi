@@ -2,15 +2,16 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +61,7 @@ import eu.kanade.presentation.library.components.toRomaji
 
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.BottomBarReservePadding
 import eu.kanade.tachiyomi.ui.home.GlassTopBarBackdrop
@@ -683,7 +685,8 @@ data class LibraryOpenCategoryEvent(val categoryId: Long)
 
 /**
  * V4.6.19：标签筛选中的置顶条——左：当前标签；中：从哪本漫画来就显示“返回《xxx》”；
- * 右：× 清掉筛选。样式走 4.6.17 菜单的磨砂卡片语言（surfaceContainerHigh @ 0.92f）。
+ * 右：× 清掉筛选。岚漫设计系统 v2：实色卡片（surfaceContainerLow + 16dp 圆角 +
+ * 发丝描边），关闭按钮 44dp 触控区。
  */
 @Composable
 private fun TagFilterBar(
@@ -696,14 +699,18 @@ private fun TagFilterBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+            .height(RomiTokens.Sizing.TouchTargetMin),
+        shape = RomiTokens.Radius.CardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = RomiTokens.Border.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 8.dp),
+                .padding(start = RomiTokens.Spacing.Large, end = RomiTokens.Spacing.ExtraSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -717,7 +724,8 @@ private fun TagFilterBar(
             if (returnMangaTitle != null) {
                 TextButton(
                     onClick = onReturnToManga,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.heightIn(min = RomiTokens.Sizing.TouchTargetMin),
+                    contentPadding = PaddingValues(horizontal = RomiTokens.Spacing.Small),
                 ) {
                     Text(
                         text = "返回《$returnMangaTitle》",
@@ -728,12 +736,12 @@ private fun TagFilterBar(
             }
             IconButton(
                 onClick = onClear,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(RomiTokens.Sizing.TouchTargetMin),
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Close,
                     contentDescription = "清除标签筛选",
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(RomiTokens.Sizing.ChipIcon),
                 )
             }
         }
@@ -742,7 +750,7 @@ private fun TagFilterBar(
 
 /**
  * P1: 组内筛选中的置顶条——左：筛了什么 + 筛后/总数；右：× 清掉筛选。
- * 与 TagFilterBar 同款磨砂卡片语言。
+ * 与 TagFilterBar 同款实色卡片 + 44dp 触控区。
  */
 @Composable
 private fun GroupFilterBar(
@@ -755,14 +763,18 @@ private fun GroupFilterBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+            .height(RomiTokens.Sizing.TouchTargetMin),
+        shape = RomiTokens.Radius.CardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = RomiTokens.Border.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 8.dp),
+                .padding(start = RomiTokens.Spacing.Large, end = RomiTokens.Spacing.ExtraSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -775,12 +787,12 @@ private fun GroupFilterBar(
             )
             IconButton(
                 onClick = onClear,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(RomiTokens.Sizing.TouchTargetMin),
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Close,
                     contentDescription = "清除组内筛选",
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(RomiTokens.Sizing.ChipIcon),
                 )
             }
         }

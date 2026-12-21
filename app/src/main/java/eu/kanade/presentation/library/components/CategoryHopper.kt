@@ -197,7 +197,7 @@ fun CategoryHopper(
 
                     HorizontalDivider(
                         color = colors.outlineVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
 
                     HopperIconButton(
@@ -237,12 +237,12 @@ fun HopperJumpSheet(
                 text = "跳转到分组",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             HorizontalDivider(color = colors.outlineVariant)
             LazyColumn(
                 contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(groups) { index, label ->
@@ -264,7 +264,7 @@ fun HopperJumpSheet(
                                 role = Role.Button
                                 this.selected = selected
                             }
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
                         Text(
                             text = (index + 1).toString(),

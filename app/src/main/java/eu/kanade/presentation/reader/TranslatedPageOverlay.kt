@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -1027,7 +1028,7 @@ fun TranslatedPageOverlay(
                         IntOffset(0, (controlsTopOffset + progressGap).roundToPx())
                     }
                     .padding(start = 16.dp),
-                shape = MaterialTheme.shapes.large,
+                shape = RomiTokens.Radius.PillShape,
                 color = cardColor,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,

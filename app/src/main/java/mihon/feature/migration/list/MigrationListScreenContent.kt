@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
@@ -191,12 +192,12 @@ fun MigrationListItem(
         modifier = modifier
             .widthIn(max = 150.dp)
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(RomiTokens.Radius.CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = MaterialTheme.shapes.large,
+                width = RomiTokens.Border.Hairline,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+                shape = RomiTokens.Radius.CardShape,
             )
             .clickable(onClick = onClick)
             .padding(4.dp),

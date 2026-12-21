@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.launch
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
@@ -106,6 +108,7 @@ fun CategoryJumpDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .defaultMinSize(minHeight = RomiTokens.Sizing.TouchTargetMin)
                                         .clickable { onCategorySelected(index) }
                                         .padding(vertical = 12.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -123,10 +126,10 @@ fun CategoryJumpDialog(
                                 }
                             }
                         }
-                        // 新增：24dp 宽字母索引条，点击只滚动到过滤后列表的对应项，不改变列表顺序
+                        // 44dp 宽字母索引条（触控下限），点击只滚动到过滤后列表的对应项，不改变列表顺序
                         Column(
                             modifier = Modifier
-                                .width(24.dp)
+                                .width(RomiTokens.Sizing.TouchTargetMin)
                                 .heightIn(max = 420.dp)
                                 .semantics { contentDescription = indexDescription },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,7 +147,7 @@ fun CategoryJumpDialog(
                                                 coroutineScope.launch { listState.scrollToItem(target) }
                                             }
                                         }
-                                        .padding(vertical = 2.dp),
+                                        .padding(vertical = 4.dp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                 )

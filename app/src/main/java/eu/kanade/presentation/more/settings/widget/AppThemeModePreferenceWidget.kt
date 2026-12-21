@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.presentation.theme.RomiTokens
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -34,15 +35,19 @@ internal fun AppThemeModePreferenceWidget(
 ) {
     BasePreferenceWidget(
         subcomponent = {
-            // Fork V4.6.20：三段式选择器圆角（之前是墨卷方角）。外框 large，选项底色由外框 clip 裁圆。
+            // 岚漫设计系统 v2：三段式选择器 16dp 圆角 + 发丝描边，48dp 触控高。
             val scheme = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PrefsHorizontalPadding)
                     .height(48.dp)
-                    .border(width = 1.dp, color = scheme.outlineVariant, shape = MaterialTheme.shapes.large)
-                    .clip(MaterialTheme.shapes.large),
+                    .border(
+                        width = RomiTokens.Border.Hairline,
+                        color = scheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+                        shape = RomiTokens.Radius.CardShape,
+                    )
+                    .clip(RomiTokens.Radius.CardShape),
             ) {
                 options.onEachIndexed { index, (mode, labelRes) ->
                     val selected = mode == value
@@ -54,7 +59,7 @@ internal fun AppThemeModePreferenceWidget(
                             .background(
                                 if (selected) scheme.primary else scheme.surface,
                             )
-                            // 墨卷：选项间发丝线分隔，选中格顶部再加朱砂红实线
+                            // 选项间发丝线分隔，选中格顶部加雾玫瑰主色实线
                             .drawBehind {
                                 if (index > 0) {
                                     drawLine(

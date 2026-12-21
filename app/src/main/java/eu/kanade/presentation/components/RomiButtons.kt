@@ -25,6 +25,7 @@ import eu.kanade.presentation.theme.RomiTokens
 /**
  * 岚漫设计系统 v2：雾玫瑰实色胶囊按钮（如来源页「最新」）。
  * 全圆角 + primaryContainer 底 + onPrimaryContainer 字，按压走全局轻反馈。
+ * 视觉胶囊可小，外圈保证 ≥44dp 触控区（规范 §4）。
  */
 @Composable
 fun RomiPillButton(
@@ -33,7 +34,7 @@ fun RomiPillButton(
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(
         horizontal = RomiTokens.Spacing.Medium,
-        vertical = 6.dp,
+        vertical = RomiTokens.Spacing.ExtraSmall,
     ),
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
@@ -41,16 +42,25 @@ fun RomiPillButton(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(RomiTokens.Radius.PillShape)
-            .background(
-                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                shape = RomiTokens.Radius.PillShape,
+            .defaultMinSize(
+                minWidth = RomiTokens.Sizing.TouchTargetMin,
+                minHeight = RomiTokens.Sizing.TouchTargetMin,
             )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(contentPadding),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = contentAlignment,
-        content = content,
-    )
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RomiTokens.Radius.PillShape)
+                .background(
+                    color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+                    shape = RomiTokens.Radius.PillShape,
+                )
+                .padding(contentPadding),
+            contentAlignment = contentAlignment,
+            content = content,
+        )
+    }
 }
 
 /**

@@ -11,16 +11,16 @@ import androidx.compose.ui.unit.sp
 /**
  * 岚漫 V4.7：全 App 统一的形状 + 字阶（单点注入，所有页面自动生效）。
  *
- * 形状（V4.6.18 圆润弧度，取代 V4.2「墨卷」方角）：extraSmall 8dp / small 12dp /
- * medium 16dp / large 24dp / extraLarge 32dp。只有底栏胶囊在 HomeScreen 里
- * 用 RoundedCornerShape 显式覆盖。
+ * 形状按岚漫设计规范 v1 四档收口：小标签/输入 8–12dp、封面 12dp、
+ * 卡片 16dp、弹窗/底弹 28dp、按钮/芯片/胶囊全圆。Material 的
+ * large / extraLarge 统一归到弹窗档 28dp，卡片一律显式用 RomiTokens.Radius.CardShape。
  */
 internal val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(RomiTokens.Radius.Label),
     small = RoundedCornerShape(RomiTokens.Radius.Input),
     medium = RoundedCornerShape(RomiTokens.Radius.Card),
-    large = RoundedCornerShape(RomiTokens.Spacing.ExtraLarge),
-    extraLarge = RoundedCornerShape(RomiTokens.Spacing.Huge),
+    large = RoundedCornerShape(RomiTokens.Radius.Dialog),
+    extraLarge = RoundedCornerShape(RomiTokens.Radius.Dialog),
 )
 
 /**

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
@@ -113,7 +114,7 @@ private fun AppThemesList(
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     minLines = 2,
-                    // 墨卷：主题名选中朱砂红
+                    // 主题名选中雾玫瑰主色
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (currentTheme == appTheme) {
                         MaterialTheme.colorScheme.primary
@@ -135,18 +136,18 @@ fun AppThemePreviewItem(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(9f / 16f)
-            // Fork V4.6.20：预览卡圆角（之前是墨卷方角）。外框 large，里面元素按大小给圆角。
+            // 岚漫设计系统 v2：预览卡 16dp 圆角（RomiTokens.Radius.CardShape）。
             .border(
-                width = if (selected) 3.dp else 1.dp,
+                width = if (selected) 2.dp else RomiTokens.Border.Hairline,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.outlineVariant
                 },
-                shape = MaterialTheme.shapes.large,
+                shape = RomiTokens.Radius.CardShape,
             )
             .padding(4.dp)
-            .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.background, RomiTokens.Radius.CardShape)
             .clickable(onClick = onClick),
     ) {
         // App Bar

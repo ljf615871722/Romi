@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -249,6 +250,13 @@ class ReaderActivity : BaseActivity() {
             }
 
             LaunchedEffect(brightness) { setWindowBrightness(brightness) }
+            // 阅读器背景可能是白/黑/灰/智能采样，状态栏与导航栏图标
+            // 明暗必须跟阅读背景走，不能跟系统主题走。
+            val isLightReaderBackground = backgroundColor.luminance() > 0.5f
+            LaunchedEffect(isLightReaderBackground) {
+                windowInsetsController.isAppearanceLightStatusBars = isLightReaderBackground
+                windowInsetsController.isAppearanceLightNavigationBars = isLightReaderBackground
+            }
 
             val forceNavigationOverlay = remember { settingsViewModel.takeNavigationOverlayForNewUser() }
             LaunchedEffect(navigation) {

@@ -75,6 +75,7 @@ import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.MangaTranslationViewModel
 import eu.kanade.tachiyomi.source.Source
@@ -231,7 +232,7 @@ fun MangaActionRow(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-    Row(modifier = Modifier.padding(vertical = 6.dp)) {
+    Row(modifier = Modifier.padding(vertical = 4.dp)) {
         Box(modifier = Modifier.weight(1f)) {
             MangaActionButton(
                 title = if (favorite) {
@@ -1010,7 +1011,7 @@ private fun TagsChip(
             .clip(RoundedCornerShape(percent = 50))
             .background(colors.surfaceContainerHigh)
             .clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1032,17 +1033,17 @@ private fun MangaActionButton(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // 岚漫规范 v1：动作按钮 = 奶油实色胶囊卡（surfaceContainerLow + 细描边），
+    // 岚漫规范 v1：动作按钮 = 奶油实色卡片（surfaceContainerLow + 细描边），
     // 激活态保持雾玫瑰图标/文字；不做玻璃、不去 Material 灰 ripple（直接无波纹点击）。
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RomiTokens.Radius.CardShape
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
             .clip(shape)
             .clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         Icon(
             imageVector = icon,

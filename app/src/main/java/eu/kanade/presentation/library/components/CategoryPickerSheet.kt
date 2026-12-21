@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.frostedTopHighlight
 import eu.kanade.tachiyomi.ui.library.AliasLookupState
 import tachiyomi.domain.category.model.Category
@@ -113,7 +114,7 @@ fun CategoryPickerSheet(
             Text(
                 text = "选择分组",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             OutlinedTextField(
                 value = query,
@@ -181,7 +182,7 @@ fun CategoryPickerSheet(
                         Text(
                             text = "没有找到分组",
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -289,7 +290,7 @@ fun CategoryPickerSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { aliasText = candidate.chineseName }
-                                            .padding(vertical = 6.dp),
+                                            .padding(vertical = 8.dp),
                                     ) {
                                         Text(
                                             text = candidate.chineseName,
@@ -358,7 +359,7 @@ private fun SectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 
@@ -382,17 +383,17 @@ private fun CategoryPickerRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 代表封面拼图：该分组前 3 本的封面，没有 3 本就用有的；空分组放一个占位块。
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (entry.covers.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .width(30.dp)
                         .aspectRatio(2f / 3f)
-                        .background(colors.surfaceContainerHighest, shape = MaterialTheme.shapes.large),
+                        .background(colors.surfaceContainerHighest, shape = RomiTokens.Radius.CoverShape),
                 )
             } else {
                 entry.covers.forEach { cover ->
@@ -419,7 +420,7 @@ private fun CategoryPickerRow(
                         text = "置顶",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.primary,
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 
 @Composable
@@ -26,18 +27,18 @@ fun ReaderPageIndicator(
     // 岚漫规范修正（Boss 2026-12-15 21:09）：撤掉静态仿玻璃，页码回实色小牌 + 发丝描边。
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = RomiTokens.Radius.PillShape,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            width = RomiTokens.Border.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
         ),
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             Text(
                 text = text,

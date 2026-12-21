@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.frostedTopHighlight
 import eu.kanade.tachiyomi.ui.library.LibraryGlobalSearchViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -68,7 +70,7 @@ fun LibraryGlobalSearchSheet(
             Text(
                 text = "全局搜索",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             OutlinedTextField(
                 value = query,
@@ -109,7 +111,7 @@ fun LibraryGlobalSearchSheet(
                             Text(
                                 text = "输入关键词，搜分组、书名、作者或备注名",
                                 color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             )
                         }
                     }
@@ -118,7 +120,7 @@ fun LibraryGlobalSearchSheet(
                         Text(
                             text = "没有找到相关结果",
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 } else {
@@ -174,7 +176,7 @@ private fun SearchSectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 
@@ -190,12 +192,13 @@ private fun SearchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = RomiTokens.Sizing.TouchTargetMin)
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Box(modifier = Modifier.size(20.dp)) {
+            Box(modifier = Modifier.size(24.dp)) {
                 icon()
             }
             Spacer(modifier = Modifier.width(12.dp))

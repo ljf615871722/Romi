@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.RomiRoseIconButton
+import eu.kanade.presentation.theme.RomiTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -69,15 +71,15 @@ fun GroupHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .background(colors.surfaceContainerLow)
-            .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
     ) {
-        // 折叠箭头：淡雾玫瑰实色圆钮（30dp），点按区 ≥44dp 高。
+        // 折叠箭头：淡雾玫瑰实色圆钮（30dp），点按区 ≥44dp。
         // 走设计系统 RomiRoseIconButton（实色 + 44dp 触控区 + 语义）。
         RomiRoseIconButton(
             onClick = onToggleCollapse,
             contentDescription = if (collapsed) "展开分组：$label" else "折叠分组：$label",
-            minTouchWidth = 40.dp,
-            minTouchHeight = 44.dp,
+            minTouchWidth = RomiTokens.Sizing.TouchTargetMin,
+            minTouchHeight = RomiTokens.Sizing.TouchTargetMin,
         ) {
             Icon(
                 imageVector = if (collapsed) {
@@ -100,6 +102,7 @@ fun GroupHeaderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
+                .heightIn(min = RomiTokens.Sizing.TouchTargetMin)
                 .padding(horizontal = 4.dp)
                 .then(
                     if (onRename != null) {
@@ -121,7 +124,7 @@ fun GroupHeaderRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(percent = 50))
                 .background(colors.primaryContainer)
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
                 .semantics {
                     contentDescription = "共 $count 项"
                 },
@@ -141,7 +144,7 @@ fun GroupHeaderRow(
                     .padding(start = 8.dp)
                     .clip(shapes.small)
                     .border(1.dp, colors.tertiary.copy(alpha = 0.55f), shapes.small)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
     }

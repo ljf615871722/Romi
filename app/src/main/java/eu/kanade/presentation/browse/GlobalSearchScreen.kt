@@ -1,6 +1,5 @@
 package eu.kanade.presentation.browse
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +25,7 @@ import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchToolbar
 import eu.kanade.presentation.browse.components.InLibraryBadge
+import eu.kanade.presentation.components.RomiCard
 import eu.kanade.presentation.components.RomiChip
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.MergedResult
@@ -294,49 +294,54 @@ private fun MergedResultItem(
     onClickItem: (Manga) -> Unit,
     onClickSource: (Source) -> Unit,
 ) {
-    Column(
+    RomiCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clickable { onClickItem(merged.manga) },
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        onClick = { onClickItem(merged.manga) },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = merged.manga.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            // V4.6.21：合并视图的在书架标记（组内任一源的条目在书架即显示，复用单源行的 InLibraryBadge；
-            // 文案复用已有的 in_library“在书架中”，不用新加文案）
-            if (merged.inLibrary) {
-                InLibraryBadge(enabled = true)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    text = stringResource(MR.strings.in_library),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = merged.manga.title,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                // V4.6.21：合并视图的在书架标记（组内任一源的条目在书架即显示，复用单源行的 InLibraryBadge；
+                // 文案复用已有的 in_library“在书架中”，不用新加文案）
+                if (merged.inLibrary) {
+                    InLibraryBadge(enabled = true)
+                    Text(
+                        text = stringResource(MR.strings.in_library),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-        Text(
-            text = "${merged.totalCount} 个源有",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScrollForMerged(),
-        ) {
-            merged.sources.forEach { source ->
-                RomiChip(
-                    selected = false,
-                    onClick = { onClickSource(source) },
-                    label = { Text(source.name, maxLines = 1) },
-                )
+            Text(
+                text = "${merged.totalCount} 个源有",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScrollForMerged(),
+            ) {
+                merged.sources.forEach { source ->
+                    RomiChip(
+                        selected = false,
+                        onClick = { onClickSource(source) },
+                        label = { Text(source.name, maxLines = 1) },
+                    )
+                }
             }
         }
     }

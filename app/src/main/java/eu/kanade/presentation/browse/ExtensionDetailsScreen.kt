@@ -49,6 +49,7 @@ import eu.kanade.presentation.browse.components.label
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.tachiyomi.extension.model.Extension
@@ -288,17 +289,17 @@ private fun DetailsHeader(
             }
         }
 
-        // 岚漫 V4：信息区改为 surfaceContainerLow 平铺卡 + 淡描边 + 大圆角
+        // 岚漫 V4：信息区 = surfaceContainerLow 实色卡 16dp 圆角 + 发丝描边
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.medium, vertical = 5.dp)
-                .clip(MaterialTheme.shapes.large)
+                .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
+                .clip(RomiTokens.Radius.CardShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                    shape = MaterialTheme.shapes.large,
+                    width = RomiTokens.Border.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RomiTokens.Border.OutlineAlpha),
+                    shape = RomiTokens.Radius.CardShape,
                 )
                 .padding(vertical = MaterialTheme.padding.small),
             horizontalArrangement = Arrangement.SpaceEvenly,

@@ -45,6 +45,7 @@ import com.kevinnzou.web.WebViewState
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
@@ -314,17 +315,18 @@ fun WebViewScreenContent(
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    shape = MaterialTheme.shapes.large,
+                                    width = RomiTokens.Border.Hairline,
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                        .copy(alpha = RomiTokens.Border.OutlineAlpha),
+                                    shape = RomiTokens.Radius.CardShape,
                                 ),
-                            shape = MaterialTheme.shapes.large,
+                            shape = RomiTokens.Radius.CardShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             WarningBanner(
                                 textRes = MR.strings.information_cloudflare_help,
                                 modifier = Modifier
-                                    .clip(MaterialTheme.shapes.large)
+                                    .clip(RomiTokens.Radius.CardShape)
                                     .clickable {
                                         uriHandler.openUri(
                                             "https://mihon.app/docs/guides/troubleshooting/#cloudflare",

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -24,6 +23,7 @@ import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZone
@@ -77,15 +77,16 @@ data object SettingsAppearanceScreen : SearchableSettings {
                 Preference.PreferenceItem.CustomPreference(
                     title = stringResource(MR.strings.pref_app_theme),
                 ) {
-                    // 墨卷：外观设置区用方角发丝线外框包住，纸底色无投影
+                    // 岚漫设计系统 v2：外观设置区 = 奶油实色卡（16dp 圆角 + 发丝描边）。
                     Column(
                         modifier = Modifier
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .background(MaterialTheme.colorScheme.surface, RectangleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow, RomiTokens.Radius.CardShape)
                             .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RectangleShape,
+                                width = RomiTokens.Border.Hairline,
+                                color = MaterialTheme.colorScheme.outlineVariant
+                                    .copy(alpha = RomiTokens.Border.OutlineAlpha),
+                                shape = RomiTokens.Radius.CardShape,
                             )
                             .padding(vertical = 8.dp),
                     ) {
