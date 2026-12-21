@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.ui.home.RomiGlassPerformance
 import tachiyomi.presentation.core.util.collectAsState
@@ -98,7 +99,7 @@ private fun BaseTachiyomiTheme(
 
 @Composable
 private fun animateRomiColorScheme(target: ColorScheme): ColorScheme {
-    val spec = tween(durationMillis = RomiTokens.Motion.EmphasizedMs)
+    val spec = tween<Color>(durationMillis = RomiTokens.Motion.EmphasizedMs)
     val primary by animateColorAsState(target.primary, spec, label = "theme_primary")
     val onPrimary by animateColorAsState(target.onPrimary, spec, label = "theme_onPrimary")
     val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "theme_primaryContainer")
