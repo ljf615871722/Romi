@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,7 +32,10 @@ fun AppMigratingScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator()
+            tachiyomi.presentation.core.components.RomiSkeletonBox(
+                modifier = Modifier.size(width = 160.dp, height = 8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+            )
             Text(
                 text = stringResource(MR.strings.app_migrating_title),
                 style = MaterialTheme.typography.titleLarge,

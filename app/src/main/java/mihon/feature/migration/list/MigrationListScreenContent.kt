@@ -281,7 +281,7 @@ fun MigrationListItemResult(
                         .aspectRatio(MangaCover.Book.ratio),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    tachiyomi.presentation.core.components.RomiSkeletonBox(modifier = Modifier.fillMaxSize())
                 }
             }
             MigratingManga.SearchResult.NotFound -> {

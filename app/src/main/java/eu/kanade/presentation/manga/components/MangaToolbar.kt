@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import dev.chrisbanes.haze.HazeState
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
@@ -51,11 +50,6 @@ fun MangaToolbar(
     titleAlphaProvider: () -> Float,
     backgroundAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
-    // Fork V4.7 (4.6.34): glass top bar. The toolbar is transparent over the
-    // hero at the top (backgroundAlpha 0) — glass only kicks in once the
-    // toolbar has faded in (alpha > 0.5), so the hero stays fully visible.
-    // In action mode the background is always opaque, so glass applies.
-    hazeState: HazeState? = null,
 ) {
     val isActionMode = actionModeCounter > 0
     val toolbarBackgroundAlpha = if (isActionMode) 1f else backgroundAlphaProvider()
@@ -175,7 +169,6 @@ fun MangaToolbar(
         },
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
-        hazeState = if (toolbarBackgroundAlpha > 0.5f) hazeState else null,
         // 4.7.73：详情页迁 Kyant 后，顶部 hero 未滚动时不启用玻璃（保持透明）。
         glassEnabled = toolbarBackgroundAlpha > 0.5f,
         // 详情页动作项多（下载/筛选/溢出），不套主页式玻璃胶囊，避免顶栏过挤。

@@ -78,6 +78,9 @@ object RomiTokens {
         const val StandardMs = 200
         const val EmphasizedMs = 300
 
+        // 4.7.75：系统明暗切换专用过渡（比常规换主题更慢更柔，覆盖整屏表面色）。
+        const val SystemDarkMs = 420
+
         // 按压反馈专用（例外，不参与三档）
         const val PressInMs = 90
         const val PressOutMs = 140

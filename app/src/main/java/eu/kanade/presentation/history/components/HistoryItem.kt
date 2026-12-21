@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.formatChapterNumber
+import eu.kanade.presentation.util.romiSharedCover
 import eu.kanade.tachiyomi.util.lang.toTimestampString
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
@@ -54,7 +55,10 @@ fun HistoryItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MangaCover.Book(
-            modifier = Modifier.fillMaxHeight(),
+            // 4.7.75：历史封面接入共享元素（历史 → 详情封面无缝放大）。
+            modifier = Modifier
+                .fillMaxHeight()
+                .romiSharedCover(history.mangaId),
             data = history.coverData,
             onClick = onClickCover,
         )

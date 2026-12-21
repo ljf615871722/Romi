@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
+import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -17,11 +20,12 @@ import tachiyomi.presentation.core.i18n.stringResource
  *
  * 全 App 二级页统一在这里处理：
  * - 奶油底 Scaffold + 玻璃 AppBar（返回箭头、操作区、滚动行为）
- * - 列表/内容区作为 Haze 模糊采样源，顶栏自动呈玻璃质感
+ * - 4.7.75：Haze 全量移除，二级页统一 Kyant backdrop（内容区录制 +
+ *   topBar 槽同窗采样），与主页顶栏/底栏同一套引擎与配方
  * - 可选悬浮按钮槽（FAB 高度自动计入内容 padding）
  * - 返回箭头为 null 时不显示（如需自定义顶栏请直接用 Scaffold）
  *
- * 页面自身只写内容，不再重复 rememberGlassHazeState / AppBar / hazeSource。
+ * 页面自身只写内容，不再重复 backdrop / AppBar / hazeSource。
  */
 @Composable
 fun RomiSecondaryPage(
@@ -94,26 +98,29 @@ private fun RomiSecondaryPageInternal(
     floatingActionButton: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val hazeState = rememberGlassHazeState()
+    val contentBackdrop = rememberGlassPageBackdrop()
+    RomiGlassDialogHost(
+        backdrop = contentBackdrop,
+        modifier = modifier.fillMaxSize(),
+    ) {
     Scaffold(
-        modifier = modifier,
         topBar = { scrollBehavior ->
-            if (titleContent != null) {
-                AppBar(
-                    titleContent = titleContent,
-                    navigateUp = onNavigateUp,
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                    hazeState = hazeState,
-                )
-            } else {
-                AppBar(
-                    title = title.orEmpty(),
-                    navigateUp = onNavigateUp,
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                    hazeState = hazeState,
-                )
+            CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                if (titleContent != null) {
+                    AppBar(
+                        titleContent = titleContent,
+                        navigateUp = onNavigateUp,
+                        actions = actions,
+                        scrollBehavior = scrollBehavior,
+                    )
+                } else {
+                    AppBar(
+                        title = title.orEmpty(),
+                        navigateUp = onNavigateUp,
+                        actions = actions,
+                        scrollBehavior = scrollBehavior,
+                    )
+                }
             }
         },
         floatingActionButton = floatingActionButton,
@@ -121,9 +128,10 @@ private fun RomiSecondaryPageInternal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState),
+                .layerBackdrop(contentBackdrop),
         ) {
             content(contentPadding)
         }
+    }
     }
 }

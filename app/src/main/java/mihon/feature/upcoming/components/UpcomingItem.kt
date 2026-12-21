@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.romiSharedCover
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.presentation.core.components.material.padding
@@ -39,7 +40,10 @@ fun UpcomingItem(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.large),
     ) {
         MangaCover.Book(
-            modifier = Modifier.fillMaxHeight(),
+            // 4.7.75：更新/即将更新封面接入共享元素。
+            modifier = Modifier
+                .fillMaxHeight()
+                .romiSharedCover(upcoming.id),
             data = upcoming.asMangaCover(),
         )
         Text(

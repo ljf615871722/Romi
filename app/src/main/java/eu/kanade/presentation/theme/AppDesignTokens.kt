@@ -42,17 +42,19 @@ internal val AppShapes = Shapes(
  *
  * V4.7.72 字体：全 App 统一打包「Romi Rounded」品牌圆体。
  * 来源：Resource Han Rounded CN（基于思源黑体的圆体，SIL OFL 1.1，允许商用、
- * 修改与子集化），仅保留 ASCII / 常用标点 / GB2312 一级汉字(3755) / 项目文案字符，
- * 子集后 Regular + Medium + Bold 三档共约 5.5MB；授权文件随包放在
+ * 修改与子集化）。4.7.75 字集扩到 GB2312 全量 6763 字 + Big5 常用繁体一级
+ * + 项目全部文案字符（共 9763 字）；新增 Light 真字重与独立 SemiBold 档
+ * （RHR 上游无 SemiBold 母版，用 Medium 轮廓派生并写回 600 字重元数据），
+ * 五档 Light/Regular/Medium/SemiBold/Bold 共约 21MB；授权文件随包放在
  * app/src/main/assets/licenses/ResourceHanRounded-OFL.txt。
  * 说明：jf 粉圆为台湾繁体字型缺简体常用字；普惠体/方圆体授权不允许修改与拆分，
  * 因此选择同样免费商用且可合法子集化的 OFL 圆体。
  */
 internal val RomiRoundedFontFamily = FontFamily(
+    Font(R.font.romi_rounded_light, FontWeight.Light),
     Font(R.font.romi_rounded_regular, FontWeight.Normal),
     Font(R.font.romi_rounded_medium, FontWeight.Medium),
-    // SemiBold 档沿用 Bold 文件，保证 titleLarge/titleMedium 的层级更明确。
-    Font(R.font.romi_rounded_bold, FontWeight.SemiBold),
+    Font(R.font.romi_rounded_semibold, FontWeight.SemiBold),
     Font(R.font.romi_rounded_bold, FontWeight.Bold),
 )
 

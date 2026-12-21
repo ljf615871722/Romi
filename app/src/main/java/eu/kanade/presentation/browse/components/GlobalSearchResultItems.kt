@@ -117,17 +117,19 @@ fun GlobalSearchResultItem(
 
 @Composable
 fun GlobalSearchLoadingResultItem() {
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = MaterialTheme.padding.medium),
+            .padding(vertical = MaterialTheme.padding.small),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier
-                .size(16.dp)
-                .align(Alignment.Center),
-            strokeWidth = 2.dp,
-        )
+        repeat(3) {
+            tachiyomi.presentation.core.components.RomiSkeletonBox(
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(118.dp),
+            )
+        }
     }
 }
 

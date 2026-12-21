@@ -7,7 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.graphics.Color
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
@@ -38,8 +38,9 @@ fun BrowseSourceToolbar(
     onSettingsClick: () -> Unit,
     onSearch: (String) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    // Fork V4.7 (4.6.34): glass toolbar — passed through to SearchToolbar/AppBar.
-    hazeState: HazeState? = null,
+    // 4.7.75：外层整块走 Kyant 玻璃时，AppBar 透明且不再重复采样。
+    glassEnabled: Boolean = true,
+    backgroundColor: Color? = null,
 ) {
     // Avoid capturing unstable source in actions lambda
     val title = source?.name
@@ -125,6 +126,7 @@ fun BrowseSourceToolbar(
             }
         },
         scrollBehavior = scrollBehavior,
-        hazeState = hazeState,
+        glassEnabled = glassEnabled,
+        backgroundColor = backgroundColor,
     )
 }

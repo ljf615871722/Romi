@@ -22,6 +22,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,13 +32,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigation3.runtime.result.ResultEffect
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.BrowseSourceContent
 import eu.kanade.presentation.browse.MissingSourceScreen
@@ -46,7 +48,10 @@ import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
+import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
+import eu.kanade.tachiyomi.ui.home.romiTopBarSurface
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -153,9 +158,8 @@ fun BrowseSourceScreen(
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Fork V4.7 (4.6.34): browse page owns its HazeState — the source grid
-    // below is the blur source, the toolbar above goes glass.
-    val hazeState = rememberGlassHazeState()
+    // 4.7.75：Haze 移除，图源列表页统一 Kyant backdrop（内容录制 + 顶栏同窗采样）。
+    val contentBackdrop = rememberGlassPageBackdrop()
 
     // 新增：已保存搜索 chips 的刷新计数器（保存/删除后 +1 触发重读）。
     var savedSearchesVersion by remember { mutableStateOf(0) }
@@ -180,26 +184,32 @@ fun BrowseSourceScreen(
         setAssistUrl((source as? HttpSource)?.getHomeUrl())
     }
 
+    RomiGlassDialogHost(
+        backdrop = contentBackdrop,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Scaffold(
         topBar = {
-            Column(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surface)
-                    .pointerInput(Unit) {},
-            ) {
-                BrowseSourceToolbar(
-                    searchQuery = state.toolbarQuery,
-                    onSearchQueryChange = viewModel::setToolbarQuery,
-                    source = source,
-                    displayMode = viewModel.displayMode,
-                    onDisplayModeChange = { viewModel.displayMode = it },
-                    navigateUp = navigateUp,
-                    onWebViewClick = onWebViewClick,
-                    onHelpClick = onHelpClick,
-                    onSettingsClick = { navigator.push(SourcePreferencesRoute(sourceId)) },
-                    onSearch = viewModel::search,
-                    hazeState = hazeState,
-                )
+            CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                Column(
+                    modifier = Modifier
+                        .romiTopBarSurface(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .pointerInput(Unit) {},
+                ) {
+                    BrowseSourceToolbar(
+                        searchQuery = state.toolbarQuery,
+                        onSearchQueryChange = viewModel::setToolbarQuery,
+                        source = source,
+                        displayMode = viewModel.displayMode,
+                        onDisplayModeChange = { viewModel.displayMode = it },
+                        navigateUp = navigateUp,
+                        onWebViewClick = onWebViewClick,
+                        onHelpClick = onHelpClick,
+                        onSettingsClick = { navigator.push(SourcePreferencesRoute(sourceId)) },
+                        onSearch = viewModel::search,
+                        glassEnabled = false,
+                        backgroundColor = Color.Transparent,
+                    )
 
                 Row(
                     modifier = Modifier
@@ -322,6 +332,7 @@ fun BrowseSourceScreen(
                 }
 
                 HorizontalDivider()
+                }
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -329,7 +340,7 @@ fun BrowseSourceScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState),
+                .layerBackdrop(contentBackdrop),
         ) {
             BrowseSourceContent(
                 source = source,
@@ -366,6 +377,7 @@ fun BrowseSourceScreen(
                 },
             )
         }
+    }
     }
 
     val onDismissRequest = { viewModel.setDialog(null) }

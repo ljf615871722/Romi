@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,9 +29,11 @@ import eu.kanade.presentation.browse.components.GlobalSearchToolbar
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.components.RomiCard
 import eu.kanade.presentation.components.RomiChip
+import com.kyant.backdrop.backdrops.layerBackdrop
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
-import dev.chrisbanes.haze.hazeSource
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
+import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.MergedResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
@@ -65,37 +69,42 @@ fun GlobalSearchScreen(
     // V4.6.21：取源范围开关（真·只搜置顶源），切换后立即重搜
     onToggleOnlySearchPinned: () -> Unit = {},
 ) {
-    val glassHazeState = rememberGlassHazeState()
+    val contentBackdrop = rememberGlassPageBackdrop()
+    RomiGlassDialogHost(
+        backdrop = contentBackdrop,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Scaffold(
         topBar = { scrollBehavior ->
-            GlobalSearchToolbar(
-                hazeState = glassHazeState,
-                searchQuery = state.searchQuery,
-                progress = state.progress,
-                total = state.total,
-                navigateUp = navigateUp,
-                onChangeSearchQuery = onChangeSearchQuery,
-                onSearch = onSearch,
-                hideSourceFilter = false,
-                sourceFilter = state.sourceFilter,
-                onChangeSearchFilter = onChangeSearchFilter,
-                onlyShowHasResults = state.onlyShowHasResults,
-                onToggleResults = onToggleResults,
-                scrollBehavior = scrollBehavior,
-                history = state.history,
-                sortMode = state.sortMode,
-                onCycleSortMode = onCycleSortMode,
-                groupByTitle = state.groupByTitle,
-                onToggleGroupByTitle = onToggleGroupByTitle,
-                onSelectHistory = onSelectHistory,
-                onClearHistory = onClearHistory,
-            )
+            CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                GlobalSearchToolbar(
+                    searchQuery = state.searchQuery,
+                    progress = state.progress,
+                    total = state.total,
+                    navigateUp = navigateUp,
+                    onChangeSearchQuery = onChangeSearchQuery,
+                    onSearch = onSearch,
+                    hideSourceFilter = false,
+                    sourceFilter = state.sourceFilter,
+                    onChangeSearchFilter = onChangeSearchFilter,
+                    onlyShowHasResults = state.onlyShowHasResults,
+                    onToggleResults = onToggleResults,
+                    scrollBehavior = scrollBehavior,
+                    history = state.history,
+                    sortMode = state.sortMode,
+                    onCycleSortMode = onCycleSortMode,
+                    groupByTitle = state.groupByTitle,
+                    onToggleGroupByTitle = onToggleGroupByTitle,
+                    onSelectHistory = onSelectHistory,
+                    onClearHistory = onClearHistory,
+                )
+            }
         },
     ) { paddingValues ->
         GlobalSearchContent(
             items = state.filteredItems,
             contentPadding = paddingValues,
-            modifier = Modifier.hazeSource(glassHazeState),
+            modifier = Modifier.layerBackdrop(contentBackdrop),
             getManga = getManga,
             onClickSource = onClickSource,
             onClickItem = onClickItem,
@@ -113,6 +122,7 @@ fun GlobalSearchScreen(
             keywordBlockActive = state.keywordBlock.enabled &&
                 state.keywordBlock.rules.isNotEmpty(),
         )
+    }
     }
 }
 

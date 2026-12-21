@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
@@ -46,11 +47,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
-import dev.chrisbanes.haze.hazeSource
-import eu.kanade.presentation.components.UpIcon
+import com.kyant.backdrop.backdrops.layerBackdrop
+import eu.kanade.presentation.components.RomiSearchTopBar
 import eu.kanade.presentation.more.settings.Preference
-import eu.kanade.tachiyomi.ui.home.glassTopBar
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
+import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
 import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
@@ -90,70 +92,27 @@ fun SettingsSearchScreen() {
     }
 
     val textFieldState = rememberTextFieldState()
-    val glassHazeState = rememberGlassHazeState()
+    val contentBackdrop = rememberGlassPageBackdrop()
+    RomiGlassDialogHost(
+        backdrop = contentBackdrop,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Scaffold(
         topBar = {
-            Column(
-                modifier = Modifier.glassTopBar(
-                    glassHazeState,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                    ),
-                    navigationIcon = {
-                        if (LocalBackButtonVisibility.current) {
-                            IconButton(onClick = navigator::pop) {
-                                UpIcon()
-                            }
-                        }
-                    },
-                    title = {
-                        BasicTextField(
-                            state = textFieldState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .runOnEnterKeyPressed(action = focusManager::clearFocus),
-                            textStyle = MaterialTheme.typography.bodyLarge
-                                .copy(color = MaterialTheme.colorScheme.onSurface),
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            onKeyboardAction = { focusManager.clearFocus() },
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            decorator = {
-                                if (textFieldState.text.isEmpty()) {
-                                    Text(
-                                        text = stringResource(MR.strings.action_search_settings),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                }
-                                it()
-                            },
-                        )
-                    },
-                    actions = {
-                        if (textFieldState.text.isNotEmpty()) {
-                            IconButton(onClick = { textFieldState.clearText() }) {
-                                Icon(
-                                    imageVector = MaterialSymbols.Rounded.Close,
-                                    contentDescription = stringResource(MR.strings.action_reset),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
+            CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                RomiSearchTopBar(
+                    state = textFieldState,
+                    placeholder = stringResource(MR.strings.action_search_settings),
+                    onNavigateUp = if (LocalBackButtonVisibility.current) navigator::pop else null,
+                    onSearch = focusManager::clearFocus,
+                    focusRequester = focusRequester,
                 )
             }
         },
     ) { contentPadding ->
         SearchResult(
             searchKey = { textFieldState.text.toString() },
-            modifier = Modifier.hazeSource(glassHazeState),
+            modifier = Modifier.layerBackdrop(contentBackdrop),
             listState = listState,
             contentPadding = contentPadding,
         ) { result ->
@@ -161,6 +120,7 @@ fun SettingsSearchScreen() {
             // 返回栈一致性：设置搜索结果改为 push，可返回搜索页
             navigator.push(result.route)
         }
+    }
     }
 }
 

@@ -87,14 +87,12 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
-import dev.chrisbanes.haze.HazeState
 import eu.kanade.tachiyomi.ui.home.GlassMenuItem
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.LocalGlassMenuHost
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import eu.kanade.tachiyomi.ui.home.LocalGlassHazeState
 import eu.kanade.tachiyomi.ui.home.glassActionCapsule
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import kotlinx.coroutines.flow.drop
@@ -136,10 +134,6 @@ fun AppBar(
     actionModeActions: @Composable RowScope.() -> Unit = {},
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    // Fork V3.9: optional glass top bar. When provided, the bar blurs content
-    // scrolling underneath it (same Haze recipe as the floating dock). null keeps
-    // the original opaque bar, so all existing callers are unaffected.
-    hazeState: HazeState? = null,
 ) {
     val isActionMode by remember(actionModeCounter) {
         derivedStateOf { actionModeCounter > 0 }
@@ -148,7 +142,6 @@ fun AppBar(
     AppBar(
         modifier = modifier,
         backgroundColor = backgroundColor,
-        hazeState = hazeState,
         titleContent = {
             if (isActionMode) {
                 AppBarTitle(actionModeCounter.toString())
@@ -188,7 +181,6 @@ fun AppBar(
     onCancelActionMode: () -> Unit = {},
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    hazeState: HazeState? = null,
     // p71：搜索展开时右侧不套胶囊（给输入框留宽），
     // SearchToolbar 传 searchQuery == null。
     glassCapsuleActions: Boolean = true,
@@ -209,28 +201,20 @@ fun AppBar(
     // 闪退（4.6.98）结构上不可能再发生。无 Kyant 时回落 Haze
     // 旧路（详情/图源等未迁屏自传 hazeState），再无则实色。
     val glassBackdrop = LocalGlassBackdrop.current
-    val effectiveHazeState = hazeState ?: LocalGlassHazeState.current
     val surfaceColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerLow
-    val hasGlass = glassBackdrop != null || effectiveHazeState != null
+    val hasGlass = glassBackdrop != null
     val effectiveGlassEnabled = glassEnabled || isActionMode
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Column(
         modifier = modifier.then(
             when {
-                // p75 顶栏单引擎：显式 hazeState（二级页自建）保持旧 Haze 路；
-                // 主页只 provide Kyant contentBackdrop，走 Kyant。若有遗留
-                // LocalGlassHazeState 残留也不抢 Kyant 分支，避免双引擎采样。
-                hazeState != null && effectiveGlassEnabled -> Modifier.glassTopBar(
-                    hazeState,
-                    tint = surfaceColor,
-                )
+                // 4.7.75 顶栏单引擎：二级页与主页统一 Kyant backdrop
+                // （LocalGlassBackdrop 由各屏 topBar 槽 provide）；无则实色。
                 glassBackdrop != null && effectiveGlassEnabled -> Modifier.glassTopBar(
                     glassBackdrop,
                     tint = surfaceColor,
                     isLightTheme = isLightTheme,
                 )
-                effectiveHazeState != null && effectiveGlassEnabled ->
-                    Modifier.glassTopBar(effectiveHazeState, tint = surfaceColor)
                 else -> Modifier.background(surfaceColor)
             },
         ),
@@ -620,9 +604,10 @@ fun SearchToolbar(
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    hazeState: HazeState? = null,
     // 4.7.71：外层容器已自带玻璃时传 Color.Transparent，让顶栏透明透出外层模糊面。
     backgroundColor: Color? = null,
+    // 4.7.75：外层容器已画整块玻璃时传 false，避免 AppBar 重复采样一层。
+    glassEnabled: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     val searchFieldState = rememberTextFieldState(searchQuery.orEmpty())
@@ -759,8 +744,8 @@ fun SearchToolbar(
         },
         isActionMode = false,
         scrollBehavior = scrollBehavior,
-        hazeState = hazeState,
         glassCapsuleActions = searchQuery == null,
+        glassEnabled = glassEnabled,
     )
 }
 

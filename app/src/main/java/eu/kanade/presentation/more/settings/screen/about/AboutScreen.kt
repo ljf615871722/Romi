@@ -127,9 +127,9 @@ fun AboutScreen() {
                         title = stringResource(MR.strings.check_for_updates),
                         widget = {
                             AnimatedVisibility(visible = isCheckingUpdates) {
-                                CircularProgressIndicator(
+                                tachiyomi.presentation.core.components.RomiSkeletonBox(
                                     modifier = Modifier.size(28.dp),
-                                    strokeWidth = 3.dp,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
                                 )
                             }
                         },

@@ -97,9 +97,9 @@ fun TrackingPreferenceWidget(
                                 contentDescription = stringResource(MR.strings.refresh_tracker_profile),
                             )
                         } else {
-                            CircularProgressIndicator(
+                            tachiyomi.presentation.core.components.RomiSkeletonBox(
                                 modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
                             )
                         }
                     }

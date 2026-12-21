@@ -20,10 +20,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,15 +33,17 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.tachiyomi.ui.home.GlassDialogMode
+import eu.kanade.tachiyomi.ui.home.LocalGlassDialogHost
 
 /**
  * 岚漫设计系统 Step A（4.7.20）：统一弹窗/底弹入口。
  *
  * 口径（Boss 2026-12-16 定）：
  * - 圆角统一 28dp（GlassTokens.DialogCornerRadius）；
- * - 短弹窗/确认框 = 雾面：surfaceContainerHigh @ 0.96 + 顶部白高光
- *   + 1dp 白 rim（4.7.28 起不再画淡雾玫瑰发丝线）；不模糊、不采样
- *   （Dialog 独立窗口）；
+ * - 短弹窗/确认框 = 玻璃：surfaceContainerHigh tint；4.7.75 起页面有
+ *   同窗 overlay 宿主时走 Kyant backdrop 真模糊/折射，不再开独立
+ *   Dialog 窗口；无宿主（阅读器独立 Activity/预览）回落静态雾面。
  * - 长文本/密集列表/输入表单 = 实色（[solid] = true）：surfaceContainerHigh
  *   不透明，不加高光/发丝线，保小字对比度；仍关 tonal/shadow elevation，
  *   防 M3 紫色 surfaceTint 漂色。
@@ -57,6 +61,36 @@ fun RomiDialog(
     solid: Boolean = false,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val glassDialogHost = LocalGlassDialogHost.current
+    if (glassDialogHost != null) {
+        val token = remember { Any() }
+        val body: @Composable () -> Unit = {
+            RomiDialogContent(
+                icon = icon,
+                title = title,
+                text = text,
+                dismissButton = dismissButton,
+                confirmButton = confirmButton,
+                decorate = false,
+                isLightTheme = false,
+            )
+        }
+        SideEffect {
+            glassDialogHost.show(
+                token = token,
+                mode = GlassDialogMode.Dialog,
+                solid = solid,
+                enableImplicitDismiss = properties.dismissOnBackPress || properties.dismissOnClickOutside,
+                onDismiss = onDismissRequest,
+                content = body,
+            )
+        }
+        DisposableEffect(token) {
+            onDispose { glassDialogHost.hide(token) }
+        }
+        return
+    }
+
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val colors = MaterialTheme.colorScheme
     val containerColor = if (solid) {
@@ -78,60 +112,82 @@ fun RomiDialog(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Column(
+            RomiDialogContent(
+                icon = icon,
+                title = title,
+                text = text,
+                dismissButton = dismissButton,
+                confirmButton = confirmButton,
+                decorate = !solid,
+                isLightTheme = isLightTheme,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RomiDialogContent(
+    icon: (@Composable () -> Unit)?,
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?,
+    dismissButton: (@Composable () -> Unit)?,
+    confirmButton: @Composable () -> Unit,
+    decorate: Boolean,
+    isLightTheme: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .then(if (decorate) Modifier.romiDialogFogDecor(isLightTheme) else Modifier)
+            .padding(24.dp),
+    ) {
+        icon?.let { iconContent ->
+            Box(
                 modifier = Modifier
-                    .then(if (solid) Modifier else Modifier.romiDialogFogDecor(isLightTheme))
-                    .padding(24.dp),
+                    .align(Alignment.CenterHorizontally)
+                    .size(24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                icon?.let { iconContent ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CompositionLocalProvider(
-                            LocalContentColor provides colors.onSurfaceVariant,
-                        ) {
-                            iconContent()
-                        }
-                    }
-                }
-                title?.let { titleContent ->
-                    CompositionLocalProvider(
-                        LocalContentColor provides colors.onSurface,
-                        LocalTextStyle provides MaterialTheme.typography.headlineSmall,
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(top = if (icon == null) 0.dp else 16.dp),
-                        ) {
-                            titleContent()
-                        }
-                    }
-                }
-                text?.let { textContent ->
-                    CompositionLocalProvider(
-                        LocalContentColor provides colors.onSurfaceVariant,
-                        LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(top = if (title == null) 0.dp else 16.dp),
-                        ) {
-                            textContent()
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                CompositionLocalProvider(
+                    LocalContentColor provides colors.onSurfaceVariant,
                 ) {
-                    dismissButton?.invoke()
-                    confirmButton()
+                    iconContent()
                 }
             }
+        }
+        title?.let { titleContent ->
+            CompositionLocalProvider(
+                LocalContentColor provides colors.onSurface,
+                LocalTextStyle provides MaterialTheme.typography.headlineSmall,
+            ) {
+                Box(
+                    modifier = Modifier.padding(top = if (icon == null) 0.dp else 16.dp),
+                ) {
+                    titleContent()
+                }
+            }
+        }
+        text?.let { textContent ->
+            CompositionLocalProvider(
+                LocalContentColor provides colors.onSurfaceVariant,
+                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+            ) {
+                Box(
+                    modifier = Modifier.padding(top = if (title == null) 0.dp else 16.dp),
+                ) {
+                    textContent()
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dismissButton?.invoke()
+            confirmButton()
         }
     }
 }
@@ -145,6 +201,31 @@ fun RomiBottomSheet(
     solid: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glassDialogHost = LocalGlassDialogHost.current
+    if (glassDialogHost != null) {
+        val token = remember { Any() }
+        val body: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                content = content,
+            )
+        }
+        SideEffect {
+            glassDialogHost.show(
+                token = token,
+                mode = GlassDialogMode.Sheet,
+                solid = solid,
+                enableImplicitDismiss = true,
+                onDismiss = onDismissRequest,
+                content = body,
+            )
+        }
+        DisposableEffect(token) {
+            onDispose { glassDialogHost.hide(token) }
+        }
+        return
+    }
+
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(

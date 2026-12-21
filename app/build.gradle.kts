@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 216
-        versionName = "4.7.74"
+        versionCode = 217
+        versionName = "4.7.75"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -321,13 +321,7 @@ dependencies {
     implementation(libs.bundles.markdown)
     implementation(libs.materialKolor)
 
-    // Fork (personal use, V3): Haze 2 — real backdrop blur for the
-    // liquid-glass bottom bar (Maven Central, Apache-2.0, no auth needed).
-    implementation(libs.haze)
-    implementation(libs.haze.blur)
-    implementation(libs.haze.blur.materials)
-    // V3.4: official Haze Glass — real edge refraction / rim highlight / chromatic aberration.
-    implementation(libs.haze.glass)
+    // 4.7.75：Haze 依赖已全部移除（二级页统一迁 Kyant backdrop 单引擎）。
     // p59（B 方案）：底栏 Miuix 壳路删除；旧 LiquidLens 死文件已清，
     // 全仓仅剩 Kyant backdrop 一套液态玻璃采样引擎。
     // Kyant backdrop 2.0.2（Apache-2.0，Maven Central）——p59 起

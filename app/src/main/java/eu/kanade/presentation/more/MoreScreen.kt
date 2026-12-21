@@ -22,7 +22,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.hazeSource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.RomiSecondaryPage
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget

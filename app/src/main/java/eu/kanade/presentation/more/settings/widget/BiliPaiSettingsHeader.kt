@@ -25,9 +25,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
 import eu.kanade.presentation.theme.RomiTokens
-import eu.kanade.tachiyomi.ui.home.glassTopBar
+import eu.kanade.tachiyomi.ui.home.romiTopBarSurface
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Search
@@ -49,27 +48,14 @@ fun BiliPaiSettingsHeader(
     onSearchClick: () -> Unit,
     searchPlaceholder: String,
     modifier: Modifier = Modifier,
-    // Fork V4.7: optional glass header. When provided, the header blurs the
-    // settings list scrolling underneath it (same glassTopBar recipe as AppBar);
-    // null keeps the V4.1 opaque surfaceContainerLow header.
-    hazeState: HazeState? = null,
 ) {
-    // Fork: 顶栏整块铺实色（surfaceContainerLow），和 V4.1 的 AppBar 同款。
-    // 之前头部完全透明，列表上滑时会从标题和搜索框后面透出来，
-    // 看着像搜索框和菜单重叠。实色盖住后滑上去的内容就看不见了。
-    // V4.7：有 hazeState 时改走玻璃（模糊 + 表面 tint + 可读性遮罩），
-    // 同样盖得住上滑内容；无 state 时保持实色不变。
+    // 4.7.75：头部整块走二级页 Kyant 玻璃（有 backdrop 真采样，否则实色
+    // surfaceContainerLow），不再用 Haze。
     val backDescription = stringResource(MR.strings.action_bar_up_description)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (hazeState != null) {
-                    Modifier.glassTopBar(hazeState, tint = MaterialTheme.colorScheme.surfaceContainerLow)
-                } else {
-                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
-                },
-            )
+            .romiTopBarSurface(MaterialTheme.colorScheme.surfaceContainerLow)
             .statusBarsPadding()
             .padding(horizontal = RomiTokens.Spacing.Large)
             .padding(top = RomiTokens.Spacing.Large, bottom = RomiTokens.Spacing.Small),

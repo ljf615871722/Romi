@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -23,7 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.navigation3.runtime.NavKey
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -47,7 +48,9 @@ import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Security
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
-import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
+import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
 import eu.kanade.presentation.theme.rememberRomiTwoPane
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -79,49 +82,51 @@ data object SettingsMainScreen : NavKey {
         // 岚漫 V4.1：单窗格页面底用 background，双窗格仍用派生色区分层级
         val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.background
         val topBarState = rememberTopAppBarState()
-        // Fork V3.9: glass top bar — the list below is the Haze blur source.
-        val glassHazeState = rememberGlassHazeState()
+        // 4.7.75：Haze 移除，设置主页统一 Kyant backdrop（列表录制 + 顶栏同窗采样）。
+        val contentBackdrop = rememberGlassPageBackdrop(containerColor)
         // Fork V4: BiliPai-style large header (circular back + big title + pill search).
         // Only for the phone (single-pane) layout; tablets keep the compact AppBar.
         val useLargeHeader = !twoPane
 
+        RomiGlassDialogHost(
+            backdrop = contentBackdrop,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Scaffold(
             topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
             topBar = { scrollBehavior ->
-                if (useLargeHeader) {
-                    BiliPaiSettingsHeader(
-                        title = stringResource(MR.strings.label_settings),
-                        navigateUp = {
-                            navigator.popTo { it == SettingsMainScreen }
-                            navigator.pop()
-                        },
-                        onSearchClick = { navigator.navigate(SettingsSearchRoute, twoPane) },
-                        searchPlaceholder = stringResource(MR.strings.action_search),
-                        // Fork V4.7: the list below is the Haze blur source,
-                        // so the header goes glass on phones too.
-                        hazeState = glassHazeState,
-                    )
-                } else {
-                    AppBar(
-                        title = stringResource(MR.strings.label_settings),
-                        navigateUp = {
-                            navigator.popTo { it == SettingsMainScreen }
-                            navigator.pop()
-                        },
-                        hazeState = glassHazeState,
-                        actions = {
-                            AppBarActions(
-                                listOf(
-                                    AppBar.Action(
-                                        title = stringResource(MR.strings.action_search),
-                                        icon = MaterialSymbols.Rounded.Search,
-                                        onClick = { navigator.navigate(SettingsSearchRoute, twoPane) },
+                CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
+                    if (useLargeHeader) {
+                        BiliPaiSettingsHeader(
+                            title = stringResource(MR.strings.label_settings),
+                            navigateUp = {
+                                navigator.popTo { it == SettingsMainScreen }
+                                navigator.pop()
+                            },
+                            onSearchClick = { navigator.navigate(SettingsSearchRoute, twoPane) },
+                            searchPlaceholder = stringResource(MR.strings.action_search),
+                        )
+                    } else {
+                        AppBar(
+                            title = stringResource(MR.strings.label_settings),
+                            navigateUp = {
+                                navigator.popTo { it == SettingsMainScreen }
+                                navigator.pop()
+                            },
+                            actions = {
+                                AppBarActions(
+                                    listOf(
+                                        AppBar.Action(
+                                            title = stringResource(MR.strings.action_search),
+                                            icon = MaterialSymbols.Rounded.Search,
+                                            onClick = { navigator.navigate(SettingsSearchRoute, twoPane) },
+                                        ),
                                     ),
-                                ),
-                            )
-                        },
-                        scrollBehavior = scrollBehavior,
-                    )
+                                )
+                            },
+                            scrollBehavior = scrollBehavior,
+                        )
+                    }
                 }
             },
             containerColor = containerColor,
@@ -145,7 +150,7 @@ data object SettingsMainScreen : NavKey {
                 }
 
                 LazyColumn(
-                    modifier = Modifier.hazeSource(glassHazeState),
+                    modifier = Modifier.layerBackdrop(contentBackdrop),
                     state = state,
                     contentPadding = contentPadding,
                 ) {
@@ -186,6 +191,7 @@ data object SettingsMainScreen : NavKey {
                 }
             },
         )
+        }
     }
 
     private fun Navigator.navigate(screen: NavKey, twoPane: Boolean) {

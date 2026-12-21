@@ -77,6 +77,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.presentation.theme.colorscheme.CoverColorExtractor
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
+import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaTranslationViewModel
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -429,6 +430,10 @@ private fun MangaScreenSmallImpl(
         onAllChapterSelected(false)
     }
 
+    RomiGlassDialogHost(
+        backdrop = glassBackdrop,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Scaffold(
         topBar = {
             val isFirstItemVisible by remember {
@@ -466,7 +471,6 @@ private fun MangaScreenSmallImpl(
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { backgroundAlpha },
-                hazeState = null,
             )
             }
         },
@@ -641,6 +645,7 @@ private fun MangaScreenSmallImpl(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -745,6 +750,10 @@ fun MangaScreenLargeImpl(
         onAllChapterSelected(false)
     }
 
+    RomiGlassDialogHost(
+        backdrop = glassBackdrop,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Scaffold(
         topBar = {
             CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
@@ -769,7 +778,6 @@ fun MangaScreenLargeImpl(
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { 1f },
                 backgroundAlphaProvider = { 1f },
-                hazeState = null,
             )
             }
         },
@@ -939,6 +947,7 @@ fun MangaScreenLargeImpl(
                 },
             )
         }
+    }
     }
 }
 

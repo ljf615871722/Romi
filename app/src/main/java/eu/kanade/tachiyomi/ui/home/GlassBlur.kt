@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -68,20 +70,10 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazePerformanceMode
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.glass.GlassStyle
-import dev.chrisbanes.haze.glass.hazeGlass
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -109,18 +101,6 @@ import eu.kanade.presentation.theme.rememberRomiTwoPane
  * Real blur/refraction only works on Android 12+ (API 31). Below that the
  * modifiers fall back to the V2 translucent pill so older phones keep working.
  */
-@Composable
-fun rememberGlassHazeState(): HazeState = rememberHazeState()
-
-/**
- * Fork V4.7: legacy CompositionLocal for HazeState. p75 起 HomeScreen 不再
- * provide（主页顶栏统一走 Kyant contentBackdrop 单引擎），二级页显式把
- * hazeState 传给 AppBar；这里保留给仍通过 Local 提供 Haze 的旧调用方。
- * Default null = opaque bar (V4.1 behavior).
- */
-val LocalGlassHazeState: ProvidableCompositionLocal<HazeState?> =
-    compositionLocalOf { null }
-
 /**
  * p62 顶栏 overlay 化（Boss 批准，修 p60 自采样闪退的结构版）：
  * 记录层下沉到各 tab 屏 Scaffold 的 content 区（顶栏在 topBar
@@ -147,11 +127,7 @@ val LocalGlassBackdrop: ProvidableCompositionLocal<Backdrop?> =
 @Composable
 fun Modifier.glassContentBackdrop(): Modifier {
     val backdrop = LocalGlassContentBackdrop.current
-    val haze = LocalGlassHazeState.current
-    var m: Modifier = this
-    if (backdrop != null) m = m.layerBackdrop(backdrop)
-    if (haze != null) m = m.hazeSource(haze)
-    return m
+    return if (backdrop != null) this.layerBackdrop(backdrop) else this
 }
 
 /** 只许包各屏 Scaffold 的 topBar 槽内容（记录层外 overlay）。 */
@@ -161,6 +137,34 @@ fun GlassTopBarBackdrop(content: @Composable () -> Unit) {
         LocalGlassBackdrop provides LocalGlassContentBackdrop.current,
     ) {
         content()
+    }
+}
+
+/**
+ * 4.7.75：二级页统一 Kyant 页面 backdrop（Haze 全量移除）。
+ * 内容区挂 `.layerBackdrop(backdrop)` 录制，topBar 槽 provide
+ * [LocalGlassBackdrop] 同窗采样；记录层在内容区、顶栏在兄弟槽位，
+ * 结构上杜绝记录层内自采样。
+ */
+@Composable
+fun rememberGlassPageBackdrop(
+    background: Color = MaterialTheme.colorScheme.background,
+): LayerBackdrop = rememberLayerBackdrop {
+    drawRect(background)
+    drawContent()
+}
+
+/** 4.7.75：二级页工具栏/自定义头部统一玻璃底；无 Kyant backdrop 时回落实色。 */
+@Composable
+fun Modifier.romiTopBarSurface(
+    tint: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+): Modifier {
+    val backdrop = LocalGlassBackdrop.current
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return if (backdrop != null) {
+        glassTopBar(backdrop, tint, isLightTheme)
+    } else {
+        background(tint)
     }
 }
 
@@ -206,6 +210,10 @@ fun Modifier.glassTopBar(
             blur(GlassTokens.TopBarBlur.toPx())
             lens(GlassTokens.TopBarLens.toPx(), GlassTokens.TopBarLens.toPx())
         },
+        // 4.7.75：满宽顶栏不要 Kyant 默认高光/投影——矩形内描边+投影会在
+        // 状态栏/顶栏四周画出白边白线，浅色深色都像“不沉浸”。只保留 tint 渐变。
+        highlight = null,
+        shadow = null,
         onDrawSurface = {
             drawRect(tint.copy(alpha = tintAlpha))
             // 渐进：顶部多压一层 tint 向下渐淡，底边融进内容。
@@ -213,13 +221,6 @@ fun Modifier.glassTopBar(
                 brush = Brush.verticalGradient(
                     0f to tint.copy(alpha = 0.25f),
                     1f to Color.Transparent,
-                ),
-            )
-            // 顶部高光（frostedTopHighlight 同配方，白 @0.10 渐隐）。
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.10f),
-                    0.35f to Color.Transparent,
                 ),
             )
         },
@@ -506,25 +507,64 @@ val LocalGlassMenuHost: ProvidableCompositionLocal<GlassMenuHostState?> =
 fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState() }
 
 /**
- * 4.7.73：通用同窗弹窗 overlay 宿主（试点：书架筛选）。
- * 与菜单同构——挂 HomeScreen 根层（记录层外），直接采 contentBackdrop，
+ * 4.7.75：通用同窗弹窗 overlay 宿主（覆盖全 App 弹窗/底弹）。
+ *
+ * 与菜单同构：挂各页面根层（记录层外），直接采该页 backdrop，
  * 单 Kyant 引擎真模糊/折射，不再走独立 Dialog 窗口的静态雾面降级。
  * 防自采样：content 在记录层内只调用 host.show；overlay 永远渲染在记录层外。
  */
+enum class GlassDialogMode { Sheet, Dialog }
+
+class GlassDialogEntry(
+    val mode: GlassDialogMode,
+    val solid: Boolean,
+    val enableImplicitDismiss: Boolean,
+    val onDismiss: () -> Unit,
+    val content: @Composable () -> Unit,
+)
+
 class GlassDialogHostState {
-    var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+    var entry by mutableStateOf<GlassDialogEntry?>(null)
         private set
-    var onDismiss by mutableStateOf<(() -> Unit)?>(null)
-        private set
+    private var activeToken: Any? = null
 
     fun show(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-        this.onDismiss = onDismiss
-        this.content = content
+        show(
+            token = content,
+            mode = GlassDialogMode.Sheet,
+            solid = false,
+            enableImplicitDismiss = true,
+            onDismiss = onDismiss,
+            content = content,
+        )
+    }
+
+    fun show(
+        token: Any,
+        mode: GlassDialogMode,
+        solid: Boolean,
+        enableImplicitDismiss: Boolean,
+        onDismiss: () -> Unit,
+        content: @Composable () -> Unit,
+    ) {
+        activeToken = token
+        entry = GlassDialogEntry(
+            mode = mode,
+            solid = solid,
+            enableImplicitDismiss = enableImplicitDismiss,
+            onDismiss = onDismiss,
+            content = content,
+        )
     }
 
     fun hide() {
-        content = null
-        onDismiss = null
+        activeToken = null
+        entry = null
+    }
+
+    /** 仅当当前显示的是该 token 对应的弹窗时才收起，避免误关后开的新弹窗。 */
+    fun hide(token: Any) {
+        if (activeToken === token) hide()
     }
 }
 
@@ -534,16 +574,28 @@ val LocalGlassDialogHost: ProvidableCompositionLocal<GlassDialogHostState?> =
 @Composable
 fun rememberGlassDialogHost(): GlassDialogHostState = remember { GlassDialogHostState() }
 
-/** 只许挂 HomeScreen 根层（记录层外），backdrop 传 contentBackdrop。 */
+/** 只许挂页面根层（记录层外），backdrop 传该页 contentBackdrop。 */
 @Composable
 fun GlassDialogOverlay(
     host: GlassDialogHostState,
     backdrop: Backdrop,
 ) {
-    val content = host.content ?: return
-    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val entry = host.entry ?: return
+    val colors = MaterialTheme.colorScheme
+    val isLightTheme = colors.surface.luminance() > 0.5f
     val isTabletUi = rememberRomiTwoPane()
-    BackHandler { host.onDismiss?.invoke() }
+    val isDialog = entry.mode == GlassDialogMode.Dialog
+    BackHandler(enabled = entry.enableImplicitDismiss) { entry.onDismiss() }
+    val surfaceShape = if (isDialog) {
+        RoundedCornerShape(GlassTokens.DialogCornerRadius)
+    } else if (isTabletUi) {
+        RoundedCornerShape(GlassTokens.DialogCornerRadius)
+    } else {
+        RoundedCornerShape(
+            topStart = GlassTokens.DialogCornerRadius,
+            topEnd = GlassTokens.DialogCornerRadius,
+        )
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -552,39 +604,74 @@ fun GlassDialogOverlay(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                ) { host.onDismiss?.invoke() },
+                    enabled = entry.enableImplicitDismiss,
+                ) { entry.onDismiss() },
         )
         Box(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = if (isTabletUi) Alignment.Center else Alignment.BottomCenter,
+            contentAlignment = if (isDialog || isTabletUi) Alignment.Center else Alignment.BottomCenter,
         ) {
-            val sheetShape = if (isTabletUi) {
-                RoundedCornerShape(GlassTokens.DialogCornerRadius)
+            val containerModifier = if (isDialog) {
+                Modifier
+                    .systemBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .widthIn(min = 280.dp, max = 560.dp)
+            } else if (isTabletUi) {
+                Modifier
+                    .systemBarsPadding()
+                    .padding(16.dp)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
             } else {
-                RoundedCornerShape(
-                    topStart = GlassTokens.DialogCornerRadius,
-                    topEnd = GlassTokens.DialogCornerRadius,
+                Modifier
+                    .navigationBarsPadding()
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+            }
+            val surfaceModifier = if (entry.solid) {
+                Modifier
+                    .clip(surfaceShape)
+                    .background(colors.surfaceContainerHigh, surfaceShape)
+            } else {
+                Modifier.glassDialogSurface(
+                    backdrop = backdrop,
+                    tint = colors.surfaceContainerHigh,
+                    isLightTheme = isLightTheme,
+                    shape = surfaceShape,
                 )
             }
             Box(
-                modifier = Modifier
-                    .then(if (isTabletUi) Modifier.padding(16.dp) else Modifier)
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-                    .glassDialogSurface(
-                        backdrop = backdrop,
-                        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        isLightTheme = isLightTheme,
-                        shape = sheetShape,
-                    )
+                modifier = containerModifier
+                    .then(surfaceModifier)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     ),
             ) {
-                content()
+                CompositionLocalProvider(LocalGlassDialogHost provides host) {
+                    entry.content()
+                }
             }
+        }
+    }
+}
+
+/**
+ * 4.7.75：页面级弹窗宿主包装：记录层内提供 host，记录层外渲染 overlay。
+ * 页面已有 contentBackdrop 时零额外采样成本，全 App 弹窗/底弹走同窗真玻璃。
+ */
+@Composable
+fun RomiGlassDialogHost(
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val host = rememberGlassDialogHost()
+    CompositionLocalProvider(LocalGlassDialogHost provides host) {
+        Box(modifier = modifier) {
+            content()
+            GlassDialogOverlay(host, backdrop)
         }
     }
 }
@@ -837,177 +924,6 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                 }
             }
         }
-    }
-}
-
-/**
- * V3 frosted-glass blur (kept as fallback and for non-liquid surfaces).
- *
- * @param surfaceAlpha 底色不透明度。越高越“实”、越深；越低越透、模糊越明显。
- *   默认 0.55 与原 V3 行为完全一致（顶部栏 / 玻璃卡片都用这个默认值）。
- */
-fun Modifier.glassBlur(
-    hazeState: HazeState,
-    shape: Shape = eu.kanade.presentation.theme.RomiTokens.Radius.DialogShape,
-    tint: Color,
-    blurRadius: Dp = 25.dp,
-    surfaceAlpha: Float = 0.55f,
-): Modifier {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !areGlassAnimationsEnabled()) {
-        return this.background(tint.copy(alpha = 0.86f), shape)
-    }
-    return this
-        .clip(shape)
-        .hazeBlur(
-            input = HazeInput.Sources(hazeState),
-            style = HazeBlurStyle {
-                blurRadius(blurRadius)
-                backgroundColor(tint.copy(alpha = surfaceAlpha))
-                // 着色 effect 压低到 0.14：只给模糊内容一点紫调，不再二次压暗模糊
-                colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = 0.14f))))
-                fallbackColorEffect(HazeColorEffect.tint(tint.copy(alpha = 0.78f)))
-                blurredEdgeTreatment(BlurredEdgeTreatment(shape))
-            },
-            performanceMode = HazePerformanceMode.Fixed(0.5f),
-        )
-}
-
-/**
- * V3.4 liquid glass: real edge refraction + rim highlight + chromatic dispersion.
- * Uses Haze's official `haze-glass` module (hazeGlass), API 31+; below that it
- * degrades to the same translucent V2 pill as [glassBlur].
- *
- * @param cornerRadius pill corner radius — 28dp for the dock, or ~26dp for the
- *   selected-tab indicator circle-ish pill.
- */
-@OptIn(ExperimentalHazeApi::class)
-fun Modifier.glassLiquid(
-    hazeState: HazeState,
-    cornerRadius: Dp = 28.dp,
-    tint: Color,
-): Modifier {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        return this.background(tint.copy(alpha = 0.78f), RoundedCornerShape(cornerRadius))
-    }
-    val shape = RoundedCornerShape(cornerRadius)
-    return this
-        .clip(shape)
-        .hazeGlass(
-            input = HazeInput.Sources(hazeState),
-            // BiliPai BALANCED mapped onto Haze Glass optics:
-            //   backdrop blur 4dp, refraction height ~25% of short side,
-            //   displacement 24dp (capped by Haze for the 64dp pill),
-            //   shallow depth to avoid an extra blur cascade on the 2055-book grid.
-            style = GlassStyle {
-                shape(shape)
-                optics(
-                    refractionStrength = 0.85f,
-                    refractionHeightFraction = 0.25f,
-                    refractionDisplacement = 24.dp,
-                    depth = 0.35f,
-                    blurRadius = 4.dp,
-                )
-                // vibrancy: lift saturation of the refracted content (BiliPai sat 1.5x).
-                tint(tint.copy(alpha = 0.40f))
-                specularIntensity(0.42f)
-                chromaticAberrationStrength(0.12f)
-                alpha(1f)
-            },
-            // V3.7: sample at the lowest resolution so the full-screen cover
-            // grid capture stays cheap while scrolling. The pill is small, so
-            // visual quality loss is negligible; refraction/rim/dispersion
-            // parameters above are unchanged.
-            performanceMode = HazePerformanceMode.Performance,
-        )
-}
-
-/**
- * Selected-tab circular glass bump, drawn on top of the liquid-glass pill.
- * Mirrors BiliPai's drawLiquidSphereSurface look (center glow + sweep rim)
- * but deliberately does NOT nest another refraction sample, which would
- * create dark seams ("黑虾线") at the bump boundary.
- */
-fun Modifier.drawLiquidIndicator(isDark: Boolean): Modifier = drawBehind {
-    val r = size.minDimension / 2f
-    val corner = CornerRadius(r, r)
-    // base translucent body
-    drawRoundRect(
-        color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.55f),
-        cornerRadius = corner,
-    )
-    // center soft glow
-    drawRoundRect(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.06f),
-                Color.Transparent,
-            ),
-            center = Offset(size.width / 2f, size.height * 0.52f),
-            radius = size.minDimension * 0.85f,
-        ),
-        cornerRadius = corner,
-    )
-    // optical sweep rim (highlight -> mid -> shadow -> mid -> highlight)
-    drawRoundRect(
-        brush = Brush.sweepGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.18f),
-                Color.Black.copy(alpha = 0.10f),
-                Color.White.copy(alpha = 0.18f),
-                Color.White.copy(alpha = 0.55f),
-            ),
-            center = Offset(size.width / 2f, size.height / 2f),
-        ),
-        cornerRadius = corner,
-        style = Stroke(width = 1.5f),
-    )
-}
-
-/**
- * Fork (personal use, V3.9): unified liquid-glass design language applied
- * across the app. 4.7.69 起二级页 Haze 配方与主页 Kyant 顶栏/底栏共用
- * GlassTokens（顶栏 blur 20dp、tint 浅 0.55 / 深 0.70；卡片 tint 0.45）。
- *
- * IMPORTANT performance note: these use [glassBlur] (HazeBlur), NOT the heavier
- * [glassLiquid] optics. Refraction/chromatic dispersion is reserved for the
- * small bottom pill only; running it on full-width top bars or every list card
- * would multiply the sampling cost and reintroduce the scrolling jank that
- * V3.7 fixed. Below API 31 both fall back to a translucent surface.
- */
-
-/**
- * Full-width frosted top bar: content scrolls underneath and is blurred.
- * 4.7.69：二级页 Haze 顶栏与主页 Kyant 顶栏共用同一配方 token
- * （[GlassTokens.TopBarBlur] 20dp、浅 0.55 / 深 0.70 tint），
- * 不再各用 24dp / 固定 0.55。
- */
-fun Modifier.glassTopBar(
-    hazeState: HazeState,
-    tint: Color,
-): Modifier {
-    val isLightTheme = tint.luminance() > 0.5f
-    return glassBlur(
-        hazeState = hazeState,
-        shape = RoundedCornerShape(0.dp),
-        tint = tint,
-        blurRadius = GlassTokens.TopBarBlur,
-        surfaceAlpha = if (isLightTheme) {
-            GlassTokens.TopBarTintAlphaLight
-        } else {
-            GlassTokens.TopBarTintAlphaDark
-        },
-    ).drawBehind {
-        // 4.7.71：与主页 Kyant 顶栏对齐顶部 frosted 高光，
-        // 让 Haze 二级页顶栏也有同一层光学高光（不叠采样）。
-        // 用 drawBehind 画在玻璃底之上、文字之下，避免高光洗白标题。
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (isLightTheme) 0.10f else 0.08f),
-                0.35f to Color.Transparent,
-            ),
-        )
     }
 }
 
