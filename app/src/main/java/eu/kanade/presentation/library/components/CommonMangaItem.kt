@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -321,8 +320,9 @@ private fun GridItemSelectable(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.97f else 1f,
+        // 克制按压回弹：无回弹弹簧（规范：不搞全场弹簧/不弹跳）。
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
         ),
         label = "gridItemScale"
@@ -331,10 +331,8 @@ private fun GridItemSelectable(
     Box(
         modifier = modifier
             .scale(scale)
-            // 书架块（v3）：卡片实色 surfaceContainerLow、圆角 16、轻阴影。
-            // 旧 28dp 大圆角 + 半透明磨砂 + 顶部高光是假玻璃，与「书架卡片
-            // 实色」定版冲突，删除；玻璃只给顶栏/底栏/弹窗导航层。
-            .shadow(BookshelfTokens.CardShadow, RoundedCornerShape(BookshelfTokens.CardRadius))
+            // 书架块（v4）：卡片实色 surfaceContainerLow、圆角 16、无阴影，
+            // 与全局“实色内容层 + 细描边”规范一致；玻璃只给导航/浮层。
             .clip(RoundedCornerShape(BookshelfTokens.CardRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(

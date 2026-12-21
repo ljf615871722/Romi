@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.animation.ValueAnimator
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -169,6 +171,9 @@ fun GlassTopBarBackdrop(content: @Composable () -> Unit) {
  * 极端封面（纯黑/纯白）下标题对比度 ≥4.5（verify 镜像测算）。
  * SDK < 33 无 RuntimeShader：静态半透明面（同底栏降级口径）。
  */
+internal fun areGlassAnimationsEnabled(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+
 fun Modifier.glassTopBar(
     backdrop: Backdrop,
     tint: Color,
@@ -179,7 +184,7 @@ fun Modifier.glassTopBar(
     } else {
         GlassTokens.TopBarTintAlphaDark
     }
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !areGlassAnimationsEnabled()) {
         return this.background(tint.copy(alpha = 0.85f))
     }
     return this.drawBackdrop(
@@ -225,7 +230,9 @@ fun Modifier.liquidGlassSurface(
     blurRadius: Dp = GlassTokens.LiquidGlassBlur,
     lensRadius: Dp = GlassTokens.LiquidGlassLens,
 ): Modifier {
-    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        !areGlassAnimationsEnabled()
+    ) {
         return this
             .background(tint.copy(alpha = GlassTokens.LiquidGlassFallbackAlpha), shape)
             .border(
@@ -345,7 +352,9 @@ fun Modifier.glassDialogSurface(
     } else {
         GlassTokens.DialogRimAlphaDark
     }
-    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        !areGlassAnimationsEnabled()
+    ) {
         // p68 三方核验：无模糊降级面不许用真采样档 tint
         // （0.68/0.78 压锐利内容吃字），强制抬到 0.96。
         val fallbackAlpha = maxOf(tintAlpha, GlassTokens.MenuTintAlpha)
@@ -665,7 +674,11 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             tint = GlassTokens.liquidGlassTintColor(isLightTheme),
                             isLightTheme = isLightTheme,
                             shape = visibleShape,
-                            tintAlphaOverride = GlassTokens.LiquidGlassTintAlpha,
+                            tintAlphaOverride = if (isLightTheme) {
+                                GlassTokens.MenuGlassTintAlphaLight
+                            } else {
+                                GlassTokens.MenuGlassTintAlphaDark
+                            },
                             blurRadius = GlassTokens.MenuBlur,
                             lensEnabled = false,
                             backdropShape = RoundedCornerShape(
@@ -679,8 +692,8 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                             vertical = GlassTokens.MenuOverscan + 4.dp,
                         ),
                 ) {
-                    // 菜单 tint 与底栏共用 LiquidGlassTintAlpha（0.45），blur 18dp，
-                    // 不是 0.82/0.86 的旧档；与 token 注释一致。
+                    // 4.7.71：菜单恢复 0.82/0.86 独立可读档，blur 18dp，
+                    // tint 色仍与底栏一致；与 AppDesignTokens 注释一致。
                     items.forEach { item ->
                         if (item.dividerBefore) {
                             HorizontalDivider(
@@ -745,8 +758,8 @@ fun Modifier.glassBlur(
     blurRadius: Dp = 25.dp,
     surfaceAlpha: Float = 0.55f,
 ): Modifier {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        return this.background(tint.copy(alpha = 0.78f), shape)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !areGlassAnimationsEnabled()) {
+        return this.background(tint.copy(alpha = 0.86f), shape)
     }
     return this
         .clip(shape)
@@ -890,21 +903,18 @@ fun Modifier.glassTopBar(
         } else {
             GlassTokens.TopBarTintAlphaDark
         },
-    )
+    ).drawBehind {
+        // 4.7.71：与主页 Kyant 顶栏对齐顶部 frosted 高光，
+        // 让 Haze 二级页顶栏也有同一层光学高光（不叠采样）。
+        // 用 drawBehind 画在玻璃底之上、文字之下，避免高光洗白标题。
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (isLightTheme) 0.10f else 0.08f),
+                0.35f to Color.Transparent,
+            ),
+        )
+    }
 }
-
-/** Frosted card surface for list items / stat cards（配方对齐液态玻璃 token）。 */
-fun Modifier.glassCard(
-    hazeState: HazeState,
-    tint: Color,
-    cornerRadius: Dp = 16.dp,
-): Modifier = glassBlur(
-    hazeState = hazeState,
-    shape = RoundedCornerShape(cornerRadius),
-    tint = tint,
-    blurRadius = GlassTokens.LiquidGlassBlur,
-    surfaceAlpha = GlassTokens.LiquidGlassTintAlpha,
-)
 
 /**
  * Fork V4.7 (4.6.34): hand-drawn frosted top highlight — white @ 0.10 fading

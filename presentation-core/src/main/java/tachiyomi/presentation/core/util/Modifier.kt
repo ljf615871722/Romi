@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 
 @Composable
@@ -42,6 +43,7 @@ fun Modifier.clickableNoIndication(
 ) = this.combinedClickable(
     interactionSource = null,
     indication = null,
+    role = Role.Button,
     onLongClick = onLongClick,
     onClick = onClick,
 )

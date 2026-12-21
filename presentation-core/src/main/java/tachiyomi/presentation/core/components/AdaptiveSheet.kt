@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 @Composable
 fun AdaptiveSheet(
@@ -87,7 +87,7 @@ fun AdaptiveSheet(
             // 退场动画实际看不见）。
             scope.launch {
                 targetAlpha = 0f
-                kotlinx.coroutines.delay(350)
+                kotlinx.coroutines.delay(SHEET_ANIMATION_MS.toLong())
                 onDismissRequest()
             }
         }
@@ -114,8 +114,8 @@ fun AdaptiveSheet(
                     .systemBarsPadding()
                     .padding(vertical = 16.dp)
                     .then(modifier),
-                // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
-                shape = RoundedCornerShape(28.dp),
+                // 4.7.71：弹窗圆角走 RomiCoreTokens，避免核心模块硬编码。
+                shape = RomiCoreTokens.Radius.DialogShape,
                 color = containerColor
                     ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                 content = {
@@ -234,8 +234,8 @@ fun AdaptiveSheet(
                     .navigationBarsPadding()
                     .statusBarsPadding()
                     .alpha(if (anchorsReady) 1f else 0f),
-                // p63 规范 §4.1 弹窗圆角 28dp（GlassTokens.DialogCornerRadius 镜像值）。
-                shape = RoundedCornerShape(28.dp),
+                // 4.7.71：弹窗圆角走 RomiCoreTokens，避免核心模块硬编码。
+                shape = RomiCoreTokens.Radius.DialogShape,
                 color = containerColor
                     ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                 content = {
@@ -337,4 +337,6 @@ private fun <T> AnchoredDraggableState<T>.preUpPostDownNestedScrollConnection(
     private fun Offset.toFloat(): Float = this.y
 }
 
-private val sheetAnimationSpec = tween<Float>(durationMillis = 350)
+private const val SHEET_ANIMATION_MS = 300
+
+private val sheetAnimationSpec = tween<Float>(durationMillis = SHEET_ANIMATION_MS)

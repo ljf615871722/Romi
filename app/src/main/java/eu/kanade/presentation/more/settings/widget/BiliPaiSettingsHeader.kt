@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,15 +19,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.glassTopBar
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Search
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 /**
@@ -55,6 +59,7 @@ fun BiliPaiSettingsHeader(
     // 看着像搜索框和菜单重叠。实色盖住后滑上去的内容就看不见了。
     // V4.7：有 hazeState 时改走玻璃（模糊 + 表面 tint + 可读性遮罩），
     // 同样盖得住上滑内容；无 state 时保持实色不变。
+    val backDescription = stringResource(MR.strings.action_bar_up_description)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -66,37 +71,40 @@ fun BiliPaiSettingsHeader(
                 },
             )
             .statusBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(top = 16.dp, bottom = 8.dp),
+            .padding(horizontal = RomiTokens.Spacing.Large)
+            .padding(top = RomiTokens.Spacing.Large, bottom = RomiTokens.Spacing.Small),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // 4.7.71：返回点击区 40dp -> 48dp（触控下限），补齐 role/说明语义。
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    // 岚漫 V4.1：去掉投影，改用平铺圆角卡 + 淡描边
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(RomiTokens.Sizing.TopBarAction)
+                    .clip(RomiTokens.Radius.PillShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(
-                        width = 1.dp,
+                        width = RomiTokens.Border.Hairline,
                         color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RomiTokens.Radius.PillShape,
                     )
-                    .clickable(onClick = navigateUp),
+                    .clickable(role = Role.Button, onClick = navigateUp)
+                    .semantics {
+                        contentDescription = backDescription
+                        role = Role.Button
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(RomiTokens.Sizing.IconMedium),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Text(
                 text = title,
-                modifier = Modifier.padding(start = 16.dp),
-                // 岚漫 V4.1：标题 26sp Bold
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = RomiTokens.Spacing.Large),
+                // 4.7.71：标题统一走 headlineSmall 字阶（28/34 Bold）
+                style = MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -105,21 +113,21 @@ fun BiliPaiSettingsHeader(
 
         Row(
             modifier = Modifier
-                .padding(top = 16.dp)
+                .padding(top = RomiTokens.Spacing.Large)
                 .fillMaxWidth()
-                .height(48.dp)
-                // 岚漫 V4.1：16dp 圆角搜索卡 + 淡描边，替代原先的胶囊 + 高底
-                .clip(RoundedCornerShape(16.dp))
+                .height(RomiTokens.Sizing.TopBarAction)
+                // 4.7.71：圆角/描边/间距全部走 token
+                .clip(RomiTokens.Radius.CardShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .border(
-                    width = 1.dp,
+                    width = RomiTokens.Border.Hairline,
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RomiTokens.Radius.CardShape,
                 )
-                .clickable(onClick = onSearchClick)
-                .padding(horizontal = 16.dp),
+                .clickable(role = Role.Button, onClick = onSearchClick)
+                .padding(horizontal = RomiTokens.Spacing.Large),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RomiTokens.Spacing.Medium),
         ) {
             Icon(
                 imageVector = MaterialSymbols.Rounded.Search,
@@ -130,7 +138,6 @@ fun BiliPaiSettingsHeader(
             )
             Text(
                 text = searchPlaceholder,
-                // 岚漫 V4.1：占位文案用 bodyLarge 15sp
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

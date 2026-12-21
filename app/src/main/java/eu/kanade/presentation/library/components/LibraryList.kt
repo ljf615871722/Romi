@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -75,9 +76,11 @@ internal fun LibraryList(
 
             items(
                 items = items,
+                key = { it.libraryManga.manga.id },
                 contentType = { "library_list_item" },
             ) { libraryItem ->
                 val manga = libraryItem.libraryManga.manga
+                Box(modifier = Modifier.animateItem()) {
                 MangaListItem(
                     isSelected = manga.id in selection,
                     title = manga.title,
@@ -106,6 +109,7 @@ internal fun LibraryList(
                         null
                     },
                 )
+                }
             }
         }
         // P2: A–Z 字母轨（列表右侧；与列表并排，不盖住内容）。

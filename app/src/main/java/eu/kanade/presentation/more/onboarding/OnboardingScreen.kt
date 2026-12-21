@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,13 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.RomiPillButton
 import eu.kanade.presentation.theme.RomiTokens
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
@@ -75,22 +79,39 @@ fun OnboardingScreen(
 
     Scaffold(
         bottomBar = {
-            Column(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            // 4.7.71：底栏改为圆角雾面承托面 + 品牌胶囊主按钮，不再纯色直条 + 默认 M3 按钮。
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(
+                    topStart = RomiTokens.Radius.Dialog,
+                    topEnd = RomiTokens.Radius.Dialog,
+                ),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(
+                            horizontal = RomiTokens.Spacing.ExtraLarge,
+                            vertical = RomiTokens.Spacing.Medium,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (currentStep > 0) {
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
+                            shape = RomiTokens.Radius.PillShape,
                             onClick = { currentStep-- },
                         ) {
-                            Text("上一步")
+                            Text(
+                                text = "上一步",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(RomiTokens.Spacing.Medium))
                     }
-                    Button(
+                    RomiPillButton(
                         modifier = Modifier.weight(1f),
                         enabled = current.step.isComplete,
                         onClick = {
@@ -102,13 +123,19 @@ fun OnboardingScreen(
                         },
                     ) {
                         Text(
-                            stringResource(
+                            text = stringResource(
                                 if (isLastStep) {
                                     MR.strings.onboarding_action_finish
                                 } else {
                                     MR.strings.onboarding_action_next
                                 },
                             ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (current.step.isComplete) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }
@@ -126,7 +153,10 @@ fun OnboardingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(
+                        horizontal = RomiTokens.Spacing.ExtraLarge,
+                        vertical = RomiTokens.Spacing.Large,
+                    ),
             ) {
                 Text(
                     text = "第 ${currentStep + 1} / ${steps.size} 步 · ${current.name}",
@@ -140,7 +170,12 @@ fun OnboardingScreen(
                         .fillMaxWidth()
                         .clip(RomiTokens.Radius.CardShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(vertical = 8.dp),
+                        .border(
+                            width = RomiTokens.Border.Hairline,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = RomiTokens.Radius.CardShape,
+                        )
+                        .padding(vertical = RomiTokens.Spacing.Small),
                 ) {
                     AnimatedContent(
                         targetState = currentStep,

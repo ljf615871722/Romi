@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.items
@@ -31,9 +32,11 @@ internal fun LibraryCompactGrid(
 
         items(
             items = items,
+            key = { it.libraryManga.manga.id },
             contentType = { "library_compact_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga
+            Box(modifier = Modifier.animateItem()) {
             MangaCompactGridItem(
                 isSelected = manga.id in selection,
                 title = manga.title.takeIf { showTitle },
@@ -65,6 +68,7 @@ internal fun LibraryCompactGrid(
                     null
                 },
             )
+            }
         }
     }
 }

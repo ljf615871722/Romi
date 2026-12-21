@@ -66,6 +66,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -504,16 +505,22 @@ private fun CapsuleActionIcon(
     val isPressed by interactionSource.collectIsPressedAsState()
     val bubbleVisible by animateFloatAsState(
         targetValue = if (selected || isPressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        animationSpec = spring(
+            dampingRatio = RomiTokens.Motion.GlassBubbleDamping,
+            stiffness = RomiTokens.Motion.GlassBubbleStiffness,
+        ),
         label = "capsuleBubbleVisible",
     )
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        animationSpec = spring(
+            dampingRatio = RomiTokens.Motion.GlassBubbleFadeDamping,
+            stiffness = RomiTokens.Motion.GlassBubbleFadeStiffness,
+        ),
         label = "capsuleBubblePress",
     )
     Box(
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(RomiTokens.Sizing.TopBarAction),
         contentAlignment = Alignment.Center,
     ) {
         // 不活跃时不组合气泡：drawBackdrop 即使填充透明也会把
@@ -521,7 +528,7 @@ private fun CapsuleActionIcon(
         if (bubbleVisible > 0.01f || pressProgress > 0.01f) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(RomiTokens.Sizing.OverlayButton)
                     .drawBackdrop(
                         backdrop = bubbleBackdrop,
                         shape = { RoundedCornerShape(percent = 50) },
@@ -566,7 +573,7 @@ private fun CapsuleActionIcon(
         }
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(RomiTokens.Sizing.TopBarAction)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -611,6 +618,8 @@ fun SearchToolbar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     hazeState: HazeState? = null,
+    // 4.7.71：外层容器已自带玻璃时传 Color.Transparent，让顶栏透明透出外层模糊面。
+    backgroundColor: Color? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val searchFieldState = rememberTextFieldState(searchQuery.orEmpty())
@@ -633,6 +642,7 @@ fun SearchToolbar(
 
     AppBar(
         modifier = modifier,
+        backgroundColor = backgroundColor,
         titleContent = {
             if (searchQuery == null) return@AppBar titleContent()
 

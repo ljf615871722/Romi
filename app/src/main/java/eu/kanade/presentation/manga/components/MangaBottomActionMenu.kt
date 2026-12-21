@@ -49,6 +49,7 @@ import eu.kanade.presentation.components.romiDialogFogAlpha
 import eu.kanade.presentation.components.romiDialogFogDecor
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.theme.GlassTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -255,8 +256,13 @@ fun LibraryBottomActionMenu(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = tween(delayMillis = 300)),
-        exit = shrinkVertically(animationSpec = tween()),
+        enter = expandVertically(
+            animationSpec = tween(
+                durationMillis = RomiTokens.Motion.EmphasizedMs,
+                delayMillis = RomiTokens.Motion.EmphasizedMs,
+            ),
+        ),
+        exit = shrinkVertically(animationSpec = tween(RomiTokens.Motion.StandardMs)),
     ) {
         val scope = rememberCoroutineScope()
         val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f

@@ -23,7 +23,10 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.HazeState
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.tachiyomi.ui.home.glassTopBar
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DoneAll
@@ -56,8 +59,16 @@ fun GlobalSearchToolbar(
     onToggleGroupByTitle: () -> Unit = {},
     onSelectHistory: (String) -> Unit = {},
     onClearHistory: () -> Unit = {},
+    // 4.7.71：搜索顶栏改为与二级页一致的 Haze 玻璃面（整块搜索栏 + 筛选条一起玻璃化）。
+    hazeState: HazeState? = null,
 ) {
-    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+    Column(
+        modifier = if (hazeState != null) {
+            Modifier.glassTopBar(hazeState, tint = MaterialTheme.colorScheme.surfaceContainerLow)
+        } else {
+            Modifier.background(MaterialTheme.colorScheme.surface)
+        },
+    ) {
         Box {
             SearchToolbar(
                 searchQuery = searchQuery,
@@ -66,6 +77,7 @@ fun GlobalSearchToolbar(
                 onClickCloseSearch = navigateUp,
                 navigateUp = navigateUp,
                 scrollBehavior = scrollBehavior,
+                backgroundColor = if (hazeState != null) Color.Transparent else null,
             )
             if (progress in 1..<total) {
                 LinearProgressIndicator(
@@ -201,6 +213,8 @@ fun GlobalSearchToolbar(
             }
         }
 
-        HorizontalDivider()
+        if (hazeState == null) {
+            HorizontalDivider()
+        }
     }
 }

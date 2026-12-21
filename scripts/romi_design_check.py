@@ -10,6 +10,7 @@
 6. 主题对比度：检查默认雾玫瑰亮/暗色板关键前景-背景对 WCAG 对比度 >= 4.5:1。
 7. 禁止静态仿玻璃 roseLiquidGlass / RoseGlass* 令牌（Boss 2026-12-15 21:09 否决）：
    玻璃只认真采样（记录层外 Kyant backdrop），内容层内按钮一律实色。
+8. 禁止 Modifier.shadow(...) 投影（4.7.71 起：实色表面 + 细描边，不用灰影）。
 
 用法：python3 scripts/romi_design_check.py
 """
@@ -95,6 +96,11 @@ def check_rules() -> None:
         for lineno, line in enumerate(code_lines, 1):
             if "roseLiquidGlass" in line or "RoseGlass" in line:
                 violations.append(f"{rel}:{lineno}: 禁止静态仿玻璃 roseLiquidGlass/RoseGlass，玻璃只认真采样")
+
+        # 8. drop shadows banned（4.7.71）
+        for lineno, line in enumerate(code_lines, 1):
+            if re.search(r"\.shadow\s*\(", line):
+                violations.append(f"{rel}:{lineno}: 禁止 Modifier.shadow 投影，改用实色表面 + 细描边")
 
 
 def rel_luminance(hex6: str) -> float:
@@ -196,7 +202,7 @@ def main() -> int:
         for v in violations:
             print("  - " + v)
         return 1
-    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 灰影 / 静态仿玻璃，主题对比度达标")
+    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 投影 / 静态仿玻璃，主题对比度达标")
     return 0
 
 

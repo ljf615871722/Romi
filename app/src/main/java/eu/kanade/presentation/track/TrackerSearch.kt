@@ -33,12 +33,12 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +65,13 @@ import androidx.compose.ui.text.toLowerCase
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.ui.home.glassTopBar
+import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -104,16 +107,26 @@ fun TrackerSearch(
         onDispatchQuery()
         focusManager.clearFocus()
     }
+    val glassHazeState = rememberGlassHazeState()
 
     Scaffold(
         topBar = {
-            Column {
+            Column(
+                modifier = Modifier.glassTopBar(
+                    glassHazeState,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
                     navigationIcon = {
                         IconButton(onClick = onDismissRequest) {
                             Icon(
                                 imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                                contentDescription = null,
+                                contentDescription = stringResource(MR.strings.action_bar_up_description),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -153,14 +166,13 @@ fun TrackerSearch(
                             ) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Close,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(MR.strings.action_reset),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     },
                 )
-                HorizontalDivider()
             }
         },
         bottomBar = {
@@ -210,6 +222,7 @@ fun TrackerSearch(
                     )
                 } else {
                     ScrollbarLazyColumn(
+                        modifier = Modifier.hazeSource(glassHazeState),
                         contentPadding = innerPadding + PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

@@ -6,11 +6,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import tachiyomi.presentation.core.util.collectAsState
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.GreenAppleColorScheme
@@ -32,9 +34,10 @@ fun TachiyomiTheme(
 ) {
     val context = LocalContext.current
     val uiPreferences = remember { context.appGraph.uiPreferences }
+    // 4.7.71：主题偏好改为可观察状态，切主题就地重组（不再重建 Activity）。
     BaseTachiyomiTheme(
-        appTheme = appTheme ?: uiPreferences.appTheme.get(),
-        isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+        appTheme = appTheme ?: uiPreferences.appTheme.collectAsState().value,
+        isAmoled = amoled ?: uiPreferences.themeDarkAmoled.collectAsState().value,
         content = content,
     )
 }
@@ -68,6 +71,7 @@ private fun BaseTachiyomiTheme(
     val rippleConfiguration = remember(pressColor) { RippleConfiguration(color = pressColor) }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.standard(),
         // Fork V4: inject modern shape + type scale (stock M3 defaults felt dated).
         shapes = AppShapes,
         typography = AppTypography,

@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import eu.kanade.presentation.components.RomiDialog
+import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
@@ -300,7 +301,7 @@ class ReaderActivity : BaseActivity() {
                 // graphicsLayer lambda 里读，动画期间不触发整页重组。
                 val pageIndicatorAlpha = animateFloatAsState(
                     targetValue = if (!state.menuVisible && showPageNumber) 1f else 0f,
-                    animationSpec = tween(200),
+                    animationSpec = tween(RomiTokens.Motion.StandardMs),
                     label = "ReaderPageIndicatorAlpha",
                 )
                 if (showPageNumber) {

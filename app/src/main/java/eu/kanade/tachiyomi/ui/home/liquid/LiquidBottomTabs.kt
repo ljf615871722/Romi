@@ -20,7 +20,8 @@
  *   唯一内容 Row/透明手势层），删染色副本与裁剪。
  * - 4.7.19（Step 2）：指示器 Box 内叠一层 Canvas 边缘棱镜带
  *   （1.25dp sweep 渐变细边，随指示器缩放/位移，不采样内容）。
- * - 4.7.22：底栏胶囊磨砂调参 blur 18dp / tint 0.6（token 改值）。
+ * - 4.7.22/4.7.48/4.7.71：底栏磨砂现为 blur 14dp / tint 0.60
+ *   （GlassTokens.LiquidGlassTintAlpha；token 为准，注释不再写旧值）。
  * - 4.7.23：指示器改 BubbleLens（Kyant runtimeShader 边缘 7-tap 色散
  *   + 静止基础折射/高光），真折射气泡；SDK33+ 撤掉 Canvas 棱镜描边，
  *   仅 SDK<33 静态降级保留。
@@ -68,6 +69,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -99,9 +102,13 @@ fun LiquidBottomTabs(
 ) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
+    val haptic = LocalHapticFeedback.current
 
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
-    val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // 系统关闭动画（开发者选项/无障碍减弱动态效果）时不跑 Shader 玻璃，
+    // 直接走静态降级面，降低 GPU 占用并尊重前庭敏感用户。
+    val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        eu.kanade.tachiyomi.ui.home.areGlassAnimationsEnabled()
     val capsuleShape = RoundedCornerShape(percent = 50)
     // 4.7.25：底栏实测尺寸；首帧未量出宽高前不画任何 drawBackdrop 玻璃层，
     // 避免 Kyant 外扩采样层（lens padding）在尺寸未就绪时以直角矩形漏出。
@@ -198,6 +205,8 @@ fun LiquidBottomTabs(
             snapshotFlow { currentIndex }
                 .drop(1)
                 .collectLatest { index ->
+                    // 4.7.71：切换 tab 给一次很轻的触觉刻度，跟随底栏液态吸附手感。
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onTabSelected(index)
                 }
         }

@@ -28,6 +28,8 @@ import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.components.RomiCard
 import eu.kanade.presentation.components.RomiChip
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
+import dev.chrisbanes.haze.hazeSource
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.MergedResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
@@ -63,9 +65,11 @@ fun GlobalSearchScreen(
     // V4.6.21：取源范围开关（真·只搜置顶源），切换后立即重搜
     onToggleOnlySearchPinned: () -> Unit = {},
 ) {
+    val glassHazeState = rememberGlassHazeState()
     Scaffold(
         topBar = { scrollBehavior ->
             GlobalSearchToolbar(
+                hazeState = glassHazeState,
                 searchQuery = state.searchQuery,
                 progress = state.progress,
                 total = state.total,
@@ -91,6 +95,7 @@ fun GlobalSearchScreen(
         GlobalSearchContent(
             items = state.filteredItems,
             contentPadding = paddingValues,
+            modifier = Modifier.hazeSource(glassHazeState),
             getManga = getManga,
             onClickSource = onClickSource,
             onClickItem = onClickItem,
@@ -149,6 +154,7 @@ private fun SourceQuickChips(
 internal fun GlobalSearchContent(
     items: Map<Source, SearchItemResult>,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (Source) -> Unit,
     onClickItem: (Manga) -> Unit,
@@ -169,6 +175,7 @@ internal fun GlobalSearchContent(
     keywordBlockActive: Boolean = false,
 ) {
     LazyColumn(
+        modifier = modifier,
         contentPadding = contentPadding,
     ) {
         // V4.6.21：取源范围开关（真·只搜置顶源）。常驻在快捷筛选条上方，合并视图里也可见；

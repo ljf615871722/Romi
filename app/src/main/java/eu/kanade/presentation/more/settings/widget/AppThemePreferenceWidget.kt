@@ -1,6 +1,5 @@
 package eu.kanade.presentation.more.settings.widget
 
-import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.RomiTokens
@@ -98,8 +96,9 @@ private fun AppThemesList(
                     AppThemePreviewItem(
                         selected = currentTheme == appTheme,
                         onClick = {
+                            // 4.7.71：主题状态可观察，直接写入即可就地换色，
+                            // 不再 ActivityCompat.recreate 造成整页闪屏/丢滚动位置。
                             onItemClick(appTheme)
-                            (context as? Activity)?.let { ActivityCompat.recreate(it) }
                         },
                     )
                 }
@@ -138,7 +137,11 @@ fun AppThemePreviewItem(
             .aspectRatio(9f / 16f)
             // 岚漫设计系统 v2：预览卡 16dp 圆角（RomiTokens.Radius.CardShape）。
             .border(
-                width = if (selected) 2.dp else RomiTokens.Border.Hairline,
+                width = if (selected) {
+                    RomiTokens.Border.Thin * 2f
+                } else {
+                    RomiTokens.Border.Hairline
+                },
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {

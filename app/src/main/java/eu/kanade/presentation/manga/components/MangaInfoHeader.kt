@@ -2,12 +2,13 @@ package eu.kanade.presentation.manga.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -417,7 +419,7 @@ fun ExpandableMangaDescription(
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .padding(vertical = 12.dp)
-                    .animateContentSize(animationSpec = spring())
+                    .animateContentSize(animationSpec = tween(RomiTokens.Motion.StandardMs))
                     .fillMaxWidth(),
             ) {
                 var showMenu by remember { mutableStateOf(false) }
@@ -1004,13 +1006,19 @@ private fun TagsChip(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    // 岚漫规范 v1：标签芯片用实色奶油容器 + 全圆角，不铺 Material 灰底、不做玻璃、无水波纹。
+    // 岚漫规范 v1：标签芯片用实色奶油容器 + 全圆角，不铺 Material 灰底、不做玻璃。
+    // 4.7.71：改走全局轻雾玫瑰按压反馈（裁剪为胶囊形，不再完全无反馈）。
     // 外圈点击区至少 44dp（视觉仍是小芯片），满足触控下限。
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = RomiTokens.Sizing.TouchTargetMin)
-            .clickableNoIndication(onClick = onClick, onLongClick = onLongClick),
+            .clip(RomiTokens.Radius.PillShape)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1044,7 +1052,8 @@ private fun MangaActionButton(
     modifier: Modifier = Modifier,
 ) {
     // 岚漫规范 v1：动作按钮 = 奶油实色卡片（surfaceContainerLow + 细描边），
-    // 激活态保持雾玫瑰图标/文字；不做玻璃、不去 Material 灰 ripple（直接无波纹点击）。
+    // 激活态保持雾玫瑰图标/文字；不做玻璃。
+    // 4.7.71：改走全局轻雾玫瑰按压反馈（卡片形裁剪），不再完全无反馈。
     val colors = MaterialTheme.colorScheme
     val shape = RomiTokens.Radius.CardShape
     Column(
@@ -1052,7 +1061,11 @@ private fun MangaActionButton(
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
             .clip(shape)
-            .clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         Icon(

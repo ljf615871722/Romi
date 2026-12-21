@@ -46,7 +46,8 @@ fun RomiPillButton(
                 minWidth = RomiTokens.Sizing.TouchTargetMin,
                 minHeight = RomiTokens.Sizing.TouchTargetMin,
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .clip(RomiTokens.Radius.PillShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = contentAlignment,
     ) {
         Box(

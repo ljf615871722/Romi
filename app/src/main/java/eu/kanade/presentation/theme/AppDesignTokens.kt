@@ -133,17 +133,21 @@ internal object GlassTokens {
     // 顶栏胶囊显式保留 0.4，不跟随底栏 tint 变化。
     val TopBarCapsuleTintAlpha = 0.4f
 
+    // 书架标题总数胶囊的雾玫瑰玻璃透明度（浅/深）。
+    val CountPillTintAlphaLight = 0.55f
+    val CountPillTintAlphaDark = 0.65f
+
     // p72：玻璃配方抽成一份 token，三处共用同一 tint 色
     // （FAFAFA/121212）；胶囊用 Kyant 默认高光，菜单在裁剪形上
     // 画同款中性高光细边。tint alpha 按场景分档：
-    // 底栏/菜单共用 LiquidGlassTintAlpha（4.7.48 定为 0.45），
-    // 顶栏胶囊用 TopBarCapsuleTintAlpha 0.4；菜单 blur 单独 18dp。
+    // 底栏 LiquidGlassTintAlpha（4.7.71 定为 0.60）保可读；
+    // 顶栏胶囊用 TopBarCapsuleTintAlpha 0.4；菜单用独立 0.82/0.86，
+    // 菜单 blur 单独 18dp。
     val LiquidGlassTintLight = Color(0xFFFAFAFA)
     val LiquidGlassTintDark = Color(0xFF121212)
-    // 4.7.48 底栏磨砂调参：blur 14dp、tint alpha 0.45，让底栏
-    // 后面的密集文字糊成色块不抢字；顶栏胶囊各自传显式
-    // TopBarCapsule*，不受本组影响；菜单同 tint、blur 见 MenuBlur。
-    val LiquidGlassTintAlpha = 0.45f
+    // 4.7.71：底栏 tint alpha 0.45 -> 0.60。实测最坏封面下 0.45
+    // 会让底栏文字对比度跌破 4.5:1；0.60 兼顾通透与可读，blur 保持 14dp。
+    val LiquidGlassTintAlpha = 0.60f
     val LiquidGlassBlur = 14.dp
     val LiquidGlassLens = 24.dp
     // SDK<33 或无采样源时液体玻璃降级面统一不透明度，
@@ -175,12 +179,14 @@ internal object GlassTokens {
     val MenuTintAlpha = 0.96f
     // p65 菜单 overlay 化同窗 Kyant 真采样（透色不透形）：
     // 有真模糊压形；无 host 的屏仍走 0.96 降级面。
-    // p72c 现网菜单配方：tint 色与底栏/胶囊相同（FAFAFA/121212），
-    // alpha 直接复用 LiquidGlassTintAlpha（0.45，4.7.48 统一），
-    // blur 18dp；lens 关（24dp 折射环会在菜单边缘再描一圈）；
+    // 4.7.71：菜单恢复独立可读档 0.82/0.86（tint 色仍与底栏一致），
+    // 因为菜单是小字密集浮层，沿用底栏 0.45 在纯黑/高对比封面上
+    // 最坏对比度约 2.8:1，不达 4.5:1。blur 18dp；lens 关；
     // overscan 28dp 把 blur 衰减带推出裁剪外，采样形与裁剪形
     // 同心（外圆角 = 内圆角 + overscan），底弧完整。
     // 尺寸收紧贴合内容：宽 188、行高 44（触摸下限）、圆角 22。
+    val MenuGlassTintAlphaLight = 0.82f
+    val MenuGlassTintAlphaDark = 0.86f
     val MenuBlur = 18.dp
     val MenuWidth = 188.dp
     val MenuRowHeight = 44.dp
@@ -254,5 +260,4 @@ internal object BookshelfTokens {
     val CardRadius = RomiTokens.Radius.Card
     val CardInnerPadding = RomiTokens.Spacing.ExtraSmall
     val GridSpacer = RomiTokens.Spacing.ExtraSmall
-    val CardShadow = 2.dp
 }

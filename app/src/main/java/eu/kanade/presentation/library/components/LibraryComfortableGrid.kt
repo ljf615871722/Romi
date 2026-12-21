@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.items
@@ -30,9 +31,12 @@ internal fun LibraryComfortableGrid(
 
         items(
             items = items,
+            key = { it.libraryManga.manga.id },
             contentType = { "library_comfortable_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga
+            // 4.7.71：新增/排序/删除时条目位置变化走轻量 animateItem。
+            Box(modifier = Modifier.animateItem()) {
             MangaComfortableGridItem(
                 isSelected = manga.id in selection,
                 title = manga.title,
@@ -64,6 +68,7 @@ internal fun LibraryComfortableGrid(
                     null
                 },
             )
+            }
         }
     }
 }

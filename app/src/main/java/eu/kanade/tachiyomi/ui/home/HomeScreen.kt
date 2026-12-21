@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.graphics.res.animatedVectorResource
@@ -34,7 +35,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +67,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -195,6 +196,28 @@ fun HomeScreen() {
         if (tabletUi) navigationSuiteState.show()
     }
 
+    // 4.7.71：Tab 切换单层入场动画——只对当前页做淡入+轻上移，
+    // Navigator 转场仍为瞬时（不重新启用双页同时录制，避免玻璃层叠影）。
+    val currentTab = tabNavigator.current
+    val tabEntrance = remember { Animatable(1f) }
+    var tabEntranceInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(currentTab) {
+        if (!tabEntranceInitialized) {
+            tabEntranceInitialized = true
+            return@LaunchedEffect
+        }
+        if (!areGlassAnimationsEnabled()) {
+            tabEntrance.snapTo(1f)
+            return@LaunchedEffect
+        }
+        tabEntrance.snapTo(0f)
+        tabEntrance.animateTo(1f, tween(RomiTokens.Motion.StandardMs))
+    }
+    val tabEntranceModifier = Modifier.graphicsLayer {
+        alpha = 0.55f + 0.45f * tabEntrance.value
+        translationY = (1f - tabEntrance.value) * 10.dp.toPx()
+    }
+
     ResultEffect<ShowBottomNavEvent> {
         // Returning to a tab (or any explicit "show") resets the
         // scroll-driven hide so the bar is guaranteed visible.
@@ -298,16 +321,17 @@ fun HomeScreen() {
         NavigationSuiteScaffold(
             navigationSuiteType = NavigationSuiteType.NavigationRail,
             state = navigationSuiteState,
+            // 4.7.71：平板导航栏改用实色 surfaceContainerLow（品牌底层），
+            // 去掉 surfaceColorAtElevation(3dp) 的灰色抬升，和手机端实色内容层一致。
             navigationSuiteColors = NavigationSuiteDefaults.colors(
-                navigationRailContainerColor = MaterialTheme.colorScheme
-                    .surfaceColorAtElevation(3.dp),
+                navigationRailContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
             navigationItemVerticalArrangement = Arrangement.Center,
             navigationItems = {
                 TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, NavigationSuiteType.NavigationRail) }
             },
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().then(tabEntranceModifier)) {
                 CompositionLocalProvider(
                     LocalGlassContentBackdrop provides contentBackdrop,
                     LocalGlassMenuHost provides glassMenuHost,
@@ -336,18 +360,19 @@ fun HomeScreen() {
         // 动画期间不触发重组；完全收起时整层滑出屏幕外不挡触摸。
         val bottomBarSlide = animateFloatAsState(
             targetValue = if (showBottomNav && !scrollHidesNav) 1f else 0f,
-            animationSpec = tween(200),
+            animationSpec = tween(RomiTokens.Motion.StandardMs),
             label = "HomeBottomBarSlide",
         )
         val bottomBarFade = animateFloatAsState(
             targetValue = if (showBottomNav && !scrollHidesNav) 1f else 0f,
-            animationSpec = tween(150),
+            animationSpec = tween(RomiTokens.Motion.InstantMs),
             label = "HomeBottomBarFade",
         )
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(tabEntranceModifier)
                     .nestedScroll(bottomBarScrollConnection),
             ) {
                 CompositionLocalProvider(

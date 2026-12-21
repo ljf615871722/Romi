@@ -1060,4 +1060,13 @@
     <string name="romi_qr_load_failed">二维码图片加载失败</string>
     <string name="romi_more_section_content">内容</string>
     <string name="romi_more_section_other">其它</string>
+    <string name="romi_translating">翻译中…</string>
+    <string name="romi_translation_label">译图</string>
+    <string name="romi_translation_detail">翻译详情</string>
+    <string name="romi_view_translated">看译图</string>
+    <string name="romi_view_original">看原图</string>
+    <string name="romi_collapse">收起</string>
+    <string name="romi_retranslate">重新翻译</string>
+    <string name="romi_pretranslate_chapter">预译本章</string>
+    <string name="romi_cancel_pretranslate">取消预译</string>
 </resources>

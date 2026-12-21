@@ -1208,4 +1208,13 @@
     <string name="romi_qr_load_failed">Failed to load QR code image</string>
     <string name="romi_more_section_content">Content</string>
     <string name="romi_more_section_other">Other</string>
+    <string name="romi_translating">Translating…</string>
+    <string name="romi_translation_label">Translated</string>
+    <string name="romi_translation_detail">Translation details</string>
+    <string name="romi_view_translated">View translation</string>
+    <string name="romi_view_original">View original</string>
+    <string name="romi_collapse">Collapse</string>
+    <string name="romi_retranslate">Translate again</string>
+    <string name="romi_pretranslate_chapter">Pre-translate chapter</string>
+    <string name="romi_cancel_pretranslate">Cancel pre-translation</string>
 </resources>

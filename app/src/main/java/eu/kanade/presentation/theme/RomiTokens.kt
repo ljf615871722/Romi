@@ -48,6 +48,8 @@ object RomiTokens {
         val ChipIcon = 18.dp
         val ChipHeight = 32.dp
         val TopBarAction = 48.dp
+        val OverlayButton = 40.dp
+        val IconMedium = 22.dp
     }
 
     object Border {
@@ -79,6 +81,13 @@ object RomiTokens {
         // 按压反馈专用（例外，不参与三档）
         const val PressInMs = 90
         const val PressOutMs = 140
+
+        // 玻璃胶囊气泡（AppBar 顶栏胶囊）的弹簧白名单：
+        // 与底栏 DampedDragAnimation 同属官方手感，不走三档时长。
+        const val GlassBubbleDamping = 0.7f
+        const val GlassBubbleStiffness = 500f
+        const val GlassBubbleFadeDamping = 0.6f
+        const val GlassBubbleFadeStiffness = 400f
     }
 
     // ── 雾玫瑰色板（默认主题 TachiyomiColorScheme 同源） ──

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,15 +23,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.liquidGlassSurface
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -277,36 +275,42 @@ private fun LibraryCountPill(count: Int) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Surface(
         modifier = Modifier
-            .padding(start = 8.dp)
+            .padding(start = RomiTokens.Spacing.Small)
             .liquidGlassSurface(
                 backdrop = LocalGlassBackdrop.current,
                 isLightTheme = isLightTheme,
-                shape = RoundedCornerShape(percent = 50),
+                shape = RomiTokens.Radius.PillShape,
                 tint = MaterialTheme.colorScheme.primaryContainer.copy(
-                    alpha = if (isLightTheme) 0.55f else 0.65f,
+                    alpha = if (isLightTheme) {
+                        GlassTokens.CountPillTintAlphaLight
+                    } else {
+                        GlassTokens.CountPillTintAlphaDark
+                    },
                 ),
                 blurRadius = GlassTokens.TopBarCapsuleBlur,
                 lensRadius = GlassTokens.TopBarCapsuleLens,
             ),
-        shape = RoundedCornerShape(percent = 50),
+        shape = RomiTokens.Radius.PillShape,
         color = Color.Transparent,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(
+                horizontal = RomiTokens.Spacing.Small,
+                vertical = RomiTokens.Spacing.ExtraSmall,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "$count",
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(RomiTokens.Spacing.ExtraSmall))
             Text(
                 text = "部",
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
             )
         }

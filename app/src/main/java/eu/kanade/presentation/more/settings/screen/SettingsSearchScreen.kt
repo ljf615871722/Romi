@@ -17,12 +17,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,8 +46,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import dev.chrisbanes.haze.hazeSource
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.tachiyomi.ui.home.glassTopBar
+import eu.kanade.tachiyomi.ui.home.rememberGlassHazeState
 import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
@@ -86,10 +90,20 @@ fun SettingsSearchScreen() {
     }
 
     val textFieldState = rememberTextFieldState()
+    val glassHazeState = rememberGlassHazeState()
     Scaffold(
         topBar = {
-            Column {
+            Column(
+                modifier = Modifier.glassTopBar(
+                    glassHazeState,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
                     navigationIcon = {
                         if (LocalBackButtonVisibility.current) {
                             IconButton(onClick = navigator::pop) {
@@ -127,19 +141,19 @@ fun SettingsSearchScreen() {
                             IconButton(onClick = { textFieldState.clearText() }) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Close,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(MR.strings.action_reset),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     },
                 )
-                HorizontalDivider()
             }
         },
     ) { contentPadding ->
         SearchResult(
             searchKey = { textFieldState.text.toString() },
+            modifier = Modifier.hazeSource(glassHazeState),
             listState = listState,
             contentPadding = contentPadding,
         ) { result ->

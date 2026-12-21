@@ -52,6 +52,7 @@ import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
@@ -1052,4 +1053,6 @@ fun TrackInfoDialog(
     }
 }
 
-private val fade = fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90))
+private val fade = fadeIn(
+    tween(RomiTokens.Motion.StandardMs, delayMillis = RomiTokens.Motion.PressInMs),
+) togetherWith fadeOut(tween(RomiTokens.Motion.PressInMs))

@@ -31,9 +31,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
+import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.delay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
@@ -76,8 +76,7 @@ internal fun BasePreferenceWidget(
                     text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = TitleFontSize,
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
             subcomponent?.invoke(this)
@@ -123,7 +122,7 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
         animationSpec = if (highlightFlag) {
             repeatable(
                 iterations = 5,
-                animation = tween(durationMillis = 200),
+                animation = tween(durationMillis = RomiTokens.Motion.StandardMs),
                 repeatMode = RepeatMode.Reverse,
                 initialStartOffset = StartOffset(
                     offsetMillis = 600,
@@ -131,7 +130,7 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
                 ),
             )
         } else {
-            tween(200)
+            tween(RomiTokens.Motion.StandardMs)
         },
         label = "highlight",
     )
@@ -139,7 +138,6 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
 }
 
 internal val TrailingWidgetBuffer = 16.dp
-internal val PrefsHorizontalPadding = 16.dp
+internal val PrefsHorizontalPadding = RomiTokens.Spacing.Large
 // Fork V4: BiliPai preference rows use 12dp vertical padding.
-internal val PrefsVerticalPadding = 12.dp
-internal val TitleFontSize = 15.sp
+internal val PrefsVerticalPadding = RomiTokens.Spacing.Medium

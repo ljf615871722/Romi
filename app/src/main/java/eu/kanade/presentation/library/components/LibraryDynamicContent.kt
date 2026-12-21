@@ -302,14 +302,16 @@ fun LibraryDynamicContent(
                                     key = { "item:${group.key}:${it.id}" },
                                     contentType = { "library_list_item" },
                                 ) { libraryItem ->
-                                    LibraryListMangaItem(
-                                        libraryItem = libraryItem,
-                                        selection = selection,
-                                        onClickManga = onClickManga,
-                                        onContinueReadingClicked = onContinueReadingClicked,
-                                        onToggleSelection = { onToggleSelection(group, it) },
-                                        onToggleRangeSelection = { onToggleRangeSelection(group, it) },
-                                    )
+                                    Box(modifier = Modifier.animateItem()) {
+                                        LibraryListMangaItem(
+                                            libraryItem = libraryItem,
+                                            selection = selection,
+                                            onClickManga = onClickManga,
+                                            onContinueReadingClicked = onContinueReadingClicked,
+                                            onToggleSelection = { onToggleSelection(group, it) },
+                                            onToggleRangeSelection = { onToggleRangeSelection(group, it) },
+                                        )
+                                    }
                                 }
                             }
                             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
@@ -320,6 +322,7 @@ fun LibraryDynamicContent(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .animateItem()
                                                 .padding(horizontal = 8.dp),
                                         ) {
                                             row.forEach { libraryItem ->
@@ -351,6 +354,7 @@ fun LibraryDynamicContent(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .animateItem()
                                                 .padding(horizontal = 8.dp),
                                         ) {
                                             row.forEach { libraryItem ->

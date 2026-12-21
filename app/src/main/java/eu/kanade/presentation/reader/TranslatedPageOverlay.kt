@@ -1,6 +1,11 @@
 package eu.kanade.presentation.reader
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -64,6 +69,9 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -380,13 +388,20 @@ fun TranslatedPageOverlay(
     var detailExpanded by remember(pageKey) { mutableStateOf(false) }
     val effectiveOriginal = showingOriginal xor peeking
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val infoDescription = stringResource(MR.strings.romi_translation_detail)
+    val toggleOriginalDescription = if (effectiveOriginal) {
+        stringResource(MR.strings.romi_view_translated)
+    } else {
+        stringResource(MR.strings.romi_view_original)
+    }
     // p40 控件自动淡出：沉浸时感叹号/看原图不常驻遮挡
     // 顶部气泡，无操作 3.5s 淡出，点画面/翻页/菜单出现
     // 时唤回；翻译中进度卡与展开的详情不淡出。
     var controlsVisible by remember(pageKey) { mutableStateOf(true) }
     val controlsAlpha by animateFloatAsState(
         targetValue = if (controlsVisible || menuVisible || detailExpanded) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = tween(RomiTokens.Motion.StandardMs),
         label = "overlayControlsAlpha",
     )
     LaunchedEffect(controlsVisible, menuVisible, detailExpanded) {
@@ -404,7 +419,9 @@ fun TranslatedPageOverlay(
         }
     }
     var lastTapTime by remember(pageKey) { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    // 4.7.71：主线程阻塞监控只在翻译进行中运行，译完/切原图后不再每秒唤醒主线程。
+    LaunchedEffect(isTranslating) {
+        if (!isTranslating) return@LaunchedEffect
         var lastMs = System.currentTimeMillis()
         while (true) {
             delay(1_000L)
@@ -562,7 +579,7 @@ fun TranslatedPageOverlay(
                     if (peeking) peeking = false
                     if (multiTouch) {
                         scope.launch {
-                            swipeOffset.animateTo(Offset.Zero, tween(180))
+                            swipeOffset.animateTo(Offset.Zero, tween(RomiTokens.Motion.StandardMs))
                         }
                         return@awaitEachGesture
                     }
@@ -647,7 +664,7 @@ fun TranslatedPageOverlay(
                     }
                     if (scale > 1.01f) {
                         scope.launch {
-                            swipeOffset.animateTo(Offset.Zero, tween(180))
+                            swipeOffset.animateTo(Offset.Zero, tween(RomiTokens.Motion.StandardMs))
                         }
                         return@awaitEachGesture
                     }
@@ -672,7 +689,7 @@ fun TranslatedPageOverlay(
                         }
                         // 未达阈值：松手回弹到原位。
                         OverlaySwipe.None -> scope.launch {
-                            swipeOffset.animateTo(Offset.Zero, tween(200))
+                            swipeOffset.animateTo(Offset.Zero, tween(RomiTokens.Motion.StandardMs))
                         }
                     }
                 }
@@ -751,7 +768,7 @@ fun TranslatedPageOverlay(
                 fullscreen -> 16.dp
                 else -> statusBarHeight + 16.dp
             },
-            animationSpec = tween(200),
+            animationSpec = tween(RomiTokens.Motion.StandardMs),
             label = "overlayControlTop",
         )
         // 两颗圆按钮固定停在常态位置（非全屏在状态栏下，全屏贴顶）；
@@ -770,7 +787,7 @@ fun TranslatedPageOverlay(
             } else {
                 0f
             },
-            animationSpec = tween(200),
+            animationSpec = tween(RomiTokens.Motion.StandardMs),
             label = "overlayButtonAlpha",
         )
         val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
@@ -806,7 +823,7 @@ fun TranslatedPageOverlay(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = progressLabel ?: "翻译中…",
+                            text = progressLabel ?: stringResource(MR.strings.romi_translating),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -831,7 +848,7 @@ fun TranslatedPageOverlay(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
                             Text(
-                                text = "取消",
+                                text = stringResource(MR.strings.action_cancel),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -858,7 +875,62 @@ fun TranslatedPageOverlay(
                 }
             }
         } else if (bitmap != null) {
-            if (detailExpanded) {
+            // 4.7.71：感叹号详情按钮常驻，展开时淡出，避免与详情卡同时响应点按。
+            // 48dp 点击区 + 40dp 圆形视觉；外层 padding 减 4dp 保持圆心原位。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer { alpha = if (detailExpanded) 0f else buttonAlpha }
+                    .offset { IntOffset(0, buttonRestTopOffset.roundToPx()) }
+                    .padding(
+                        start = 12.dp,
+                        end = 16.dp,
+                        bottom = 16.dp,
+                    )
+                    .size(RomiTokens.Sizing.TopBarAction)
+                    .clip(CircleShape)
+                    .clickable(enabled = !menuVisible && controlsVisible && !detailExpanded) {
+                        onControlTap()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        controlsVisible = true
+                        detailExpanded = true
+                    }
+                    .semantics { contentDescription = infoDescription }
+                    .then(
+                        if (!menuVisible && controlsVisible && !detailExpanded) {
+                            Modifier
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(RomiTokens.Sizing.OverlayButton)
+                        .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(RomiTokens.Sizing.IconMedium),
+                    )
+                }
+            }
+
+            // 4.7.71：详情卡入场淡入 + 轻微缩放，退出快速淡出（单层无跳闪）。
+            AnimatedVisibility(
+                visible = detailExpanded,
+                modifier = Modifier.align(Alignment.TopStart),
+                enter = fadeIn(tween(RomiTokens.Motion.StandardMs)) +
+                    scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = tween(RomiTokens.Motion.StandardMs),
+                    ),
+                exit = fadeOut(tween(RomiTokens.Motion.InstantMs)),
+            ) {
                 Surface(
                     onClick = {
                         onControlTap()
@@ -866,7 +938,6 @@ fun TranslatedPageOverlay(
                         detailExpanded = !detailExpanded
                     },
                     modifier = Modifier
-                        .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
                         .offset { IntOffset(0, controlsTopOffset.roundToPx()) }
                         .padding(
@@ -896,7 +967,7 @@ fun TranslatedPageOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = engineLabel ?: "译图",
+                                text = engineLabel ?: stringResource(MR.strings.romi_translation_label),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -905,7 +976,7 @@ fun TranslatedPageOverlay(
                             )
                             Icon(
                                 imageVector = MaterialSymbols.Rounded.Close,
-                                contentDescription = "收起",
+                                contentDescription = stringResource(MR.strings.romi_collapse),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -949,7 +1020,7 @@ fun TranslatedPageOverlay(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = "重新翻译",
+                                        text = stringResource(MR.strings.romi_retranslate),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         textAlign = TextAlign.Center,
@@ -980,7 +1051,13 @@ fun TranslatedPageOverlay(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = if (pretranslateRunning) "取消预译" else "预译本章",
+                                        text = stringResource(
+                                            if (pretranslateRunning) {
+                                                MR.strings.romi_cancel_pretranslate
+                                            } else {
+                                                MR.strings.romi_pretranslate_chapter
+                                            },
+                                        ),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.Center,
@@ -992,58 +1069,23 @@ fun TranslatedPageOverlay(
                         }
                     }
                 }
-            } else {
-                // Boss 定：感叹号详情按钮，平时只有它，
-                // 引擎/耗时/失败原因点开才看。
-                // 48dp 点击区 + 40dp 圆形视觉；外层 padding 减 4dp 保持圆心原位。
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .graphicsLayer { alpha = buttonAlpha }
-                        .offset { IntOffset(0, buttonRestTopOffset.roundToPx()) }
-                        .padding(
-                            start = 12.dp,
-                            end = 16.dp,
-                            bottom = 16.dp,
-                        )
-                        .size(48.dp)
-                        .clickable(enabled = !menuVisible && (controlsVisible || detailExpanded)) {
-                            onControlTap()
-                            controlsVisible = true
-                            detailExpanded = true
-                        }
-                        .semantics { contentDescription = "翻译详情" }
-                        .then(
-                            if (controlsVisible || detailExpanded) {
-                                Modifier
-                            } else {
-                                Modifier.clearAndSetSemantics {}
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
             }
         }
         // p43 预译进度小牌：感叹号下方，淡出跟随控件，
         // 翻页阅读时瞥一眼知道进度，不遮气泡主体。
-        if (pretranslateLabel != null && !detailExpanded) {
+        // 4.7.71：小牌出现/消失也带动画，不再硬切。
+        AnimatedVisibility(
+            visible = pretranslateLabel != null && !detailExpanded,
+            modifier = Modifier.align(Alignment.TopStart),
+            enter = fadeIn(tween(RomiTokens.Motion.StandardMs)) +
+                slideInVertically(
+                    animationSpec = tween(RomiTokens.Motion.StandardMs),
+                    initialOffsetY = { -it / 4 },
+                ),
+            exit = fadeOut(tween(RomiTokens.Motion.InstantMs)),
+        ) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
                     .graphicsLayer { alpha = controlsAlpha }
                     .offset {
                         val progressGap = if (isTranslating || progressLabel != null) {
@@ -1068,7 +1110,7 @@ fun TranslatedPageOverlay(
                 border = cardBorder,
             ) {
                 Text(
-                    text = pretranslateLabel,
+                    text = pretranslateLabel.orEmpty(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
@@ -1093,15 +1135,17 @@ fun TranslatedPageOverlay(
                         end = 12.dp,
                         bottom = 16.dp,
                     )
-                    .size(48.dp)
+                    .size(RomiTokens.Sizing.TopBarAction)
+                    .clip(CircleShape)
                     .clickable(enabled = !menuVisible && (controlsVisible || detailExpanded)) {
                         onControlTap()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         controlsVisible = true
                         showingOriginal = !showingOriginal
                         onOriginalToggle(showingOriginal, false)
                     }
                     .semantics {
-                        contentDescription = if (effectiveOriginal) "看译图" else "看原图"
+                        contentDescription = toggleOriginalDescription
                     }
                     .then(
                         if (!menuVisible && (controlsVisible || detailExpanded)) {
@@ -1114,7 +1158,7 @@ fun TranslatedPageOverlay(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(RomiTokens.Sizing.OverlayButton)
                         .liquidGlassSurface(pageBackdrop, isLightTheme, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1126,7 +1170,7 @@ fun TranslatedPageOverlay(
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(RomiTokens.Sizing.IconMedium),
                     )
                 }
             }
