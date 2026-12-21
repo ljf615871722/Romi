@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -391,6 +390,11 @@ fun TranslatedPageOverlay(
     LaunchedEffect(controlsVisible, menuVisible, detailExpanded) {
         onControlsVisibleChanged(controlsVisible || menuVisible || detailExpanded)
     }
+    // 顶栏打开即视为有操作：关闭顶栏后控件/按钮保持可见，
+    // 由下方 3.5s 计时再淡出（避免关闭后按钮停在不可见态）。
+    LaunchedEffect(menuVisible) {
+        if (menuVisible) controlsVisible = true
+    }
     LaunchedEffect(controlsVisible, menuVisible, detailExpanded, isTranslating, bitmap) {
         if (controlsVisible && !menuVisible && !detailExpanded && !isTranslating) {
             delay(3_500L)
@@ -730,29 +734,42 @@ fun TranslatedPageOverlay(
         // 状态牌/进度卡在手势层外（同 p32 按钮），点击不被吞。
         // 翻译中是进度卡，译图/原图时是状态小牌；
         // 引擎、耗时、诊断、手势说明点感叹号才展开，不常驻堆叠。
-        // p38 顶栏是悬浮药丸（状态栏下约 56dp），菜单
-        // 可见时控件整体下移 64dp 避开；沉浸时贴顶。
-        val controlTopPadding by animateDpAsState(
-            targetValue = if (menuVisible) 80.dp else 16.dp,
+        // p38/4.7.65：顶栏（含状态栏 inset）实际高度随字号可能
+        // 高于 64dp，菜单打开时控件不再贴顶栏底边下移（旧版会
+        // 被顶栏盖住半截）。卡片/进度框统一用一次 200ms 位移
+        // 从顶部让到顶栏下方；状态栏高度取不含显隐变化的
+        // statusBarsIgnoringVisibility，并进同一次动画，避免系统栏
+        // 200ms 后显隐再跳一次（顿两下）。
+        val statusBarHeight = with(LocalDensity.current) {
+            WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
+        }
+        val controlsTopOffset by animateDpAsState(
+            targetValue = when {
+                menuVisible -> statusBarHeight + 80.dp
+                fullscreen -> 16.dp
+                else -> statusBarHeight + 16.dp
+            },
             animationSpec = tween(200),
             label = "overlayControlTop",
         )
-        // 两颗圆按钮单独处理收起的二次跳位：系统栏在栏动画结束
-        // （200ms）后 / 或立即切换显隐，实时 statusBarsPadding 会让
-        // 按钮先走 64dp 位移动画、再被状态栏 inset 跳一下（顿两下）。
-        // 这里用不含显隐变化的状态栏高度并入同一次位移动画；
-        // 卡片与顶栏保持原布局不动。
-        val statusBarHeight = with(LocalDensity.current) {
-            WindowInsets.statusBarsIgnoringVisibility.getBottom(this).toDp()
+        // 两颗圆按钮固定停在常态位置（非全屏在状态栏下，全屏贴顶）；
+        // 顶栏打开时顶栏覆盖此区且按钮淡出藏到顶栏下，既不露半截
+        // 也不与进度框/详情卡重叠；关闭时随顶栏滑出用 200ms 淡入
+        // 一次复位，不做位移，消除收起的二次跳位。
+        val buttonRestTopOffset = when {
+            fullscreen -> 16.dp - 4.dp
+            else -> statusBarHeight + 16.dp - 4.dp
         }
-        val buttonTopPadding by animateDpAsState(
-            targetValue = when {
-                menuVisible -> statusBarHeight + 80.dp - 4.dp
-                fullscreen -> 16.dp - 4.dp
-                else -> statusBarHeight + 16.dp - 4.dp
+        val buttonAlpha by animateFloatAsState(
+            targetValue = if (menuVisible) {
+                0f
+            } else if (controlsVisible || detailExpanded) {
+                1f
+            } else {
+                0f
             },
             animationSpec = tween(200),
-            label = "overlayButtonTop",
+            label = "overlayButtonAlpha",
         )
         val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
         val cardBorder = BorderStroke(
@@ -763,8 +780,14 @@ fun TranslatedPageOverlay(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
+                    .offset { IntOffset(0, controlsTopOffset.roundToPx()) }
+                    // 有译图时右侧还有原图/译图圆按钮，给按钮留出
+                    // 右侧通道，窄屏进度框不挤到按钮下面（字挤）。
+                    .padding(
+                        start = 16.dp,
+                        end = if (bitmap != null) 72.dp else 16.dp,
+                        bottom = 16.dp,
+                    ),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -840,8 +863,8 @@ fun TranslatedPageOverlay(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .graphicsLayer { alpha = controlsAlpha }
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = controlTopPadding, bottom = 16.dp),
+                        .offset { IntOffset(0, controlsTopOffset.roundToPx()) }
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                     color = cardColor,
                     tonalElevation = 0.dp,
@@ -956,15 +979,15 @@ fun TranslatedPageOverlay(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .graphicsLayer { alpha = controlsAlpha }
-                        .offset { IntOffset(0, buttonTopPadding.roundToPx()) }
+                        .graphicsLayer { alpha = buttonAlpha }
+                        .offset { IntOffset(0, buttonRestTopOffset.roundToPx()) }
                         .padding(
                             start = 12.dp,
                             end = 16.dp,
                             bottom = 16.dp,
                         )
                         .size(48.dp)
-                        .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
+                        .clickable(enabled = !menuVisible && (controlsVisible || detailExpanded)) {
                             onControlTap()
                             controlsVisible = true
                             detailExpanded = true
@@ -995,12 +1018,15 @@ fun TranslatedPageOverlay(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .graphicsLayer { alpha = controlsAlpha }
-                    .statusBarsPadding()
-                    .padding(
-                        start = 16.dp,
-                        top = controlTopPadding +
-                            if (isTranslating) 84.dp else 60.dp,
-                    ),
+                    .offset {
+                        val progressGap = if (isTranslating || progressLabel != null) {
+                            84.dp
+                        } else {
+                            60.dp
+                        }
+                        IntOffset(0, (controlsTopOffset + progressGap).roundToPx())
+                    }
+                    .padding(start = 16.dp),
                 shape = MaterialTheme.shapes.large,
                 color = cardColor,
                 tonalElevation = 0.dp,
@@ -1024,15 +1050,15 @@ fun TranslatedPageOverlay(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .graphicsLayer { alpha = controlsAlpha }
-                    .offset { IntOffset(0, buttonTopPadding.roundToPx()) }
+                    .graphicsLayer { alpha = buttonAlpha }
+                    .offset { IntOffset(0, buttonRestTopOffset.roundToPx()) }
                     .padding(
                         start = 16.dp,
                         end = 12.dp,
                         bottom = 16.dp,
                     )
                     .size(48.dp)
-                    .clickable(enabled = controlsVisible || menuVisible || detailExpanded) {
+                    .clickable(enabled = !menuVisible && (controlsVisible || detailExpanded)) {
                         onControlTap()
                         controlsVisible = true
                         showingOriginal = !showingOriginal
