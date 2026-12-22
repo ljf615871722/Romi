@@ -1,0 +1,3 @@
+Romi 1.2.10
+- Refined bottom bar bubble styling and tap interaction
+- Removed upstream telemetry, donation prompts, and upstream website links

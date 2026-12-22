@@ -48,7 +48,6 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.NewUpdateRoute
 import mihon.core.navigation.OpenSourceLicensesRoute
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.simpleicons.Discord
 import mihon.icons.simpleicons.Facebook
 import mihon.icons.simpleicons.Github
@@ -209,24 +208,12 @@ fun AboutScreen() {
             }
 
             item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
-                )
-            }
-
-            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    LinkIcon(
-                        label = stringResource(MR.strings.website),
-                        icon = MaterialSymbols.Rounded.Public,
-                        url = "https://mihon.app",
-                    )
                     LinkIcon(
                         label = "GitHub",
                         icon = SimpleIcons.Github,

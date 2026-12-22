@@ -15,6 +15,8 @@
 
 </div>
 
+> **版权与修改声明**：Copyright © 2026 岚漫 Romi fork contributors。本项目是修改自 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/v0.21.3) 的衍生作品（modified from Mihon v0.21.3），按 GPL-3.0-or-later 分发；上游版权与 Apache-2.0 署名见 [NOTICE](./NOTICE) 与 [LICENSES/Apache-2.0.txt](./LICENSES/Apache-2.0.txt)。
+
 ## 品牌语言
 
 岚漫 / Romi 的整套品牌语言（名称释义、品牌主张、语气语调、文案示例、视觉语言、模块命名、应用商店文案）见 [docs/brand/index.html](./docs/brand/index.html)，最终版 LOGO 见 [docs/brand/assets/anime-app-logo-final.jpg](./docs/brand/assets/anime-app-logo-final.jpg)。
@@ -107,4 +109,5 @@ along with this program.  If not, see &lt;https://www.gnu.org/licenses/&gt;.
 
 Portions of this project are derived from Mihon, which is licensed under the
 Apache License, Version 2.0. Those portions remain under their original
-Apache-2.0 terms; see [NOTICE](./NOTICE) for the full terms and attribution.
+Apache-2.0 terms; see [NOTICE](./NOTICE) and [LICENSES/Apache-2.0.txt](./LICENSES/Apache-2.0.txt)
+for the full terms and attribution.

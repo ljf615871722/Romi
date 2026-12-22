@@ -28,7 +28,6 @@ import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
-import mihon.core.navigation.SupportUsRoute
 import eu.kanade.presentation.theme.rememberRomiTwoPane
 
 @Composable
@@ -50,7 +49,6 @@ fun MoreRouteScreen() {
             navigator.openSettings(SettingsDataScreen, twoPane)
         },
         onClickSettings = { navigator.openSettings(twoPane = twoPane) },
-        onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, twoPane) },
         onNavigateUp = navigator::pop,
     )

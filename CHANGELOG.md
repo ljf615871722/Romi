@@ -12,6 +12,16 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [Romi 1.2.10] - 2026-12-22
+
+岚漫 Romi 是基于 Mihon v0.21.3 的个人 fork。以下为 1.2.10 的改动摘要；上游 Mihon 的更新历史保留在下方作为署名。
+
+### Changed
+- 底栏气泡去除乳白色，点击只平滑滑动，不再触发透镜/重选交互（修复双击无响应）。
+
+### Other
+- 关闭上游遥测，清理上游捐赠活动、Support Us 页面、官网/隐私政策外链与上游发布工作流。
+
 ## [v0.21.3] - 2026-10-26
 ### Added
 - Add a Time Format setting to customize how times are displayed ([@MajorTanya](https://github.com/MajorTanya)) ([#4118](https://github.com/mihonapp/mihon/pull/4118))

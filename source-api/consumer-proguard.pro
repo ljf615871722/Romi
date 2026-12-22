@@ -19,6 +19,7 @@
 -keep class eu.kanade.tachiyomi.source.model.UpdateStrategy { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.HttpSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.ParsedHttpSource { public protected *; }
+-keep class eu.kanade.tachiyomi.source.online.ResolvableSource { public protected *; }
 
 # Final classes and top-level functions extensions only call into
 -keep,allowoptimization class eu.kanade.tachiyomi.AppInfo { public protected *; }
