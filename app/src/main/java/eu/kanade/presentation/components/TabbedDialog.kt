@@ -28,8 +28,6 @@ import androidx.compose.ui.util.fastForEachIndexed
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
-import eu.kanade.presentation.theme.GlassTokens
-import androidx.compose.ui.graphics.luminance
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
@@ -59,16 +57,12 @@ fun TabbedDialog(
         Column {
             Row {
                 // p63 标签栏透出玻璃弹窗面（不再实色条），
-                // 选中雾玫瑰，与顶底栏同一语言。
+                // 选中态走主题语义色；默认主题仍是雾玫瑰，与顶底栏同一语言。
                 PrimaryTabRow(
                     modifier = Modifier.weight(1f),
                     selectedTabIndex = pagerState.currentPage,
                     containerColor = Color.Transparent,
-                    contentColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-                        GlassTokens.RosePrimary
-                    } else {
-                        GlassTokens.RosePrimaryDark
-                    },
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
                     tabTitles.fastForEachIndexed { index, tab ->
                         Tab(

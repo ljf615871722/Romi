@@ -16,10 +16,17 @@ import androidx.compose.animation.slideOutVertically
 import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -64,11 +71,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Outline
@@ -96,6 +115,10 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import eu.kanade.presentation.theme.GlassTokens
 import eu.kanade.presentation.theme.rememberRomiTwoPane
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Fork (personal use, V3/V3.4): real backdrop blur + liquid glass for the bottom bar.
@@ -540,9 +563,13 @@ fun rememberGlassMenuHost(): GlassMenuHostState = remember { GlassMenuHostState(
 enum class GlassDialogMode { Sheet, Dialog }
 
 class GlassDialogEntry(
+    /** 同一次展示的稳定身份：宿主每帧重建 entry 时，手势/焦点仍留在同一会话。 */
+    val sessionKey: Any,
     val mode: GlassDialogMode,
     val solid: Boolean,
-    val enableImplicitDismiss: Boolean,
+    val dismissOnBackPress: Boolean,
+    val dismissOnClickOutside: Boolean,
+    val dismissOnDrag: Boolean,
     val onDismiss: () -> Unit,
     val content: @Composable () -> Unit,
 )
@@ -551,13 +578,16 @@ class GlassDialogHostState {
     var entry by mutableStateOf<GlassDialogEntry?>(null)
         private set
     private var activeToken: Any? = null
+    private var activeSessionKey: Any? = null
 
     fun show(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         show(
             token = content,
             mode = GlassDialogMode.Sheet,
             solid = false,
-            enableImplicitDismiss = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            dismissOnDrag = true,
             onDismiss = onDismiss,
             content = content,
         )
@@ -567,15 +597,23 @@ class GlassDialogHostState {
         token: Any,
         mode: GlassDialogMode,
         solid: Boolean,
-        enableImplicitDismiss: Boolean,
+        dismissOnBackPress: Boolean,
+        dismissOnClickOutside: Boolean,
+        dismissOnDrag: Boolean,
         onDismiss: () -> Unit,
         content: @Composable () -> Unit,
     ) {
+        val sameSession = activeToken === token && activeSessionKey != null
+        if (!sameSession) activeSessionKey = Any()
         activeToken = token
+        val sessionKey = activeSessionKey!!
         entry = GlassDialogEntry(
+            sessionKey = sessionKey,
             mode = mode,
             solid = solid,
-            enableImplicitDismiss = enableImplicitDismiss,
+            dismissOnBackPress = dismissOnBackPress,
+            dismissOnClickOutside = dismissOnClickOutside,
+            dismissOnDrag = dismissOnDrag,
             onDismiss = onDismiss,
             content = content,
         )
@@ -583,6 +621,7 @@ class GlassDialogHostState {
 
     fun hide() {
         activeToken = null
+        activeSessionKey = null
         entry = null
     }
 
@@ -615,8 +654,28 @@ fun GlassDialogOverlay(
     val isTabletUi = rememberRomiTwoPane()
     val isDialog = entry.mode == GlassDialogMode.Dialog
     val isSheetPhone = !isDialog && !isTabletUi
-    BackHandler(enabled = activeEntry?.enableImplicitDismiss == true) {
-        activeEntry?.onDismiss?.invoke()
+    // 返回键只在当前会话仍活跃时处理；退出动画期间旧内容不能再次触发关闭。
+    BackHandler(enabled = activeEntry != null) {
+        if (activeEntry?.dismissOnBackPress == true) activeEntry?.onDismiss?.invoke()
+    }
+
+    // 自定义弹窗不会自动建立 Android 的对话框焦点/朗读边界：手动补齐。
+    val focusManager = LocalFocusManager.current
+    val panelFocusRequester = remember { FocusRequester() }
+    val dialogPaneTitle = stringResource(MR.strings.romi_dialog_pane_title)
+    var hadActiveDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, activeEntry?.sessionKey) {
+        if (visible) {
+            hadActiveDialog = true
+            withFrameNanos { }
+            panelFocusRequester.requestFocus()
+        } else if (hadActiveDialog) {
+            hadActiveDialog = false
+            // 退场动画期间面板仍在树上，先强制移出被约束的焦点，再让首页还原组接回。
+            focusManager.clearFocus(force = true)
+            withFrameNanos { }
+            focusManager.moveFocus(FocusDirection.Next)
+        }
     }
     val surfaceShape = if (isDialog) {
         RoundedCornerShape(GlassTokens.DialogCornerRadius)
@@ -632,12 +691,18 @@ fun GlassDialogOverlay(
     // 1.1：岚漫展开/收起动效——遮罩淡入淡出，Sheet 弹簧上滑、Dialog 弹性缩放。
     val panelEnter = if (isDialog || isTabletUi) {
         scaleIn(
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+            animationSpec = spring(
+                dampingRatio = RomiTokens.Motion.GlassDialog.DialogEnterDamping,
+                stiffness = RomiTokens.Motion.GlassDialog.DialogEnterStiffness,
+            ),
             initialScale = 0.94f,
         ) + fadeIn(tween(RomiTokens.Motion.StandardMs))
     } else {
         slideInVertically(
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+            animationSpec = spring(
+                dampingRatio = RomiTokens.Motion.GlassDialog.SheetEnterDamping,
+                stiffness = RomiTokens.Motion.GlassDialog.SheetEnterStiffness,
+            ),
             initialOffsetY = { it / 4 },
         ) + fadeIn(tween(RomiTokens.Motion.StandardMs))
     }
@@ -651,10 +716,12 @@ fun GlassDialogOverlay(
         ) + fadeOut(tween(RomiTokens.Motion.InstantMs))
     }
 
-    // 1.1：Sheet 下滑手势关闭（超过 72dp 松手即收起）。
+    // 1.1：Sheet 下滑关闭。区分轻扫、慢拖和小抖动；阈值仍为 72dp 或 700dp/s。
     val density = LocalDensity.current
     val dragThreshold = with(density) { 72.dp.toPx() }
-    var dragOffset by remember(entry) { mutableStateOf(0f) }
+    val flingVelocityThreshold = with(density) { 700.dp.toPx() }
+    val dragOffset = remember(entry.sessionKey) { Animatable(0f) }
+    val currentActiveEntry by rememberUpdatedState(activeEntry)
 
     val tintAlpha = when {
         entry.solid -> 1f
@@ -681,11 +748,15 @@ fun GlassDialogOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = if (isLightTheme) 0.24f else 0.38f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = activeEntry?.enableImplicitDismiss == true,
-                    ) { activeEntry?.onDismiss?.invoke() },
+                    // 遮罩只用触摸点按检测，不注册 clickable，避免读屏或键盘多出一个不可见按钮。
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            val current = currentActiveEntry ?: return@detectTapGestures
+                            if (current.dismissOnClickOutside) {
+                                current.onDismiss()
+                            }
+                        }
+                    },
             )
         }
         Box(
@@ -740,36 +811,72 @@ fun GlassDialogOverlay(
                         roseMistAlpha = mistAlpha,
                     )
                 }
-                val dragModifier = if (isSheetPhone && entry.enableImplicitDismiss) {
+                val dragModifier = if (isSheetPhone && entry.dismissOnDrag) {
                     Modifier
-                        .pointerInput(entry) {
-                            detectVerticalDragGestures(
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffset = (dragOffset + dragAmount).coerceAtLeast(0f)
-                                },
-                                onDragEnd = {
-                                    if (dragOffset > dragThreshold) {
-                                        activeEntry?.onDismiss?.invoke()
+                        .pointerInput(entry.sessionKey) {
+                            coroutineScope {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var overSlop = 0f
+                                    val started = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                        change.consume()
+                                        overSlop = over
+                                    } ?: return@awaitEachGesture
+                                    // 新拖动从当前位置接管，snapTo 会取消尚未结束的回弹。
+                                    dragOffset.snapTo((dragOffset.value + overSlop).coerceAtLeast(0f))
+                                    val tracker = VelocityTracker()
+                                    tracker.addPosition(down.uptimeMillis, down.position)
+                                    tracker.addPosition(started.uptimeMillis, started.position)
+                                    val completed = drag(started.id) { change ->
+                                        val dy = change.positionChange().y
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        if (dy != 0f) change.consume()
+                                        dragOffset.snapTo((dragOffset.value + dy).coerceAtLeast(0f))
                                     }
-                                    dragOffset = 0f
-                                },
-                                onDragCancel = { dragOffset = 0f },
-                            )
+                                    if (completed) {
+                                        val downwardVelocity = tracker.calculateVelocity().y
+                                        val shouldDismiss = dragOffset.value > dragThreshold ||
+                                            downwardVelocity > flingVelocityThreshold
+                                        if (shouldDismiss && currentActiveEntry?.dismissOnDrag == true) {
+                                            currentActiveEntry?.onDismiss?.invoke()
+                                        }
+                                    }
+                                    // 另起协程回弹，手势检测立刻等待下一次按下；面板退场时同步归位。
+                                    launch {
+                                        dragOffset.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = RomiTokens.Motion.GlassDialog.SheetReturnDamping,
+                                                stiffness = RomiTokens.Motion.GlassDialog.SheetReturnStiffness,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        .graphicsLayer { translationY = dragOffset }
+                        .graphicsLayer { translationY = dragOffset.value }
                 } else {
                     Modifier
                 }
+                val panelInteractionModifier = Modifier
+                    .focusRequester(panelFocusRequester)
+                    .focusProperties { onExit = { FocusRequester.Cancel } }
+                    .focusGroup()
+                    .semantics {
+                        isTraversalGroup = true
+                        paneTitle = dialogPaneTitle
+                    }
+                    // 只占命中区域，不抢点击也不暴露空按钮语义：点面板空白处不应穿透到遮罩。
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent()
+                        }
+                    }
                 Box(
                     modifier = containerModifier
                         .then(surfaceModifier)
                         .then(dragModifier)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
+                        .then(panelInteractionModifier),
                 ) {
                     CompositionLocalProvider(LocalGlassDialogHost provides host) {
                         entry.content()
@@ -791,9 +898,18 @@ fun RomiGlassDialogHost(
     content: @Composable () -> Unit,
 ) {
     val host = rememberGlassDialogHost()
+    val dialogActive = host.entry != null
     CompositionLocalProvider(LocalGlassDialogHost provides host) {
         Box(modifier = modifier) {
-            content()
+            // 底层内容始终保留组合/状态，只冻结语义；退出后焦点从上次位置恢复。
+            // clearAndSetSemantics 必须只包内容，不能包住 overlay，否则弹窗本身也被清掉。
+            Box(
+                modifier = Modifier.focusGroup().focusRestorer().then(
+                    if (dialogActive) Modifier.clearAndSetSemantics {} else Modifier,
+                ),
+            ) {
+                content()
+            }
             GlassDialogOverlay(host, backdrop)
         }
     }
@@ -895,7 +1011,13 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                 host.dismissImmediately = false
                 progress.snapTo(0f)
             } else {
-                progress.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 520f))
+                progress.animateTo(
+                    0f,
+                    spring(
+                        dampingRatio = RomiTokens.Motion.GlassMenu.DismissDamping,
+                        stiffness = RomiTokens.Motion.GlassMenu.DismissStiffness,
+                    ),
+                )
             }
             displayed = null
             elementSize = IntSize.Zero
@@ -904,7 +1026,13 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
     // 等采样层量出真实高度后再起展开动画，首帧不会闪。
     LaunchedEffect(host.items, displayed, elementSize) {
         if (host.items != null && displayed != null && elementSize != IntSize.Zero) {
-            progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 350f))
+            progress.animateTo(
+                1f,
+                spring(
+                    dampingRatio = RomiTokens.Motion.GlassMenu.ExpandDamping,
+                    stiffness = RomiTokens.Motion.GlassMenu.ExpandStiffness,
+                ),
+            )
         }
     }
     BackHandler(enabled = host.items != null) { host.dismiss() }
@@ -931,7 +1059,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
             val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
             val colors = MaterialTheme.colorScheme
             val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
-            val roseIcon = if (isLightTheme) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
+            val accent = colors.primary
             val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
             val marginPx = with(density) { 8.dp.toPx() }
             val overscanPx = with(density) { GlassTokens.MenuOverscan.toPx() }
@@ -1023,7 +1151,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                         .fillMaxWidth()
                                         .height(1.dp)
-                                        .background(rose.copy(alpha = 0.22f)),
+                                        .background(accent.copy(alpha = 0.22f)),
                                 )
                             }
                             Row(
@@ -1046,7 +1174,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                                         modifier = Modifier
                                             .size(30.dp)
                                             .background(
-                                                color = rose.copy(alpha = if (isLightTheme) 0.12f else 0.16f),
+                                                color = accent.copy(alpha = if (isLightTheme) 0.12f else 0.16f),
                                                 shape = RoundedCornerShape(percent = 50),
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -1054,7 +1182,7 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                                         Icon(
                                             imageVector = icon,
                                             contentDescription = null,
-                                            tint = roseIcon,
+                                            tint = accent,
                                             modifier = Modifier.size(17.dp),
                                         )
                                     }

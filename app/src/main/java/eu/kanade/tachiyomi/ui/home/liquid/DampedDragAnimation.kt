@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
+import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -38,15 +39,35 @@ class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
     private val valueAnimationSpec =
-        spring(1f, 1000f, visibilityThreshold)
+        spring(
+            RomiTokens.Motion.GlassBottomBar.IndicatorDamping,
+            RomiTokens.Motion.GlassBottomBar.IndicatorStiffness,
+            visibilityThreshold,
+        )
     private val velocityAnimationSpec =
-        spring(0.5f, 300f, visibilityThreshold * 10f)
+        spring(
+            RomiTokens.Motion.GlassBottomBar.VelocityDamping,
+            RomiTokens.Motion.GlassBottomBar.VelocityStiffness,
+            visibilityThreshold * 10f,
+        )
     private val pressProgressAnimationSpec =
-        spring(1f, 1000f, 0.001f)
+        spring(
+            RomiTokens.Motion.GlassBottomBar.PressDamping,
+            RomiTokens.Motion.GlassBottomBar.PressStiffness,
+            0.001f,
+        )
     private val scaleXAnimationSpec =
-        spring(0.6f, 250f, 0.001f)
+        spring(
+            RomiTokens.Motion.GlassBottomBar.ScaleXDamping,
+            RomiTokens.Motion.GlassBottomBar.ScaleXStiffness,
+            0.001f,
+        )
     private val scaleYAnimationSpec =
-        spring(0.7f, 250f, 0.001f)
+        spring(
+            RomiTokens.Motion.GlassBottomBar.ScaleYDamping,
+            RomiTokens.Motion.GlassBottomBar.ScaleYStiffness,
+            0.001f,
+        )
 
     private val valueAnimation =
         Animatable(initialValue, visibilityThreshold)
@@ -78,6 +99,8 @@ class DampedDragAnimation(
     val velocity: Float get() = velocityAnimation.value
 
     val modifier: Modifier = Modifier.pointerInput(Unit) {
+        // 透明手势层压在页签内容上方：显式共享命中，点按才能同时到达下层 clickable。
+        sharePointerInputWithSiblings()
         inspectDragGestures(
             onDragStart = { down ->
                 onDragStarted(down.position)

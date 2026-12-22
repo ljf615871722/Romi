@@ -10,7 +10,7 @@ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
@@ -56,10 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -116,10 +117,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 // p59（B 方案）：底栏 = Kyant 官方 LiquidBottomTabs 移植
 // （ui/home/liquid/），栏高 58 / 指示器 50 / 边距 26，雾玫瑰
 // 选中态，数值以 GlassTokens 为准。
-/** 角标：雾玫瑰底 + 深玫瑰字，深浅主题下底栏都一样清楚 */
-private val GlassBadgeContainer = GlassTokens.RoseContainer
-private val GlassBadgeContent = GlassTokens.RoseOnContainer
-
 // ── 底栏占位：栏高 58dp + 底部边距 12dp + 8dp 缓冲 = 78dp ──
 // 四个内屏（书架/更新/历史/浏览）的列表底部 contentPadding 各加这个值，
 // 最后一行才能滑到底栏上方；HomeScreen 容器本身不再留底部 padding，
@@ -338,6 +335,12 @@ fun HomeScreen() {
     val glassMenuHost = rememberGlassMenuHost()
     // 4.7.73：同窗弹窗 overlay 宿主（书架筛选试点），同样挂根层记录层外。
     val glassDialogHost = rememberGlassDialogHost()
+    val dialogActive = glassDialogHost.entry != null
+    // 整个首页始终保留焦点还原组；弹窗出现时只冻结语义，不丢掉触发前的焦点记录。
+    val homeBackgroundModifier = Modifier.focusGroup().focusRestorer().then(
+        // 大屏 rail 与手机底栏都在内容外层：弹窗出现时它们也必须退出读屏语义。
+        if (dialogActive) Modifier.clearAndSetSemantics {} else Modifier,
+    )
     // 1.2：任何弹窗/底弹接管界面时，菜单立即清场，避免退场残影跨弹层叠加。
     LaunchedEffect(glassDialogHost.entry) {
         if (glassDialogHost.entry != null && glassMenuHost.items != null) {
@@ -348,122 +351,128 @@ fun HomeScreen() {
     if (tabletUi) {
         // 4.7.72：平板导航改为品牌化实色 rail（奶油底 + 雾玫瑰选中胶囊 + 品牌图标），
         // 与手机底栏共享同一套 TABS/角标/重选事件，不再走默认 M3 NavigationRail。
-        Row(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(88.dp)
-                        .navigationBarsPadding()
-                        .padding(vertical = RomiTokens.Spacing.Large),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(RomiTokens.Sizing.TouchTargetMin)
-                            .clip(RomiTokens.Radius.CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = homeBackgroundModifier) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.CollectionsBookmark,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(RomiTokens.Spacing.Large))
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(RomiTokens.Spacing.Small),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        TABS.fastForEach { tab ->
-                            val selected = tabNavigator.current == tab
-                            val options = tab.options(selected)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(88.dp)
+                                .navigationBarsPadding()
+                                .padding(vertical = RomiTokens.Spacing.Large),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .width(76.dp)
-                                    .clip(RomiTokens.Radius.CardShape)
-                                    .then(
-                                        if (selected) {
-                                            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .clickable(role = Role.Tab) {
-                                        if (!selected) {
-                                            tabNavigator.replaceAll(tab)
-                                        } else {
-                                            resultEventBus.sendResult(
-                                                resultKey = tab.reselectEventKey,
-                                                result = Unit,
-                                            )
-                                        }
-                                    }
-                                    .padding(vertical = RomiTokens.Spacing.Small),
+                                    .size(RomiTokens.Sizing.TouchTargetMin)
+                                    .clip(RomiTokens.Radius.CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = options.icon,
-                                        contentDescription = options.title,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                    if (selected) {
-                                        tabBadge(tab)?.let { badge ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .offset(x = 8.dp, y = (-3).dp),
-                                            ) {
-                                                badge()
-                                            }
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(RomiTokens.Spacing.ExtraSmall))
-                                Text(
-                                    text = options.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                Icon(
+                                    imageVector = Icons.Filled.CollectionsBookmark,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
+                            Spacer(modifier = Modifier.height(RomiTokens.Spacing.Large))
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(RomiTokens.Spacing.Small),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                TABS.fastForEach { tab ->
+                                    val selected = tabNavigator.current == tab
+                                    val options = tab.options(selected)
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .width(76.dp)
+                                            .clip(RomiTokens.Radius.CardShape)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .selectable(selected = selected, role = Role.Tab) {
+                                                if (!selected) {
+                                                    tabNavigator.replaceAll(tab)
+                                                } else {
+                                                    resultEventBus.sendResult(
+                                                        resultKey = tab.reselectEventKey,
+                                                        result = Unit,
+                                                    )
+                                                }
+                                            }
+                                            .padding(vertical = RomiTokens.Spacing.Small),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = options.icon,
+                                                // 标签文字已给出名称，图标不再重复朗读。
+                                                contentDescription = null,
+                                                modifier = Modifier.size(24.dp),
+                                                tint = if (selected) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                            if (selected) {
+                                                tabBadge(tab)?.let { badge ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .offset(x = 8.dp, y = (-3).dp),
+                                                    ) {
+                                                        badge()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(RomiTokens.Spacing.ExtraSmall))
+                                        Text(
+                                            text = options.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(tabEntranceModifier),
+                    ) {
+                        CompositionLocalProvider(
+                            LocalGlassContentBackdrop provides contentBackdrop,
+                            LocalGlassMenuHost provides glassMenuHost,
+                            LocalGlassDialogHost provides glassDialogHost,
+                        ) {
+                            tabContent()
                         }
                     }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(tabEntranceModifier),
-            ) {
-                CompositionLocalProvider(
-                    LocalGlassContentBackdrop provides contentBackdrop,
-                    LocalGlassMenuHost provides glassMenuHost,
-                    LocalGlassDialogHost provides glassDialogHost,
-                ) {
-                    tabContent()
-                }
-                GlassMenuOverlay(glassMenuHost, contentBackdrop)
-                GlassDialogOverlay(glassDialogHost, contentBackdrop)
-            }
+            // 菜单与弹窗都放在 rail 与内容之外：共用采样，坐标以整屏为准，遮罩才真正全屏。
+            GlassMenuOverlay(glassMenuHost, contentBackdrop)
+            GlassDialogOverlay(glassDialogHost, contentBackdrop)
         }
     } else {
         // Fork (personal use, V3): no outer Scaffold here on
@@ -493,46 +502,49 @@ fun HomeScreen() {
             label = "HomeBottomBarFade",
         )
         Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(tabEntranceModifier)
-                    .nestedScroll(bottomBarScrollConnection),
-            ) {
-                CompositionLocalProvider(
-                    LocalGlassContentBackdrop provides contentBackdrop,
-                    LocalGlassMenuHost provides glassMenuHost,
-                    LocalGlassDialogHost provides glassDialogHost,
+            // 内容与常驻底栏一起冻结语义；菜单/弹窗 overlay 留在此层之外。
+            Box(modifier = homeBackgroundModifier) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(tabEntranceModifier)
+                        .nestedScroll(bottomBarScrollConnection),
                 ) {
-                    tabContent()
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    // p56/p59：指示器鼓起溢出栏高，显隐动画层不裁剪。
-                    .graphicsLayer {
-                        clip = false
-                        alpha = bottomBarFade.value
-                        translationY = size.height * (1f - bottomBarSlide.value)
+                    CompositionLocalProvider(
+                        LocalGlassContentBackdrop provides contentBackdrop,
+                        LocalGlassMenuHost provides glassMenuHost,
+                        LocalGlassDialogHost provides glassDialogHost,
+                    ) {
+                        tabContent()
                     }
-                    // 2026-12-15 检查修复：底栏要避让系统导航栏/手势条再留 12dp。
-                    // 内屏列表的 Scaffold contentPadding 已含导航栏 inset，故
-                    // BottomBarReservePadding 只补底栏自身高度，不重复加 inset。
-                    .navigationBarsPadding()
-                    .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
-                    .padding(bottom = BottomBarBottomMargin)
-                    // 隐藏/选择态淡出后清掉底栏语义，避免 TalkBack/开关控制
-                    // 聚焦到已经看不见的 tab；不改动画层结构。
-                    .then(
-                        if (showBottomNav && !scrollHidesNav) {
-                            Modifier
-                        } else {
-                            Modifier.clearAndSetSemantics {}
-                        },
-                    ),
-            ) {
-                LiquidGlassBottomBar(contentBackdrop, tabNavigator)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        // p56/p59：指示器鼓起溢出栏高，显隐动画层不裁剪。
+                        .graphicsLayer {
+                            clip = false
+                            alpha = bottomBarFade.value
+                            translationY = size.height * (1f - bottomBarSlide.value)
+                        }
+                        // 2026-12-15 检查修复：底栏要避让系统导航栏/手势条再留 12dp。
+                        // 内屏列表的 Scaffold contentPadding 已含导航栏 inset，故
+                        // BottomBarReservePadding 只补底栏自身高度，不重复加 inset。
+                        .navigationBarsPadding()
+                        .padding(horizontal = GlassTokens.BottomBarHorizontalMargin)
+                        .padding(bottom = BottomBarBottomMargin)
+                        // 隐藏/选择态淡出后清掉底栏语义，避免 TalkBack/开关控制
+                        // 聚焦到已经看不见的 tab；不改动画层结构。
+                        .then(
+                            if (showBottomNav && !scrollHidesNav) {
+                                Modifier
+                            } else {
+                                Modifier.clearAndSetSemantics {}
+                            },
+                        ),
+                ) {
+                    LiquidGlassBottomBar(contentBackdrop, tabNavigator)
+                }
             }
             // p65 菜单 overlay 在根层最上（底栏之上、记录层外）。
             GlassMenuOverlay(glassMenuHost, contentBackdrop)
@@ -643,7 +655,6 @@ private fun LiquidGlassBottomBar(
     tabNavigator: Navigator,
 ) {
     val resultEventBus = LocalResultEventBus.current
-    val isLightBar = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     // lambda 固定身份：LiquidBottomTabs 以 selectedTabIndex 为
     // remember/LaunchedEffect 的 key，每次重组换新 lambda 会
     // 重置其内部 currentIndex。
@@ -689,7 +700,7 @@ private fun LiquidGlassBottomBar(
                         contentDescription = title,
                         modifier = Modifier.size(26.dp),
                         tint = if (selected) {
-                            if (isLightBar) GlassTokens.RoseIconLight else GlassTokens.RoseIconDark
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                         },
@@ -716,7 +727,7 @@ private fun LiquidGlassBottomBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = if (selected) {
-                        if (isLightBar) GlassTokens.RoseOnContainer else GlassTokens.RoseOnContainerDark
+                        MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     },
@@ -761,8 +772,8 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
     if (count <= 0) return null
     return {
         Badge(
-            containerColor = GlassBadgeContainer,
-            contentColor = GlassBadgeContent,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
             val desc = when (tab) {
                 is TopLevelRoute.Updates -> pluralStringResource(

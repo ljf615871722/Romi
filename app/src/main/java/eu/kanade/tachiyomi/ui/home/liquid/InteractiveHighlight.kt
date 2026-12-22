@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.util.fastCoerceIn
+import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -36,8 +37,16 @@ class InteractiveHighlight(
     val animationScope: CoroutineScope,
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
 ) {
-    private val pressProgressAnimationSpec = spring(0.5f, 300f, 0.001f)
-    private val positionAnimationSpec = spring(0.5f, 300f, Offset.VisibilityThreshold)
+    private val pressProgressAnimationSpec = spring(
+        RomiTokens.Motion.GlassBottomBar.HighlightDamping,
+        RomiTokens.Motion.GlassBottomBar.HighlightStiffness,
+        0.001f,
+    )
+    private val positionAnimationSpec = spring(
+        RomiTokens.Motion.GlassBottomBar.HighlightDamping,
+        RomiTokens.Motion.GlassBottomBar.HighlightStiffness,
+        Offset.VisibilityThreshold,
+    )
 
     private val pressProgressAnimation = Animatable(0f, 0.001f)
     private val positionAnimation =
@@ -104,6 +113,8 @@ class InteractiveHighlight(
 
     val gestureModifier: Modifier =
         Modifier.pointerInput(animationScope) {
+            // 与 DampedDragAnimation 一样，不能只靠“不消费事件”指望点击穿过。
+            sharePointerInputWithSiblings()
             inspectDragGestures(
                 onDragStart = { down ->
                     startPosition = down.position

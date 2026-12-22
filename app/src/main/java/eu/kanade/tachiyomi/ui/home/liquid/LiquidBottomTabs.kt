@@ -85,6 +85,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import eu.kanade.presentation.theme.GlassTokens
+import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -130,7 +131,8 @@ fun LiquidBottomTabs(
         val edgePaddingPx = with(density) { 4.dp.toPx() }
 
         val offsetAnimation = remember { Animatable(0f) }
-        val panelOffset by remember(density) {
+        // 宽度变化（旋转/分屏）后必须按新约束重建，否则拖拽边缘会继续使用旧宽度。
+        val panelOffset by remember(density, constraints.maxWidth) {
             derivedStateOf {
                 val maxWidth = constraints.maxWidth.toFloat()
                 val rawOffset = offsetAnimation.value
@@ -169,7 +171,12 @@ fun LiquidBottomTabs(
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
-                            spring(1f, 300f, 0.5f)
+                            spring(
+                                dampingRatio = RomiTokens.Motion.GlassBottomBar.OffsetDamping,
+                                stiffness = RomiTokens.Motion.GlassBottomBar.OffsetStiffness,
+                                visibilityThreshold =
+                                    RomiTokens.Motion.GlassBottomBar.OffsetVisibilityThreshold,
+                            ),
                         )
                     }
                 },
@@ -358,11 +365,7 @@ fun LiquidBottomTabs(
                                 applyDampedDragScale(dampedDragAnimation)
                             }
                             .background(
-                                if (isLightTheme) {
-                                    GlassTokens.RoseContainer.copy(alpha = 0.55f)
-                                } else {
-                                    GlassTokens.RoseContainerDark.copy(alpha = 0.55f)
-                                },
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                                 capsuleShape
                             )
                             .border(

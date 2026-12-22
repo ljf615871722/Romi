@@ -273,16 +273,10 @@ fun AppBar(
                                 .padding(horizontal = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // p72 与底栏选中态同一雾玫瑰：胶囊内图标统一
-                            // RoseIcon 浅/深，克制不艳俗（filter 激活色仍优先）。
+                            // 与底栏选中态同一主题语义色；默认主题仍是雾玫瑰，
+                            // filter 等动作显式给出的激活色仍优先。
                             CompositionLocalProvider(
-                                LocalContentColor provides (
-                                    if (isLightTheme) {
-                                        GlassTokens.RoseIconLight
-                                    } else {
-                                        GlassTokens.RoseIconDark
-                                    }
-                                ),
+                                LocalContentColor provides MaterialTheme.colorScheme.primary,
                                 LocalCapsuleBubbleBackdrop provides bubbleBackdrop,
                             ) {
                                 actions()
@@ -494,14 +488,17 @@ private fun CapsuleActionIcon(
     // 按压时才出现液态折射，且去掉高光/投影/内阴影描边，观感更克制。
     val selectedAlpha by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+        animationSpec = spring(
+            dampingRatio = RomiTokens.Motion.GlassTopBar.CapsuleSelectedDamping,
+            stiffness = RomiTokens.Motion.GlassTopBar.CapsuleSelectedStiffness,
+        ),
         label = "capsuleSelectedAlpha",
     )
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = RomiTokens.Motion.GlassBubbleFadeDamping,
-            stiffness = RomiTokens.Motion.GlassBubbleFadeStiffness,
+            dampingRatio = RomiTokens.Motion.GlassTopBar.BubbleFadeDamping,
+            stiffness = RomiTokens.Motion.GlassTopBar.BubbleFadeStiffness,
         ),
         label = "capsuleBubblePress",
     )

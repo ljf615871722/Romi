@@ -24,10 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.theme.GlassTokens
 import eu.kanade.presentation.theme.RomiTokens
 import kotlinx.coroutines.launch
 import eu.kanade.presentation.components.RomiChip
@@ -112,7 +110,6 @@ fun LibrarySettingsOverlayContent(
     )
     val pagerState = rememberPagerState { tabTitles.size }
     val scope = rememberCoroutineScope()
-    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Column {
         Box(
             modifier = Modifier
@@ -127,7 +124,7 @@ fun LibrarySettingsOverlayContent(
         PrimaryTabRow(
             selectedTabIndex = pagerState.currentPage,
             containerColor = Color.Transparent,
-            contentColor = if (isLight) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark,
+            contentColor = MaterialTheme.colorScheme.primary,
         ) {
             tabTitles.forEachIndexed { index, tab ->
                 Tab(

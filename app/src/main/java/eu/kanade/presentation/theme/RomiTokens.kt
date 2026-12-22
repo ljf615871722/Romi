@@ -85,12 +85,50 @@ object RomiTokens {
         const val PressInMs = 90
         const val PressOutMs = 140
 
-        // 玻璃胶囊气泡（AppBar 顶栏胶囊）的弹簧白名单：
-        // 与底栏 DampedDragAnimation 同属官方手感，不走三档时长。
-        const val GlassBubbleDamping = 0.7f
-        const val GlassBubbleStiffness = 500f
-        const val GlassBubbleFadeDamping = 0.6f
-        const val GlassBubbleFadeStiffness = 400f
+        /**
+         * 玻璃场景各自的弹簧语义。每组服务一种光学/交互角色，参数保持原值，
+         * 不合并成一套“万能弹簧”，也不纳入上面的固定时长档位。
+         */
+        object GlassDialog {
+            const val DialogEnterDamping = 0.8f
+            const val DialogEnterStiffness = 380f
+            const val SheetEnterDamping = 0.82f
+            const val SheetEnterStiffness = 380f
+            const val SheetReturnDamping = 0.82f
+            const val SheetReturnStiffness = 380f
+        }
+
+        object GlassTopBar {
+            const val CapsuleSelectedDamping = 0.9f
+            const val CapsuleSelectedStiffness = 600f
+            const val BubbleFadeDamping = 0.6f
+            const val BubbleFadeStiffness = 400f
+        }
+
+        object GlassMenu {
+            const val ExpandDamping = 0.82f
+            const val ExpandStiffness = 350f
+            const val DismissDamping = 0.92f
+            const val DismissStiffness = 520f
+        }
+
+        object GlassBottomBar {
+            const val IndicatorDamping = 1f
+            const val IndicatorStiffness = 1000f
+            const val VelocityDamping = 0.5f
+            const val VelocityStiffness = 300f
+            const val PressDamping = 1f
+            const val PressStiffness = 1000f
+            const val ScaleXDamping = 0.6f
+            const val ScaleXStiffness = 250f
+            const val ScaleYDamping = 0.7f
+            const val ScaleYStiffness = 250f
+            const val HighlightDamping = 0.5f
+            const val HighlightStiffness = 300f
+            const val OffsetDamping = 1f
+            const val OffsetStiffness = 300f
+            const val OffsetVisibilityThreshold = 0.5f
+        }
     }
 
     // ── 雾玫瑰色板（默认主题 TachiyomiColorScheme 同源） ──

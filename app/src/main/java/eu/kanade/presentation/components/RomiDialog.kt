@@ -81,7 +81,9 @@ fun RomiDialog(
                 token = token,
                 mode = GlassDialogMode.Dialog,
                 solid = solid,
-                enableImplicitDismiss = properties.dismissOnBackPress || properties.dismissOnClickOutside,
+                dismissOnBackPress = properties.dismissOnBackPress,
+                dismissOnClickOutside = properties.dismissOnClickOutside,
+                dismissOnDrag = false,
                 onDismiss = onDismissRequest,
                 content = body,
             )
@@ -222,7 +224,9 @@ fun RomiBottomSheet(
                 token = token,
                 mode = GlassDialogMode.Sheet,
                 solid = solid,
-                enableImplicitDismiss = true,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+                dismissOnDrag = true,
                 onDismiss = onDismissRequest,
                 content = body,
             )

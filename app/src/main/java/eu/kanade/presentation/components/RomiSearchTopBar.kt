@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.ui.home.romiTopBarSurface
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
@@ -100,6 +101,14 @@ fun RomiSearchTopBar(
             },
             actions = {
                 if (state.text.isNotEmpty()) {
+                    // 软键盘搜索键不一定可见；保留回车/IME 提交，并给出同一个可见入口。
+                    IconButton(onClick = onSearch) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = stringResource(MR.strings.action_search),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     IconButton(
                         onClick = {
                             state.clearText()

@@ -603,6 +603,7 @@
     <string name="webview_data_deleted">已清除 WebView 数据</string>
     <string name="pref_clear_webview_data">清除 WebView 数据</string>
     <string name="action_close">关闭</string>
+    <string name="romi_dialog_pane_title">对话框</string>
     <string name="source_filter_empty_screen">没有已安装的图源</string>
     <string name="source_empty_screen">没有图源</string>
     <string name="action_sort_last_manga_update">检查更新时间</string>

@@ -55,7 +55,9 @@ fun AdaptiveSheet(
                 token = token,
                 mode = GlassDialogMode.Sheet,
                 solid = isSolid,
-                enableImplicitDismiss = enableImplicitDismiss,
+                dismissOnBackPress = enableImplicitDismiss,
+                dismissOnClickOutside = enableImplicitDismiss,
+                dismissOnDrag = enableImplicitDismiss,
                 onDismiss = onDismissRequest,
                 content = body,
             )
