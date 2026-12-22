@@ -3,13 +3,24 @@ package eu.kanade.tachiyomi.ui.home
 import android.animation.ValueAnimator
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +60,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -352,6 +364,8 @@ fun Modifier.glassDialogSurface(
     outlineCornerPx: Float = 0f,
     outlineRevealLeftPx: Float = 0f,
     outlineRevealBottomPx: Float = 0f,
+    // 1.1：弹窗/底弹同窗真玻璃的雾玫瑰面雾强度（菜单仍走 outlineInsetPx 分支）。
+    roseMistAlpha: Float = 0f,
 ): Modifier {
     val tintAlpha = tintAlphaOverride ?: if (isLightTheme) {
         GlassTokens.DialogTintAlphaLight
@@ -374,6 +388,9 @@ fun Modifier.glassDialogSurface(
             .clip(shape)
             .background(tint.copy(alpha = fallbackAlpha), shape)
             .drawBehind {
+                if (roseMistAlpha > 0f) {
+                    drawRect(rose.copy(alpha = roseMistAlpha))
+                }
                 drawRect(
                     brush = Brush.verticalGradient(
                         0f to Color.White.copy(alpha = 0.10f),
@@ -411,6 +428,8 @@ fun Modifier.glassDialogSurface(
                         },
                     ),
                 )
+            } else if (roseMistAlpha > 0f) {
+                drawRect(rose.copy(alpha = roseMistAlpha))
             }
             drawRect(
                 brush = Brush.verticalGradient(
@@ -580,12 +599,20 @@ fun GlassDialogOverlay(
     host: GlassDialogHostState,
     backdrop: Backdrop,
 ) {
-    val entry = host.entry ?: return
+    val activeEntry = host.entry
+    // 退场动画期间 activeEntry 已为 null，需要保留最后一份内容继续绘制。
+    val lastEntry = remember { mutableStateOf<GlassDialogEntry?>(null) }
+    SideEffect { if (activeEntry != null) lastEntry.value = activeEntry }
+    val entry = activeEntry ?: lastEntry.value ?: return
+    val visible = activeEntry != null
     val colors = MaterialTheme.colorScheme
     val isLightTheme = colors.surface.luminance() > 0.5f
     val isTabletUi = rememberRomiTwoPane()
     val isDialog = entry.mode == GlassDialogMode.Dialog
-    BackHandler(enabled = entry.enableImplicitDismiss) { entry.onDismiss() }
+    val isSheetPhone = !isDialog && !isTabletUi
+    BackHandler(enabled = activeEntry?.enableImplicitDismiss == true) {
+        activeEntry?.onDismiss?.invoke()
+    }
     val surfaceShape = if (isDialog) {
         RoundedCornerShape(GlassTokens.DialogCornerRadius)
     } else if (isTabletUi) {
@@ -596,61 +623,138 @@ fun GlassDialogOverlay(
             topEnd = GlassTokens.DialogCornerRadius,
         )
     }
+
+    // 1.1：岚漫展开/收起动效——遮罩淡入淡出，Sheet 弹簧上滑、Dialog 弹性缩放。
+    val panelEnter = if (isDialog || isTabletUi) {
+        scaleIn(
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+            initialScale = 0.94f,
+        ) + fadeIn(tween(170))
+    } else {
+        slideInVertically(
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+            initialOffsetY = { it / 4 },
+        ) + fadeIn(tween(180))
+    }
+    val panelExit = if (isDialog || isTabletUi) {
+        scaleOut(tween(150), targetScale = 0.96f) + fadeOut(tween(130))
+    } else {
+        slideOutVertically(tween(180), targetOffsetY = { it / 3 }) + fadeOut(tween(160))
+    }
+
+    // 1.1：Sheet 下滑手势关闭（超过 72dp 松手即收起）。
+    val density = LocalDensity.current
+    val dragThreshold = with(density) { 72.dp.toPx() }
+    var dragOffset by remember(entry) { mutableStateOf(0f) }
+
+    val tintAlpha = when {
+        entry.solid -> 1f
+        isDialog -> if (isLightTheme) 0.88f else 0.90f
+        else -> if (isLightTheme) {
+            GlassTokens.MenuGlassTintAlphaLight
+        } else {
+            GlassTokens.MenuGlassTintAlphaDark
+        }
+    }
+    val mistAlpha = when {
+        entry.solid -> 0f
+        isDialog -> if (isLightTheme) 0.06f else 0.08f
+        else -> if (isLightTheme) 0.08f else 0.10f
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isLightTheme) 0.28f else 0.42f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = entry.enableImplicitDismiss,
-                ) { entry.onDismiss() },
-        )
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = if (isDialog || isTabletUi) Alignment.Center else Alignment.BottomCenter,
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(160)),
         ) {
-            val containerModifier = if (isDialog) {
-                Modifier
-                    .systemBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .widthIn(min = 280.dp, max = 560.dp)
-            } else if (isTabletUi) {
-                Modifier
-                    .systemBarsPadding()
-                    .padding(16.dp)
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-            } else {
-                Modifier
-                    .navigationBarsPadding()
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-            }
-            val surfaceModifier = if (entry.solid) {
-                Modifier
-                    .clip(surfaceShape)
-                    .background(colors.surfaceContainerHigh, surfaceShape)
-            } else {
-                Modifier.glassDialogSurface(
-                    backdrop = backdrop,
-                    tint = colors.surfaceContainerHigh,
-                    isLightTheme = isLightTheme,
-                    shape = surfaceShape,
-                )
-            }
             Box(
-                modifier = containerModifier
-                    .then(surfaceModifier)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (isLightTheme) 0.24f else 0.38f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {},
-                    ),
+                        enabled = activeEntry?.enableImplicitDismiss == true,
+                    ) { activeEntry?.onDismiss?.invoke() },
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isSheetPhone) Modifier.imePadding() else Modifier),
+            contentAlignment = if (isDialog || isTabletUi) Alignment.Center else Alignment.BottomCenter,
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = panelEnter,
+                exit = panelExit,
             ) {
-                CompositionLocalProvider(LocalGlassDialogHost provides host) {
-                    entry.content()
+                val containerModifier = if (isDialog) {
+                    Modifier
+                        .systemBarsPadding()
+                        .padding(horizontal = 24.dp)
+                        .widthIn(min = 280.dp, max = 560.dp)
+                } else if (isTabletUi) {
+                    Modifier
+                        .systemBarsPadding()
+                        .padding(16.dp)
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth()
+                } else {
+                    Modifier
+                        .navigationBarsPadding()
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth()
+                }
+                val surfaceModifier = if (entry.solid) {
+                    Modifier
+                        .clip(surfaceShape)
+                        .background(colors.surfaceContainerHigh, surfaceShape)
+                } else {
+                    Modifier.glassDialogSurface(
+                        backdrop = backdrop,
+                        tint = colors.surfaceContainerHigh,
+                        isLightTheme = isLightTheme,
+                        shape = surfaceShape,
+                        tintAlphaOverride = tintAlpha,
+                        roseMistAlpha = mistAlpha,
+                    )
+                }
+                val dragModifier = if (isSheetPhone && entry.enableImplicitDismiss) {
+                    Modifier
+                        .pointerInput(entry) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffset = (dragOffset + dragAmount).coerceAtLeast(0f)
+                                },
+                                onDragEnd = {
+                                    if (dragOffset > dragThreshold) {
+                                        activeEntry?.onDismiss?.invoke()
+                                    }
+                                    dragOffset = 0f
+                                },
+                                onDragCancel = { dragOffset = 0f },
+                            )
+                        }
+                        .graphicsLayer { translationY = dragOffset }
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = containerModifier
+                        .then(surfaceModifier)
+                        .then(dragModifier)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    CompositionLocalProvider(LocalGlassDialogHost provides host) {
+                        entry.content()
+                    }
                 }
             }
         }
