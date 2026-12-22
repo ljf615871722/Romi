@@ -1,0 +1,8 @@
+Romi 1.2.11
+- License compliance: removed imagedecoder and its bundled HEIF/HEVC decoding (LGPL-3.0); switched to Android platform decoders + pure-Kotlin ImageKodec. AVIF, JXL, JP2/JPX, TIFF, JPG/PNG/WebP/GIF are kept; HEIF/HEVC is no longer supported.
+- Sakura local translation model (CC BY-NC-SA 4.0, non-commercial only) is disabled and hidden by default; translation defaults to ML Kit. Opt in with the -Penable-sakura build flag for non-commercial builds.
+- Added third-party component notices (GPL-2.0 + Classpath Exception, etc.) in NOTICE and assets/licenses, plus a "Third-party notices" entry on the About page.
+- Telemetry disabled: removed google-services.json; Firebase/Crashlytics/Analytics are no longer initialized by default.
+- Removed upstream leftovers: update_website.yml and release.yml workflows, donation dialog and Support Us entry, upstream website/privacy links, FUNDING.yml.
+- Restored the full Apache-2.0 LICENSE text and retained upstream attribution in NOTICE.
+- Updated fastlane phone screenshots 1-4 to Romi device screenshots (864x1920 PNG).

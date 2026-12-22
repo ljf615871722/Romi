@@ -12,6 +12,24 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [Romi 1.2.11] - 2026-12-23
+
+岚漫 Romi 1.2.11 主要是一次许可证合规与上游遗留清理更新，并保留了原有的图片格式支持与翻译能力。
+
+### Changed
+- 许可证合规：移除 `imagedecoder` 及其内置的 HEIF/HEVC 解码（原库静默静态打包 libheif/libde265，LGPL-3.0）；改用 Android 平台解码器 + 纯 Kotlin 解码层（ImageKodec），AVIF、JXL、JP2/JPX、TIFF、JPG/PNG/WebP/GIF 均保留，HEIF/HEVC 不再支持。
+- 本地翻译：Sakura 模型授权为 CC BY-NC-SA 4.0（仅限非商用），默认关闭并隐藏相关入口，翻译默认走 ML Kit；需要时可通过 `-Penable-sakura` 构建开关自行启用（仅限非商用）。
+- 新增第三方组件声明：NOTICE 与 APK 内 `assets/licenses/` 补充 GPL-2.0 + Classpath Exception（desugar_jdk_libs）等组件声明与许可全文；关于页新增「第三方组件声明」入口。
+
+### Removed
+- 关闭遥测：删除 `google-services.json`，默认不再初始化 Firebase/Crashlytics/Analytics。
+- 移除上游遗留：删除 `update_website.yml`、`release.yml` 工作流，构建不再向 mihonapp 仓库发送事件；移除捐赠弹窗与 Support Us 入口、关于页上游官网/隐私链接、`FUNDING.yml`。
+- 移除 `imagedecoder` 依赖及其 HEIF/HEVC 解码支持。
+
+### Other
+- LICENSE 改回 Apache-2.0 全文，并保留 NOTICE 中的上游 Mihon 署名与修改声明。
+- fastlane 手机截图 1–4 更新为岚漫实机画面（864×1920 PNG）。
+
 ## [Romi 1.2.10] - 2026-12-22
 
 岚漫 Romi 是基于 Mihon v0.21.3 的个人 fork。以下为 1.2.10 的改动摘要；上游 Mihon 的更新历史保留在下方作为署名。
