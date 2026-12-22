@@ -44,6 +44,14 @@ class GetApplicationRelease(
             val newSemVer = newVersion.split(".").map { it.toInt() }
             val oldSemVer = oldVersion.split(".").map { it.toInt() }
 
+            // 岚漫正式版 1.0 兼容：旧 4.7.x 的版本号数字大于 1.0，直接比较会误判无更新；
+            // 从旧 4.x 系列升级到新的 1.x 正式版时始终视为新版本。
+            val oldMajor = oldSemVer.firstOrNull() ?: 0
+            val newMajor = newSemVer.firstOrNull() ?: 0
+            if (oldMajor >= 4 && newMajor == 1) {
+                return true
+            }
+
             // 逐段比较语义化版本：短的一方用 0 补齐，避免段数不一致时数组越界，
             // 也不会漏判「4.6 → 4.6.1」这类只在末段新增的情况。
             val maxSegments = maxOf(newSemVer.size, oldSemVer.size)
