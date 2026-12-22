@@ -10,12 +10,12 @@
 
 雾玫瑰色的日漫小屋：基于 Mihon v0.21.3 的个人漫画阅读器 fork，界面与功能按自己的使用习惯持续改。
 
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-0877d2)](./LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-0877d2)](./LICENSE)
 [![Release](https://img.shields.io/github/v/release/ljf615871722/romi?label=Release)](https://github.com/ljf615871722/Romi/releases)
 
 </div>
 
-> **版权与修改声明**：Copyright © 2026 岚漫 Romi fork contributors。本项目是修改自 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/v0.21.3) 的衍生作品（modified from Mihon v0.21.3），按 GPL-3.0-or-later 分发；上游版权与 Apache-2.0 署名见 [NOTICE](./NOTICE) 与 [LICENSES/Apache-2.0.txt](./LICENSES/Apache-2.0.txt)。
+> **版权与修改声明**：Copyright 2026 Romi / 岚漫 Romi contributors。本项目是修改自 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/v0.21.3) 的衍生作品（modified from Mihon v0.21.3），按 Apache-2.0 分发；上游版权与署名见 [NOTICE](./NOTICE) 与 [LICENSE](./LICENSE)。
 
 ## 品牌语言
 
@@ -85,27 +85,12 @@ https://github.com/keiyoushi/extensions/raw/repo/index.pb
 
 ## License
 
-This fork (the "Romi" fork, branded 岚漫 Romi) is distributed under the **GNU General Public License v3.0**.
+This fork (the "Romi" fork, branded 岚漫 Romi) is modified from Mihon v0.21.3 and is distributed under the **Apache License, Version 2.0**.
 See [LICENSE](./LICENSE) and [NOTICE](./NOTICE) for the full terms and attribution.
 
-<pre>
+Copyright 2026 Romi / 岚漫 Romi contributors
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
-Copyright © 2026 Romi fork contributors
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see &lt;https://www.gnu.org/licenses/&gt;.
-</pre>
 
 Portions of this project are derived from Mihon, which is licensed under the
 Apache License, Version 2.0. Those portions remain under their original

@@ -2,8 +2,8 @@
 ======================
 
 This project is a derivative work of Mihon (https://github.com/mihonapp/mihon)
-and is distributed under the GNU General Public License, version 3
-(SPDX-License-Identifier: GPL-3.0-or-later). See the LICENSE file for the full
+and is distributed under the Apache License, Version 2.0
+(SPDX-License-Identifier: Apache-2.0). See the LICENSE file for the full
 license text.
 
 Upstream attribution (Apache-2.0)
@@ -29,19 +29,17 @@ and attribution notices are retained here:
     See the License for the specific language governing permissions and
     limitations under the License.
 
-Apache License 2.0 is compatible with GPL version 3: the Apache-licensed
-upstream code may be included in a GPLv3 work provided the above notices are
-preserved, which this distribution does. The upstream code remains under its
-original Apache-2.0 license; this repository distributes the combined work
-under GPLv3.
+The upstream code remains under its original Apache-2.0 license; this
+repository distributes the combined work under the Apache License, Version 2.0.
 
 Fork modifications
 ------------------
 
-Modifications made in this fork (including the liquid-glass bottom dock,
-silent extension installation, category-tab and scrolling improvements, and
-related changes) are Copyright © 2026 岚漫 Romi fork contributors and are
-licensed under GPL-3.0-or-later.
+This project is modified from Mihon v0.21.3. Modifications made in this fork
+(including the liquid-glass bottom dock, silent extension installation,
+category-tab and scrolling improvements, and related changes) are
+Copyright 2026 Romi / 岚漫 Romi contributors and are licensed under the
+Apache License, Version 2.0.
 
 Third-party dependencies retain their own respective licenses as declared in
 their source files and in gradle/libs.versions.toml.
