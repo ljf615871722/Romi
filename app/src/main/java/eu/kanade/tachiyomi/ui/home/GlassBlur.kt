@@ -681,7 +681,17 @@ fun GlassDialogOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isSheetPhone) Modifier.imePadding() else Modifier),
+                // 1.2：导航栏与输入法边距放在同一层，先消耗导航栏再补 IME 差值，
+                // 键盘弹起时底弹紧贴键盘顶，不会再被额外加一条导航栏高度隔开。
+                .then(
+                    if (isSheetPhone) {
+                        Modifier
+                            .navigationBarsPadding()
+                            .imePadding()
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = if (isDialog || isTabletUi) Alignment.Center else Alignment.BottomCenter,
         ) {
             AnimatedVisibility(
@@ -703,7 +713,6 @@ fun GlassDialogOverlay(
                 } else {
                     Modifier
                         .statusBarsPadding()
-                        .navigationBarsPadding()
                         .widthIn(max = 460.dp)
                         .fillMaxWidth()
                 }
