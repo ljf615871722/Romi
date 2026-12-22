@@ -3,21 +3,21 @@
  * Copyright 2025 Kyant.
  * Source: app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt
  *
- * 岚漫 p59 适配（结构/参数其余逐行同官方，差异全列 NOTES.md）：
+ * 岚漫 p59 适配：
  * - 包名改到 ui.home.liquid；Capsule -> RoundedCornerShape(percent = 50)。
- * - accent 官方蓝 -> 雾玫瑰（主题语义色）；containerColor 保留官方 FAFAFA/121212 @ 0.4。
- * - 尺寸等比：栏高 64 -> 58、内容行高 56 -> 50（GlassTokens），
- *   padding 横 4 不变；pressedScale 沿用官方量级。
- * - isLightTheme 不看系统深色、看 App 主题 surface 亮度（Boss 在
- *   App 里切深浅色时栏面/accent 跟着翻，官方 catalog 无此需求）。
- * - SDK < 33 降级：lens/RuntimeShader 不可用，壳与选中圆盘改静态半透明面，
- *   DampedDragAnimation 运动（拖动/吸附）原样保留。
- * - 4.7.18（Step 1）：单内容层结构（玻璃分层：胶囊玻璃/指示器玻璃/
- *   唯一内容 Row/透明手势层），删染色副本与裁剪。
- * - 1.2.3：玻璃弹簧参数模型化，手势修饰符移到内容 Row 祖先节点。
- * - 1.2.5 方案 C：静止柔光圆盘（内容下层）+ 切换/拖拽时的液态玻璃透镜气泡
- *   （内容上层，录制内容层后真折射放大图标）+ 拖尾小液滴 + 页签主色随气泡
- *   连续染色。手势仍留在内容 Row，上层透镜/拖尾只绘制、不挂 pointerInput/semantics。
+ * - accent 官方蓝 -> 主题 primary；containerColor 沿用岚漫液体玻璃 token。
+ * - 尺寸等比：栏高 64 -> 58、内容/气泡高 56 -> 50（GlassTokens），padding 横 4 不变；
+ *   pressedScale = 70/50（官方 78/56 同量级）。
+ * - isLightTheme 看 App 主题 surface 亮度，不跟系统深色。
+ * - SDK < 33 / 减弱动效：静态半透明壳 + 圆盘指示器，DampedDragAnimation 运动保留。
+ * - 1.2.4：手势挂可见内容 Row 祖先节点，避免透明层挡选中页签点击；宽度/RTL 变化用
+ *   rememberUpdatedState 读最新值。
+ * - 1.2.8：恢复官方双内容层 + 上层透镜气泡结构：
+ *   1) 可见内容 Row 正常深色；
+ *   2) 隐形副本 Row（alpha 0 + layerBackdrop）把胶囊玻璃与主题主色图标录进 tabsBackdrop；
+ *   3) 上层移动胶囊气泡采 combined(screenBackdrop, tabsBackdrop)，折射气泡内的主题色
+ *      图标/文字，静止是选中椭圆，按压/拖拽放大为液态透镜；不重复绘制可见图标。
+ *   仅绘制层复制，副本 Row 不挂点击/语义（LocalLiquidBottomTabInteractive=false）。
  */
 package eu.kanade.tachiyomi.ui.home.liquid
 
@@ -31,10 +31,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -63,21 +62,23 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
-import androidx.compose.ui.zIndex
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import eu.kanade.presentation.theme.GlassTokens
 import eu.kanade.presentation.theme.RomiTokens
@@ -85,7 +86,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.math.sign
 
 @Composable
@@ -99,31 +99,19 @@ fun LiquidBottomTabs(
 ) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
-    val bubbleSurfaceTint = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = if (isLightTheme) 0.06f else 0.05f,
-    )
-    val bubbleSurfaceHighlight = if (isLightTheme) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color.White.copy(alpha = 0.03f)
-    }
     val haptic = LocalHapticFeedback.current
 
-    // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
-    // 系统关闭动画（开发者选项/无障碍减弱动态效果）时不跑 Shader 玻璃，
-    // 直接走静态降级面，降低 GPU 占用并尊重前庭敏感用户。
+    // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留。
+    // 系统关闭动画（开发者选项/无障碍减弱动态效果）时不跑 Shader 玻璃。
     val useGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         eu.kanade.tachiyomi.ui.home.areGlassAnimationsEnabled()
     val capsuleShape = RoundedCornerShape(percent = 50)
-    // 4.7.25：底栏实测尺寸；首帧未量出宽高前不画任何 drawBackdrop 玻璃层，
+    // 4.7.25：实测尺寸；首帧未量出宽高前不画任何 drawBackdrop 玻璃层，
     // 避免 Kyant 外扩采样层（lens padding）在尺寸未就绪时以直角矩形漏出。
     var barSize by remember { mutableStateOf(IntSize.Zero) }
     val hasValidBarSize = barSize.width > 0 && barSize.height > 0
 
-    // 1.2.6 方案 C：把整个底栏（胶囊玻璃 + 圆盘 + 内容 Row）录进 barBackdrop，
-    // 上层透镜气泡只采 barBackdrop 本地坐标（与录制层同边界同父节点），
-    // 既能在图标上层做真实折射/放大，又不会像 combinedBackdrop 那样错位采样整屏。
-    val barBackdrop = rememberLayerBackdrop()
+    val tabsBackdrop = rememberLayerBackdrop()
 
     BoxWithConstraints(
         modifier.onSizeChanged { barSize = it },
@@ -135,18 +123,9 @@ fun LiquidBottomTabs(
             (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
         }
         val tabWidth = rawTabWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
-        // 高光层 Row / 指示器的绘制坐标从外框算起，内容区四周有 4dp padding，
-        // 计算圆心时要补回来（否则比选中格中心偏左 4dp）。
         val edgePaddingPx = with(density) { 4.dp.toPx() }
         val barWidthPx = constraints.maxWidth.toFloat()
         val barHeightPx = with(density) { GlassTokens.BottomBarHeight.toPx() }
-        val discDiameterPx = with(density) { GlassTokens.BottomBarSelectionDiscSize.toPx() }
-        val bubbleDiameterPx = with(density) { GlassTokens.BottomBarBubbleSize.toPx() }
-        val bubbleRestScale = if (bubbleDiameterPx > 0f) {
-            (discDiameterPx / bubbleDiameterPx).fastCoerceIn(0.2f, 1f)
-        } else {
-            0.65f
-        }
 
         val offsetAnimation = remember { Animatable(0f) }
         // 宽度变化（旋转/分屏）后必须按新约束重建，否则拖拽边缘会继续使用旧宽度。
@@ -168,8 +147,7 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
-        // 1.2.4：旋转/分屏或 RTL 切换后，手势 lambda 必须读到最新宽度与方向，
-        // 不能停留在首次 remember 捕获的旧 tabWidth / isLtr。
+        // 1.2.4：旋转/分屏或 RTL 切换后，手势 lambda 必须读到最新宽度与方向。
         val currentTabWidth by rememberUpdatedState(tabWidth)
         val currentIsLtr by rememberUpdatedState(isLtr)
         val currentTabsCount by rememberUpdatedState(tabsCount)
@@ -226,9 +204,6 @@ fun LiquidBottomTabs(
         LaunchedEffect(selectedTabIndex) {
             snapshotFlow { selectedTabIndex() }
                 .collectLatest { index ->
-                    // 外部切页（点 tab / 事件总线）且指示器还没到位时，才由这里
-                    // 同步并吸附；拖拽落点已在 onDragStopped 里设好 currentIndex
-                    // 并 animateToValue，避免同一次切换吸附两遍产生二次脉冲。
                     if (currentIndex != index) {
                         currentIndex = index
                         dampedDragAnimation.animateToValue(index.toFloat())
@@ -240,7 +215,6 @@ fun LiquidBottomTabs(
             snapshotFlow { currentIndex }
                 .drop(1)
                 .collectLatest { index ->
-                    // 4.7.71：切换 tab 给一次很轻的触觉刻度，跟随底栏液态吸附手感。
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onTabSelected(index)
                 }
@@ -270,8 +244,7 @@ fun LiquidBottomTabs(
             )
         }
 
-        // 按压/拖拽/切换期间 pressProgress > 0；用它驱动上层透镜气泡的显隐与收放。
-        // 只在跨越阈值时重组，避免每帧重组整个底栏。
+        val bubbleBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
         val bubbleActive by remember(dampedDragAnimation) {
             derivedStateOf { dampedDragAnimation.pressProgress > 0.01f }
         }
@@ -279,42 +252,31 @@ fun LiquidBottomTabs(
             { dampedDragAnimation.value }
         }
         val panelOffsetProvider: () -> Float = { panelOffset }
+        val contentHeight = GlassTokens.BottomBarContentHeight
+        val glassReady = useGlass && hasValidBarSize
+        val glassScaleProvider: () -> Float = {
+            lerpSafe(1f, 1.2f, dampedDragAnimation.pressProgress.safeUnit())
+        }
 
-        // 1.2.6 方案 C 层级（参考视频结构）：
-        // 录制层（zIndex 0）：胶囊玻璃 → 静止柔光圆盘 → 唯一内容 Row（录进 barBackdrop）
-        // 上层透镜（zIndex 1）：拖尾液滴 + 玻璃透镜气泡；透镜只采 barBackdrop 本地坐标，
-        // 在图标上层真实折射/放大，且不采整屏 backdrop，不会漏封面或坐标错位。
-        Box(
-            Modifier
-                .zIndex(0f)
-                .height(GlassTokens.BottomBarHeight)
-                .fillMaxWidth()
-                .layerBackdrop(barBackdrop)
-        ) {
-        // 1) 胶囊玻璃（只画玻璃，不挂内容）
+        // 1) 胶囊玻璃底层（只画玻璃）。
         Box(
             Modifier
                 .graphicsLayer {
                     translationX = panelOffset
-                    // 4.7.25：外层显式按胶囊形状裁剪，任何首帧外扩层/阴影都裁回胶囊轮廓，
-                    // 不会出现比胶囊大一圈的直角矩形框。
                     shape = capsuleShape
                     clip = true
                 }
                 .then(
                     when {
-                        useGlass && hasValidBarSize -> Modifier.drawBackdrop(
+                        glassReady -> Modifier.drawBackdrop(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
                                 blur(GlassTokens.LiquidGlassBlur.toPx())
                             },
-                            // 4.7.25：显式关掉 Kyant 默认阴影（首帧 mask 未就绪时会露出
-                            // 灰色矩形阴影层，且底栏设计本就不要灰影）。
                             shadow = { NoDropShadow },
                             onDrawSurface = { drawRect(containerColor) }
                         )
-                        // 首帧尺寸未就绪：玻璃层先不画，等实际宽高量出后再绘制。
                         useGlass -> Modifier
                         else -> Modifier
                             .background(containerColor.copy(alpha = 0.85f), capsuleShape)
@@ -334,126 +296,17 @@ fun LiquidBottomTabs(
                 .fillMaxWidth()
         )
 
-        // 2) 静止选中柔光圆盘：在内容下层，图标/文字保持清晰。
-        // 玻璃模式下按压/移动时让位给上层透镜气泡；SDK<33 降级时始终显示并跟手移动。
-        Box(
-            Modifier
-                .height(GlassTokens.BottomBarHeight)
-                .fillMaxWidth()
-        ) {
+        // 2) 降级模式（SDK<33 / 减弱动效）的静态选中圆盘，位于内容下层。
+        if (!useGlass) {
             Box(
                 Modifier
-                    .size(GlassTokens.BottomBarSelectionDiscSize)
-                    .graphicsLayer {
-                        val maxIndex = (tabsCount - 1).coerceAtLeast(0).toFloat()
-                        val rawValue = dampedDragAnimation.value
-                            .takeIf { it.isFinite() }
-                            ?.coerceIn(0f, maxIndex)
-                            ?: 0f
-                        val rawCenter = (rawValue + 0.5f) * tabWidth
-                        val centerX = if (isLtr) {
-                            edgePaddingPx + rawCenter + panelOffset
-                        } else {
-                            barWidthPx - edgePaddingPx - rawCenter + panelOffset
-                        }
-                        translationX = if (centerX.isFinite()) centerX - size.width / 2f else 0f
-                        translationY = barHeightPx / 2f - size.height / 2f
-                        alpha = if (useGlass) {
-                            (1f - dampedDragAnimation.pressProgress.safeUnit()).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                    }
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer.copy(
-                            alpha = if (useGlass) 0.20f else 0.55f,
-                        ),
-                        capsuleShape,
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isLightTheme) {
-                            Color.White.copy(alpha = 0.10f)
-                        } else {
-                            Color.White.copy(alpha = 0.04f)
-                        },
-                        shape = capsuleShape,
-                    )
-            )
-        }
-
-        // 3) 唯一内容层（含手势）：图标/文字只画这一次；拖拽手势与页签 clickable
-        // 挂在同一祖先节点上，不再用覆盖在当前页签上的独立透明兄弟层挡住重选点击
-        // （1.2.4：Compose 没有 sharePointerInputWithSiblings，靠祖先命中路径共享）。
-        // 外层全尺寸 Box 保持与胶囊同高，Row 内容垂直居中。
-        Box(
-            Modifier
-                .height(GlassTokens.BottomBarHeight)
-                .fillMaxWidth()
-        ) {
-            CompositionLocalProvider(
-                LocalLiquidBottomTabPosition provides tabPositionProvider,
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = panelOffset
-                        }
-                        .then(interactiveHighlight.gestureModifier)
-                        .then(dampedDragAnimation.modifier)
-                        .padding(horizontal = 4f.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = content
-                )
-            }
-        }
-        } // 录制层结束
-
-        // 4) 移动液态玻璃透镜气泡 + 拖尾（内容上层，只绘制，不挂手势/语义）
-        if (useGlass && hasValidBarSize && bubbleActive) {
-            Box(
-                Modifier
-                    .zIndex(1f)
                     .height(GlassTokens.BottomBarHeight)
                     .fillMaxWidth()
             ) {
-                // 4a) 拖尾小液滴（在主气泡下层）：按离目标的页签距离 + 速度滞后。
-                BubbleTrailDrop(
-                    dampedDragAnimation = dampedDragAnimation,
-                    tabWidth = tabWidth,
-                    isLtr = isLtr,
-                    edgePaddingPx = edgePaddingPx,
-                    barWidthPx = barWidthPx,
-                    barHeightPx = barHeightPx,
-                    tabsCount = tabsCount,
-                    panelOffset = panelOffsetProvider,
-                    sizeDp = GlassTokens.BottomBarBubbleTrailSize,
-                    lagFactor = 0.55f,
-                    alphaFactor = 1f,
-                    isLightTheme = isLightTheme,
-                )
-                BubbleTrailDrop(
-                    dampedDragAnimation = dampedDragAnimation,
-                    tabWidth = tabWidth,
-                    isLtr = isLtr,
-                    edgePaddingPx = edgePaddingPx,
-                    barWidthPx = barWidthPx,
-                    barHeightPx = barHeightPx,
-                    tabsCount = tabsCount,
-                    panelOffset = panelOffsetProvider,
-                    sizeDp = GlassTokens.BottomBarBubbleTrailSecondarySize,
-                    lagFactor = 1f,
-                    alphaFactor = 0.68f,
-                    isLightTheme = isLightTheme,
-                )
-
-                // 4b) 上层透镜气泡：采 barBackdrop 本地坐标（胶囊玻璃 + 图标文字），
-                // 真实折射/放大经过的页签图标；用 layout offset 定位，保证采样坐标对齐。
                 Box(
                     Modifier
-                        .size(GlassTokens.BottomBarBubbleSize)
-                        .offset {
+                        .size(GlassTokens.BottomBarSelectionDiscSize)
+                        .graphicsLayer {
                             val maxIndex = (tabsCount - 1).coerceAtLeast(0).toFloat()
                             val rawValue = dampedDragAnimation.value
                                 .takeIf { it.isFinite() }
@@ -465,74 +318,210 @@ fun LiquidBottomTabs(
                             } else {
                                 barWidthPx - edgePaddingPx - rawCenter + panelOffset
                             }
-                            val x = if (centerX.isFinite()) {
-                                centerX - bubbleDiameterPx / 2f
-                            } else {
-                                0f
-                            }
-                            IntOffset(
-                                x.roundToInt(),
-                                ((barHeightPx - bubbleDiameterPx) / 2f).roundToInt(),
-                            )
+                            translationX = if (centerX.isFinite()) centerX - size.width / 2f else 0f
+                            translationY = barHeightPx / 2f - size.height / 2f
                         }
-                        .drawBackdrop(
-                            backdrop = barBackdrop,
-                            shape = { capsuleShape },
-                            // Kyant 官方要求：缩放/透明度放进 layerBlock，不能放外层 graphicsLayer，
-                            // 否则采样 backdrop 会跟着缩放/偏移，出现错位重影。
-                            layerBlock = {
-                                val activity = dampedDragAnimation.pressProgress.safeUnit()
-                                val motion = (dampedDragAnimation.targetValue - dampedDragAnimation.value)
-                                    .takeIf { it.isFinite() } ?: 0f
-                                val speed = dampedDragAnimation.velocity
-                                    .takeIf { it.isFinite() } ?: 0f
-                                val screenMotion = if (isLtr) motion else -motion
-                                val screenSpeed = if (isLtr) speed else -speed
-                                val stretch = (
-                                    1f +
-                                        abs(screenMotion) *
-                                        RomiTokens.Motion.GlassBottomBar.BubbleStretchPerTab +
-                                        abs(screenSpeed) *
-                                        RomiTokens.Motion.GlassBottomBar.BubbleStretchPerVelocity
-                                    ).coerceIn(
-                                    1f,
-                                    1f + RomiTokens.Motion.GlassBottomBar.BubbleStretchMax,
-                                )
-                                val baseScale = lerpSafe(bubbleRestScale, 1f, activity)
-                                val squash = 1f - (stretch - 1f) * 0.28f
-                                scaleX = baseScale * stretch
-                                scaleY = baseScale * squash
-                                alpha = activity
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            capsuleShape,
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isLightTheme) {
+                                Color.White.copy(alpha = 0.16f)
+                            } else {
+                                Color.White.copy(alpha = 0.06f)
                             },
-                            effects = {
-                                val motion = (
-                                    dampedDragAnimation.targetValue - dampedDragAnimation.value
-                                    ).takeIf { it.isFinite() } ?: 0f
-                                val speed = dampedDragAnimation.velocity
-                                    .takeIf { it.isFinite() } ?: 0f
-                                val energy = (
-                                    abs(motion) * 0.55f + abs(speed) * 0.30f
-                                    ).coerceIn(0f, 1f)
-                                bubbleLens(
-                                    refractionHeight = bubbleDiameterPx * 0.38f,
-                                    refractionAmount = bubbleDiameterPx * 0.18f,
-                                    chromaticAberration = lerpSafe(
-                                        GlassTokens.BubbleChromaticRest.safeUnit(),
-                                        GlassTokens.BubbleChromaticPress.safeUnit(),
-                                        energy,
-                                    ),
-                                )
-                            },
-                            highlight = {
-                                Highlight.Default.copy(alpha = 0.68f)
-                            },
-                            shadow = { NoDropShadow },
-                            onDrawSurface = {
-                                drawRect(bubbleSurfaceTint)
-                                drawRect(bubbleSurfaceHighlight)
-                            },
+                            shape = capsuleShape,
                         )
                 )
+            }
+        }
+
+        // 3) 可见内容层（唯一可点击/可读屏的内容）。手势挂在全高祖先 Box 上，
+        // 与页签 clickable 共享命中路径，不会挡住当前选中页签的重选点击。
+        Box(
+            Modifier
+                .height(GlassTokens.BottomBarHeight)
+                .fillMaxWidth()
+                .then(interactiveHighlight.gestureModifier)
+                .then(dampedDragAnimation.modifier),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(contentHeight)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = {
+                    CompositionLocalProvider(
+                        LocalLiquidBottomTabScale provides glassScaleProvider,
+                        LocalLiquidBottomTabPosition provides tabPositionProvider,
+                        LocalLiquidBottomTabShowsBadge provides true,
+                        LocalLiquidBottomTabTintAccent provides false,
+                        LocalLiquidBottomTabBubbleAccent provides glassReady,
+                        LocalLiquidBottomTabInteractive provides true,
+                    ) {
+                        content()
+                    }
+                }
+            )
+        }
+
+        if (glassReady) {
+            // 4) 隐形主色副本 Row：只录进 tabsBackdrop 供上层气泡采样，不显示、不点击、不读屏。
+            CompositionLocalProvider(
+                LocalLiquidBottomTabScale provides glassScaleProvider,
+                LocalLiquidBottomTabPosition provides tabPositionProvider,
+                LocalLiquidBottomTabShowsBadge provides false,
+                LocalLiquidBottomTabTintAccent provides true,
+                LocalLiquidBottomTabBubbleAccent provides false,
+                LocalLiquidBottomTabInteractive provides false,
+            ) {
+                Row(
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .alpha(0f)
+                        .layerBackdrop(tabsBackdrop)
+                        .graphicsLayer {
+                            translationX = panelOffset
+                        }
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { capsuleShape },
+                            effects = {
+                                blur(GlassTokens.LiquidGlassBlur.toPx())
+                            },
+                            highlight = { null },
+                            shadow = { NoDropShadow },
+                            onDrawSurface = { drawRect(containerColor) }
+                        )
+                        .height(contentHeight)
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = { content() }
+                )
+            }
+
+            // 5) 常驻液态玻璃胶囊气泡：采 combined(屏幕, 主色底栏副本)，静止=选中椭圆，
+            // 切换/拖拽时按压放大成液态透镜，折射气泡内的主题色图标/文字。
+            Box(
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .graphicsLayer {
+                        translationX = if (isLtr) {
+                            dampedDragAnimation.value * tabWidth + panelOffset
+                        } else {
+                            size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                        }
+                    }
+                    .drawBackdrop(
+                        backdrop = bubbleBackdrop,
+                        shape = { capsuleShape },
+                        effects = {
+                            val progress = dampedDragAnimation.pressProgress.safeUnit()
+                            lens(
+                                lerpSafe(
+                                    GlassTokens.BubbleRestRefractionHeight.toPx(),
+                                    GlassTokens.BubblePressRefractionHeight.toPx(),
+                                    progress,
+                                ),
+                                lerpSafe(
+                                    GlassTokens.BubbleRestRefractionAmount.toPx(),
+                                    GlassTokens.BubblePressRefractionAmount.toPx(),
+                                    progress,
+                                ),
+                                chromaticAberration = true,
+                            )
+                        },
+                        highlight = {
+                            val progress = dampedDragAnimation.pressProgress.safeUnit()
+                            Highlight.Default.copy(
+                                alpha = lerpSafe(
+                                    GlassTokens.BubbleHighlightRestAlpha.safeUnit(),
+                                    0.85f,
+                                    progress,
+                                ),
+                            )
+                        },
+                        shadow = {
+                            val progress = dampedDragAnimation.pressProgress.safeUnit()
+                            Shadow(alpha = 0.10f * progress)
+                        },
+                        innerShadow = {
+                            val progress = dampedDragAnimation.pressProgress.safeUnit()
+                            InnerShadow(
+                                radius = 8.dp * progress,
+                                alpha = 0.75f * progress,
+                            )
+                        },
+                        layerBlock = {
+                            scaleX = dampedDragAnimation.scaleX
+                            scaleY = dampedDragAnimation.scaleY
+                            val velocity = dampedDragAnimation.velocity / 10f
+                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        },
+                        onDrawSurface = {
+                            val progress = dampedDragAnimation.pressProgress.safeUnit()
+                            drawRect(
+                                if (isLightTheme) {
+                                    Color.Black.copy(alpha = 0.065f * (1f - progress))
+                                } else {
+                                    Color.White.copy(alpha = 0.055f * (1f - progress))
+                                },
+                            )
+                            drawRect(
+                                if (isLightTheme) {
+                                    Color.Black.copy(alpha = 0.025f * progress)
+                                } else {
+                                    Color.White.copy(alpha = 0.02f * progress)
+                                },
+                            )
+                        },
+                    )
+                    .height(contentHeight)
+                    .fillMaxWidth(1f / tabsCount)
+            )
+
+            // 6) 拖尾小液滴（只在交互期间出现，纯绘制不挂手势/语义）。
+            if (bubbleActive) {
+                Box(
+                    Modifier
+                        .height(GlassTokens.BottomBarHeight)
+                        .fillMaxWidth()
+                ) {
+                    BubbleTrailDrop(
+                        dampedDragAnimation = dampedDragAnimation,
+                        tabWidth = tabWidth,
+                        isLtr = isLtr,
+                        edgePaddingPx = edgePaddingPx,
+                        barWidthPx = barWidthPx,
+                        barHeightPx = barHeightPx,
+                        tabsCount = tabsCount,
+                        panelOffset = panelOffsetProvider,
+                        sizeDp = GlassTokens.BottomBarBubbleTrailSize,
+                        lagFactor = 0.55f,
+                        alphaFactor = 1f,
+                        isLightTheme = isLightTheme,
+                    )
+                    BubbleTrailDrop(
+                        dampedDragAnimation = dampedDragAnimation,
+                        tabWidth = tabWidth,
+                        isLtr = isLtr,
+                        edgePaddingPx = edgePaddingPx,
+                        barWidthPx = barWidthPx,
+                        barHeightPx = barHeightPx,
+                        tabsCount = tabsCount,
+                        panelOffset = panelOffsetProvider,
+                        sizeDp = GlassTokens.BottomBarBubbleTrailSecondarySize,
+                        lagFactor = 1f,
+                        alphaFactor = 0.68f,
+                        isLightTheme = isLightTheme,
+                    )
+                }
             }
         }
     }
@@ -616,9 +605,7 @@ private fun BubbleTrailDrop(
     )
 }
 
-// 4.7.25：不投影的透明阴影。Kyant drawBackdrop 默认 Shadow.Default，
-// 首帧阴影 mask 未就绪时会露出一圈比胶囊大的直角灰色矩形；底栏设计
-// 本就不要灰影，显式传透明阴影彻底关掉。
+// 4.7.25：不投影的透明阴影，避免首帧灰矩形，底栏设计不要灰影。
 private val NoDropShadow = Shadow(
     radius = 0.dp,
     offset = DpOffset.Zero,
@@ -628,7 +615,6 @@ private val NoDropShadow = Shadow(
 )
 
 // 4.7.23 闪退修复：数值兜底工具。
-// NaN 会穿透 `<= 0` / `coerceIn` 等比较（返回 false / 原样返回），必须先 isFinite。
 private fun Float.safeUnit(): Float = if (isFinite()) coerceIn(0f, 1f) else 0f
 
 private fun lerpSafe(a: Float, b: Float, fraction: Float): Float {

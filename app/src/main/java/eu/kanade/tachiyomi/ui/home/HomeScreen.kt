@@ -96,8 +96,10 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTab
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTabs
+import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabBubbleAccent
 import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabPosition
 import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabShowsBadge
+import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabTintAccent
 import eu.kanade.tachiyomi.ui.home.liquid.liquidBottomTabHighlight
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
@@ -692,11 +694,22 @@ private fun LiquidGlassBottomBar(
             val highlight by remember(index, tabPosition) {
                 derivedStateOf { liquidBottomTabHighlight(index, tabPosition()) }
             }
-            val tabColor = lerp(
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                MaterialTheme.colorScheme.primary,
-                highlight.coerceIn(0f, 1f),
-            )
+            val tintAccent = LocalLiquidBottomTabTintAccent.current
+            val bubbleAccent = LocalLiquidBottomTabBubbleAccent.current
+            val tabColor = when {
+                tintAccent -> MaterialTheme.colorScheme.primary
+                bubbleAccent -> if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                }
+                else -> lerp(
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    MaterialTheme.colorScheme.primary,
+                    highlight.coerceIn(0f, 1f),
+                )
+            }
+            val iconSelected = if (tintAccent || bubbleAccent) selected else highlight > 0.5f
             LiquidBottomTab(
                 selected = selected,
                 onClick = {
@@ -712,7 +725,7 @@ private fun LiquidGlassBottomBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = tabIcon(tab, highlight > 0.5f),
+                        imageVector = tabIcon(tab, iconSelected),
                         contentDescription = title,
                         modifier = Modifier.size(26.dp),
                         tint = tabColor,

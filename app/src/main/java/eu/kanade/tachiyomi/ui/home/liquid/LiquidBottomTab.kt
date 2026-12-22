@@ -37,6 +37,18 @@ internal val LocalLiquidBottomTabScale =
 internal val LocalLiquidBottomTabShowsBadge =
     staticCompositionLocalOf { true }
 
+/** true = 隐形染色副本：所有图标/文字统一用主题主色，供上层透镜采样。 */
+internal val LocalLiquidBottomTabTintAccent =
+    staticCompositionLocalOf { false }
+
+/** true = 玻璃模式用上层透镜气泡显示选中主色，可见内容层保持正常深色。 */
+internal val LocalLiquidBottomTabBubbleAccent =
+    staticCompositionLocalOf { false }
+
+/** true = 可见内容层（可点击）；false = 隐形副本（不挂 clickable，避免重复命中/语义）。 */
+internal val LocalLiquidBottomTabInteractive =
+    staticCompositionLocalOf { true }
+
 /** 气泡当前连续位置（页签索引浮点值）；页签据此让选中主色随气泡连续过渡。 */
 internal val LocalLiquidBottomTabPosition =
     staticCompositionLocalOf<() -> Float> { { 0f } }
@@ -60,18 +72,26 @@ fun RowScope.LiquidBottomTab(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scale = LocalLiquidBottomTabScale.current
+    val interactive = LocalLiquidBottomTabInteractive.current
     val isSelected = selected
     Column(
         modifier
             .clip(RoundedCornerShape(percent = 50))
-            // 2026-12-15 检查修复：不再 indication = null。未选中的 tab 命中不到
-            // 指示器手势，之前按下没有任何反馈；改走主题 LocalIndication（雾玫瑰
-            // 轻反馈，无灰波纹），同时补 selected 语义供 TalkBack 播报。
-            .clickable(
-                role = Role.Tab,
-                onClick = onClick
+            .then(
+                if (interactive) {
+                    Modifier
+                        // 2026-12-15 检查修复：不再 indication = null。未选中的 tab 命中不到
+                        // 指示器手势，之前按下没有任何反馈；改走主题 LocalIndication（雾玫瑰
+                        // 轻反馈，无灰波纹），同时补 selected 语义供 TalkBack 播报。
+                        .clickable(
+                            role = Role.Tab,
+                            onClick = onClick
+                        )
+                        .semantics { this.selected = isSelected }
+                } else {
+                    Modifier
+                }
             )
-            .semantics { this.selected = isSelected }
             .fillMaxHeight()
             .weight(1f)
             .graphicsLayer {

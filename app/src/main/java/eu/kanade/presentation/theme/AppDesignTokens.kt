@@ -140,6 +140,7 @@ internal object GlassTokens {
     // LiquidGlass* 单点维护，旧形变参数（饱和/折射/色散/tint/
     // 指示器 alpha/bloom）随三引擎接线一并删除。
     val BottomBarHeight = 58.dp
+    val BottomBarContentHeight = 50.dp
     val BottomBarHorizontalMargin = 26.dp
     val BottomBarBottomMargin = 12.dp
     val BottomBarIndicatorHeight = 50.dp
