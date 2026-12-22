@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -1030,7 +1031,6 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
                                         // 菜单项触发跳转/弹层：立即清场，避免退场残影叠在新界面上。
                                         displayed = null
                                         elementSize = IntSize.Zero
-                                        progress.snapTo(0f)
                                         host.dismiss()
                                         item.onClick()
                                     }
