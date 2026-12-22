@@ -48,6 +48,7 @@ import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -93,7 +96,9 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTab
 import eu.kanade.tachiyomi.ui.home.liquid.LiquidBottomTabs
+import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabPosition
 import eu.kanade.tachiyomi.ui.home.liquid.LocalLiquidBottomTabShowsBadge
+import eu.kanade.tachiyomi.ui.home.liquid.liquidBottomTabHighlight
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
@@ -678,9 +683,20 @@ private fun LiquidGlassBottomBar(
         tabsCount = TABS.size,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        TABS.fastForEach { tab ->
+        TABS.fastForEachIndexed { index, tab ->
             val selected = tabNavigator.current == tab
             val title = tab.options(selected).title
+            // 1.2.5 方案 C：选中主色随气泡连续位置在页签间平滑过渡，
+            // 气泡经过的页签逐渐染成主题主色，停稳后只有真实选中项保持主色。
+            val tabPosition = LocalLiquidBottomTabPosition.current
+            val highlight by remember(index, tabPosition) {
+                derivedStateOf { liquidBottomTabHighlight(index, tabPosition()) }
+            }
+            val tabColor = lerp(
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                MaterialTheme.colorScheme.primary,
+                highlight.coerceIn(0f, 1f),
+            )
             LiquidBottomTab(
                 selected = selected,
                 onClick = {
@@ -696,14 +712,10 @@ private fun LiquidGlassBottomBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = tabIcon(tab, selected),
+                        imageVector = tabIcon(tab, highlight > 0.5f),
                         contentDescription = title,
                         modifier = Modifier.size(26.dp),
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                        },
+                        tint = tabColor,
                     )
                     // 角标只画可见层；副本层开关为 false 时连
                     // produceState 都不跑，角标不进染色副本。
@@ -726,11 +738,7 @@ private fun LiquidGlassBottomBar(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    },
+                    color = tabColor,
                 )
             }
         }

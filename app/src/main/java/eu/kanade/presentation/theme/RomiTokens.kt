@@ -128,6 +128,12 @@ object RomiTokens {
             const val OffsetDamping = 1f
             const val OffsetStiffness = 300f
             const val OffsetVisibilityThreshold = 0.5f
+
+            // 方案 C 液态玻璃气泡（1.2.5）：拉伸量由「距目标的页签数 + 速度」驱动。
+            const val BubbleStretchMax = 0.34f
+            const val BubbleStretchPerTab = 0.11f
+            const val BubbleStretchPerVelocity = 0.035f
+            const val BubbleTrailOpacity = 0.55f
         }
     }
 

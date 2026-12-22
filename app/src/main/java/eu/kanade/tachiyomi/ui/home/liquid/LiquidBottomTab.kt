@@ -37,6 +37,21 @@ internal val LocalLiquidBottomTabScale =
 internal val LocalLiquidBottomTabShowsBadge =
     staticCompositionLocalOf { true }
 
+/** 气泡当前连续位置（页签索引浮点值）；页签据此让选中主色随气泡连续过渡。 */
+internal val LocalLiquidBottomTabPosition =
+    staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/**
+ * 页签染色权重：气泡中心在哪个页签附近，哪个页签就越多地染成主题主色。
+ * 距离 0 -> 1；0.35 以内基本全亮；0.35~1 平滑衰减；>=1 -> 0。
+ */
+internal fun liquidBottomTabHighlight(index: Int, position: Float): Float {
+    if (!position.isFinite()) return 0f
+    val distance = kotlin.math.abs(index - position)
+    val t = (1f - ((distance - 0.35f) / 0.65f)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 @Composable
 fun RowScope.LiquidBottomTab(
     onClick: () -> Unit,
