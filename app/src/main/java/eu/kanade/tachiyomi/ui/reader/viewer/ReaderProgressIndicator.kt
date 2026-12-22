@@ -6,21 +6,22 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.annotation.IntRange
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
-import com.google.android.material.progressindicator.CircularProgressIndicator
 import eu.kanade.presentation.theme.TachiyomiTheme
-import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
+import tachiyomi.presentation.core.components.RomiLoadingIndicator
 
 /**
- * A wrapper for [CircularProgressIndicator] that always rotates.
+ * 页面图片加载指示器（1.1 起内部显示岚漫 Rose Bloom）。
  *
- * By always rotating we give the feedback to the user that the application isn't 'stuck'.
+ * 始终播放动画，给用户「应用没有卡住」的反馈。
  */
 class ReaderProgressIndicator @JvmOverloads constructor(
     context: Context,
@@ -38,7 +39,8 @@ class ReaderProgressIndicator @JvmOverloads constructor(
     @Composable
     override fun Content() {
         TachiyomiTheme {
-            CombinedCircularProgressIndicator(progress = { progress })
+            // 1.1：页面图片加载也统一用岚漫 Rose Bloom，不再显示旧圆环。
+            RomiLoadingIndicator(size = 44.dp, color = MaterialTheme.colorScheme.primary)
         }
     }
 

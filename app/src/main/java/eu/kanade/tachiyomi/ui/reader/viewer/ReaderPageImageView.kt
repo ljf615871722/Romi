@@ -63,6 +63,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private val isWebtoon: Boolean = false,
 ) : FrameLayout(context, attrs, defStyleAttrs, defStyleRes) {
 
+    init {
+        // 1.1：加载态保持透明，露出阅读器底色，避免图像未绘制前出现整屏白底。
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    }
+
     private var pageView: View? = null
 
     /**
@@ -166,7 +171,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
     open fun onImageLoaded() {
         hidePreview()
         onImageLoaded?.invoke()
-        background = pageBackground
+        // 1.1：等本帧真正绘制后再铺自动背景色，避免解码期间先整屏露白。
+        val bg = pageBackground
+        post {
+            if (isAttachedToWindow) background = bg
+        }
     }
 
     @CallSuper

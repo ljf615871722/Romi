@@ -118,6 +118,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.Action
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -186,6 +187,8 @@ class ReaderActivity : BaseActivity() {
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
     private var isLoadingViewer by mutableStateOf(false)
+    // 1.1：翻页阅读器首图真正上屏前保持 Rose Bloom 遮罩，避免先露白底再出图。
+    private var firstImageReady by mutableStateOf(true)
 
     /**
      * Viewer used to display the pages (pager, webtoon, ...).
@@ -284,10 +287,16 @@ class ReaderActivity : BaseActivity() {
                     }
                     .then(if (general.keepScreenOn) Modifier.keepScreenOn() else Modifier),
             ) {
+                val currentViewer by viewerFlow.collectAsState()
                 ReaderViewer()
 
-                if (isLoadingViewer) {
-                    LoadingScreen()
+                val awaitingFirstPage = currentViewer is PagerViewer && !firstImageReady
+                if (isLoadingViewer || awaitingFirstPage) {
+                    LoadingScreen(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(backgroundColor),
+                    )
                     return@Box
                 }
 
@@ -930,23 +939,51 @@ class ReaderActivity : BaseActivity() {
     /**
      * Called from the presenter when a manga is ready. Used to instantiate the appropriate viewer.
      */
+    private var lastViewerReadingMode: Int? = null
+    private var lastViewerOrientation: Int? = null
+
     private fun updateViewer() {
         val prevViewer = viewer
         val readingMode = viewModel.getMangaReadingMode()
+        val orientation = viewModel.getMangaOrientation()
+        // 1.1：自动识别阅读模式 / 仅方向变化会再次更新 manga，导致重复 updateViewer；
+        // 阅读模式未变时不重建 viewer，只在方向变化时更新屏幕方向。
+        if (prevViewer != null && readingMode == lastViewerReadingMode) {
+            if (orientation != lastViewerOrientation) {
+                lastViewerOrientation = orientation
+                setOrientation(orientation)
+            }
+            return
+        }
+        lastViewerReadingMode = readingMode
+        lastViewerOrientation = orientation
         settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
         val newViewer = ReadingMode.toViewer(readingMode, this)
 
-        setOrientation(viewModel.getMangaOrientation())
+        setOrientation(orientation)
 
         // Destroy previous viewer if there was one
         prevViewer?.destroy()
         viewerFlow.value = newViewer
 
-        if (readerPreferences.showReadingMode.get()) {
-            showReadingModeToast(viewModel.getMangaReadingMode())
+        if (prevViewer == null && readerPreferences.showReadingMode.get()) {
+            showReadingModeToast(readingMode)
         }
 
-        isLoadingViewer = true
+        // 1.1：运行中切阅读模式时复用已有章节直接换壳，不再整屏重新加载与闪屏。
+        val existingChapters = viewModel.state.value.viewerChapters
+        if (existingChapters != null) {
+            newViewer.setChapters(existingChapters)
+            firstImageReady = true
+        } else {
+            firstImageReady = false
+            isLoadingViewer = true
+        }
+    }
+
+    /** 由页面 View 在首图解码完成或加载失败时调用，结束首图 Rose Bloom 遮罩。 */
+    fun notifyPageImageReady() {
+        firstImageReady = true
     }
 
     private fun navigateUp() {
