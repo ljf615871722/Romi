@@ -104,8 +104,9 @@ jobs:
 
       # Step 2: release -- slow (R8 + ABI splits), but now the log shows
       # progress and the debug APK above is already safe.
+      # Telemetry is disabled so builds never report to upstream Mihon Firebase.
       - name: Build release APK
-        run: ./gradlew assembleRelease -Pdist=ci --console=plain
+        run: ./gradlew assembleRelease -Pdist=ci -Pinclude-telemetry=false --console=plain
 
       # Upload both APKs straight to a DRAFT Release (no Actions artifacts).
       # Tag is v<versionName> from app/build.gradle.kts. Rebuilds overwrite
