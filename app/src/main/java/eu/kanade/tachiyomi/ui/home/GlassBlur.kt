@@ -1068,7 +1068,6 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
             val density = LocalDensity.current
             val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
             val colors = MaterialTheme.colorScheme
-            val rose = if (isLightTheme) GlassTokens.RosePrimary else GlassTokens.RosePrimaryDark
             val accent = colors.primary
             val menuWidthPx = with(density) { GlassTokens.MenuWidth.toPx() }
             val marginPx = with(density) { 8.dp.toPx() }
