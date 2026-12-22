@@ -13,6 +13,7 @@
 package eu.kanade.tachiyomi.ui.home.liquid
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,16 +76,19 @@ fun RowScope.LiquidBottomTab(
     val scale = LocalLiquidBottomTabScale.current
     val interactive = LocalLiquidBottomTabInteractive.current
     val isSelected = selected
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier
             .clip(RoundedCornerShape(percent = 50))
             .then(
                 if (interactive) {
                     Modifier
-                        // 2026-12-15 检查修复：不再 indication = null。未选中的 tab 命中不到
-                        // 指示器手势，之前按下没有任何反馈；改走主题 LocalIndication（雾玫瑰
-                        // 轻反馈，无灰波纹），同时补 selected 语义供 TalkBack 播报。
+                        // 1.2.9：去掉 Material 水波纹胶囊（按压时会多出一块粉色
+                        // 半透明椭圆，和玻璃气泡叠成"双胶囊"）；按压反馈统一由
+                        // 液态气泡放大 + InteractiveHighlight 承担，语义保留。
                         .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
                             role = Role.Tab,
                             onClick = onClick
                         )

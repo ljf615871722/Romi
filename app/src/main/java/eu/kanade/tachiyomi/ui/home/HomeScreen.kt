@@ -697,12 +697,14 @@ private fun LiquidGlassBottomBar(
             val tintAccent = LocalLiquidBottomTabTintAccent.current
             val bubbleAccent = LocalLiquidBottomTabBubbleAccent.current
             val tabColor = when {
+                // 隐形副本层：整行统一主题主色，供上层透镜气泡采样折射。
                 tintAccent -> MaterialTheme.colorScheme.primary
-                bubbleAccent -> if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
-                }
+                // 玻璃就绪的可见层：保持正常深色，选中主色由上层气泡呈现
+                // （同 Kyant 官方双内容层），避免拖动时旧选中项在气泡外
+                // 残留主色、或与气泡内的主色副本叠成重影。
+                bubbleAccent -> MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = if (selected) 0.86f else 0.72f,
+                )
                 else -> lerp(
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     MaterialTheme.colorScheme.primary,

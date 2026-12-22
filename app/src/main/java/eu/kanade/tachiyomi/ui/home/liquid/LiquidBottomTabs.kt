@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,6 +100,10 @@ fun LiquidBottomTabs(
 ) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
+    // 1.2.9：隐形副本层所有图标/文字统一染成主题主色（同 Kyant 官方
+    // graphicsLayer(colorFilter = tint(accent))），确保气泡采样到的是
+    // 纯净主色副本，不会混入可见层的深色图标造成重影。
+    val accentColor = MaterialTheme.colorScheme.primary
     val haptic = LocalHapticFeedback.current
 
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留。
@@ -391,15 +396,28 @@ fun LiquidBottomTabs(
                             backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
+                                val progress = dampedDragAnimation.pressProgress.safeUnit()
                                 blur(GlassTokens.LiquidGlassBlur.toPx())
+                                lens(
+                                    GlassTokens.LiquidGlassLens.toPx() * progress,
+                                    GlassTokens.LiquidGlassLens.toPx() * progress,
+                                )
                             },
-                            highlight = { null },
+                            highlight = {
+                                val progress = dampedDragAnimation.pressProgress.safeUnit()
+                                if (progress > 0.001f) {
+                                    Highlight.Default.copy(alpha = progress)
+                                } else {
+                                    null
+                                }
+                            },
                             shadow = { NoDropShadow },
                             onDrawSurface = { drawRect(containerColor) }
                         )
                         .height(contentHeight)
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                     verticalAlignment = Alignment.CenterVertically,
                     content = { content() }
                 )
@@ -466,20 +484,15 @@ fun LiquidBottomTabs(
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress.safeUnit()
-                            drawRect(
-                                if (isLightTheme) {
-                                    Color.Black.copy(alpha = 0.065f * (1f - progress))
-                                } else {
-                                    Color.White.copy(alpha = 0.055f * (1f - progress))
-                                },
-                            )
-                            drawRect(
-                                if (isLightTheme) {
-                                    Color.Black.copy(alpha = 0.025f * progress)
-                                } else {
-                                    Color.White.copy(alpha = 0.02f * progress)
-                                },
-                            )
+                            // 静止选中胶囊：极淡底雾；按压/拖动：乳白磨砂透镜，
+                            // 提高遮盖力，避免下层可见图标透出来形成重影。
+                            if (isLightTheme) {
+                                drawRect(Color.White.copy(alpha = 0.05f * (1f - progress)))
+                                drawRect(Color.White.copy(alpha = 0.16f * progress))
+                            } else {
+                                drawRect(Color.White.copy(alpha = 0.04f * (1f - progress)))
+                                drawRect(Color.Black.copy(alpha = 0.12f * progress))
+                            }
                         },
                     )
                     .height(contentHeight)
