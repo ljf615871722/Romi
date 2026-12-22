@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -53,6 +54,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -115,8 +117,6 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import eu.kanade.presentation.theme.GlassTokens
 import eu.kanade.presentation.theme.rememberRomiTwoPane
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -720,8 +720,25 @@ fun GlassDialogOverlay(
     val density = LocalDensity.current
     val dragThreshold = with(density) { 72.dp.toPx() }
     val flingVelocityThreshold = with(density) { 700.dp.toPx() }
-    val dragOffset = remember(entry.sessionKey) { Animatable(0f) }
+    var dragOffset by remember(entry.sessionKey) { mutableFloatStateOf(0f) }
+    var dragging by remember(entry.sessionKey) { mutableStateOf(false) }
     val currentActiveEntry by rememberUpdatedState(activeEntry)
+
+    // 松手后再回弹；新拖动会取消回弹并从当前偏移接管，不会跳回顶部。
+    LaunchedEffect(entry.sessionKey, dragging) {
+        if (!dragging) {
+            animate(
+                initialValue = dragOffset,
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = RomiTokens.Motion.GlassDialog.SheetReturnDamping,
+                    stiffness = RomiTokens.Motion.GlassDialog.SheetReturnStiffness,
+                ),
+            ) { value, _ ->
+                dragOffset = value
+            }
+        }
+    }
 
     val tintAlpha = when {
         entry.solid -> 1f
@@ -814,47 +831,40 @@ fun GlassDialogOverlay(
                 val dragModifier = if (isSheetPhone && entry.dismissOnDrag) {
                     Modifier
                         .pointerInput(entry.sessionKey) {
-                            coroutineScope {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    var overSlop = 0f
-                                    val started = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
-                                        change.consume()
-                                        overSlop = over
-                                    } ?: return@awaitEachGesture
-                                    // 新拖动从当前位置接管，snapTo 会取消尚未结束的回弹。
-                                    dragOffset.snapTo((dragOffset.value + overSlop).coerceAtLeast(0f))
-                                    val tracker = VelocityTracker()
-                                    tracker.addPosition(down.uptimeMillis, down.position)
-                                    tracker.addPosition(started.uptimeMillis, started.position)
-                                    val completed = drag(started.id) { change ->
-                                        val dy = change.positionChange().y
-                                        tracker.addPosition(change.uptimeMillis, change.position)
-                                        if (dy != 0f) change.consume()
-                                        dragOffset.snapTo((dragOffset.value + dy).coerceAtLeast(0f))
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var overSlop = 0f
+                                val started = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                    change.consume()
+                                    overSlop = over
+                                } ?: return@awaitEachGesture
+                                // 先接管回弹，再从用户当前拖到的位置继续累加。
+                                dragging = true
+                                dragOffset = (dragOffset + overSlop).coerceAtLeast(0f)
+                                val tracker = VelocityTracker()
+                                tracker.addPosition(down.uptimeMillis, down.position)
+                                tracker.addPosition(started.uptimeMillis, started.position)
+                                val completed = drag(started.id) { change ->
+                                    val dy = change.positionChange().y
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    if (dy != 0f) change.consume()
+                                    dragOffset = (dragOffset + dy).coerceAtLeast(0f)
+                                }
+                                if (completed) {
+                                    val downwardVelocity = tracker.calculateVelocity().y
+                                    val shouldDismiss = dragOffset > dragThreshold ||
+                                        downwardVelocity > flingVelocityThreshold
+                                    if (shouldDismiss && currentActiveEntry?.dismissOnDrag == true) {
+                                        currentActiveEntry?.onDismiss?.invoke()
+                                    } else {
+                                        dragging = false
                                     }
-                                    if (completed) {
-                                        val downwardVelocity = tracker.calculateVelocity().y
-                                        val shouldDismiss = dragOffset.value > dragThreshold ||
-                                            downwardVelocity > flingVelocityThreshold
-                                        if (shouldDismiss && currentActiveEntry?.dismissOnDrag == true) {
-                                            currentActiveEntry?.onDismiss?.invoke()
-                                        }
-                                    }
-                                    // 另起协程回弹，手势检测立刻等待下一次按下；面板退场时同步归位。
-                                    launch {
-                                        dragOffset.animateTo(
-                                            0f,
-                                            spring(
-                                                dampingRatio = RomiTokens.Motion.GlassDialog.SheetReturnDamping,
-                                                stiffness = RomiTokens.Motion.GlassDialog.SheetReturnStiffness,
-                                            ),
-                                        )
-                                    }
+                                } else {
+                                    dragging = false
                                 }
                             }
                         }
-                        .graphicsLayer { translationY = dragOffset.value }
+                        .graphicsLayer { translationY = dragOffset }
                 } else {
                     Modifier
                 }

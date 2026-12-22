@@ -113,8 +113,6 @@ class InteractiveHighlight(
 
     val gestureModifier: Modifier =
         Modifier.pointerInput(animationScope) {
-            // 与 DampedDragAnimation 一样，不能只靠“不消费事件”指望点击穿过。
-            sharePointerInputWithSiblings()
             inspectDragGestures(
                 onDragStart = { down ->
                     startPosition = down.position

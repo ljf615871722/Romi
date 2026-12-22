@@ -99,8 +99,6 @@ class DampedDragAnimation(
     val velocity: Float get() = velocityAnimation.value
 
     val modifier: Modifier = Modifier.pointerInput(Unit) {
-        // 透明手势层压在页签内容上方：显式共享命中，点按才能同时到达下层 clickable。
-        sharePointerInputWithSiblings()
         inspectDragGestures(
             onDragStart = { down ->
                 onDragStarted(down.position)
