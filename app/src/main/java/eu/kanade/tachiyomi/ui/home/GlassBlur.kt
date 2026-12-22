@@ -507,13 +507,17 @@ class GlassMenuHostState {
         private set
     var anchor by mutableStateOf(Rect.Zero)
         private set
+    // 1.2：外部弹层/页面顶替菜单时立即清场，不播放退场残影。
+    var dismissImmediately by mutableStateOf(false)
 
     fun show(items: List<GlassMenuItem>, anchor: Rect) {
         this.items = items
         this.anchor = anchor
+        this.dismissImmediately = false
     }
 
-    fun dismiss() {
+    fun dismiss(immediately: Boolean = false) {
+        dismissImmediately = immediately
         items = null
     }
 }
@@ -881,7 +885,12 @@ fun GlassMenuOverlay(host: GlassMenuHostState, backdrop: Backdrop) {
             if (displayed == null) progress.snapTo(0f)
             displayed = incoming
         } else if (displayed != null) {
-            progress.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 520f))
+            if (host.dismissImmediately) {
+                host.dismissImmediately = false
+                progress.snapTo(0f)
+            } else {
+                progress.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 520f))
+            }
             displayed = null
             elementSize = IntSize.Zero
         }

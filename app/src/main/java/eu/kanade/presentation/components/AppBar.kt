@@ -490,13 +490,12 @@ private fun CapsuleActionIcon(
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val bubbleVisible by animateFloatAsState(
-        targetValue = if (selected || isPressed) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = RomiTokens.Motion.GlassBubbleDamping,
-            stiffness = RomiTokens.Motion.GlassBubbleStiffness,
-        ),
-        label = "capsuleBubbleVisible",
+    // 1.2：选中态不再常驻一圈玻璃气泡（旧版被看成小加载圈），改成柔和的玫瑰底圆；
+    // 按压时才出现液态折射，且去掉高光/投影/内阴影描边，观感更克制。
+    val selectedAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+        label = "capsuleSelectedAlpha",
     )
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
@@ -510,9 +509,18 @@ private fun CapsuleActionIcon(
         modifier = modifier.size(RomiTokens.Sizing.TopBarAction),
         contentAlignment = Alignment.Center,
     ) {
-        // 不活跃时不组合气泡：drawBackdrop 即使填充透明也会把
-        // combined layer 再画一遍，静止态会出现一块重复玻璃。
-        if (bubbleVisible > 0.01f || pressProgress > 0.01f) {
+        if (selectedAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .size(RomiTokens.Sizing.OverlayButton)
+                    .background(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * selectedAlpha),
+                        shape = RoundedCornerShape(percent = 50),
+                    ),
+            )
+        }
+        // 不活跃时不组合折射层，静止态不会出现重复玻璃。
+        if (pressProgress > 0.01f) {
             Box(
                 modifier = Modifier
                     .size(RomiTokens.Sizing.OverlayButton)
@@ -523,36 +531,30 @@ private fun CapsuleActionIcon(
                             lens(
                                 10f.dp.toPx() * pressProgress,
                                 14f.dp.toPx() * pressProgress,
-                                chromaticAberration = true,
+                                chromaticAberration = false,
                             )
                         },
-                        highlight = {
-                            Highlight.Default.copy(alpha = pressProgress * bubbleVisible)
-                        },
-                        shadow = { Shadow(alpha = pressProgress * bubbleVisible) },
+                        highlight = { Highlight.Default.copy(alpha = 0f) },
+                        shadow = { Shadow(alpha = 0f) },
                         innerShadow = {
                             InnerShadow(
                                 radius = 8f.dp * pressProgress,
-                                alpha = pressProgress * bubbleVisible,
+                                alpha = 0f,
                             )
                         },
                         layerBlock = {
-                            val bubbleScale = lerp(1f, 1.4f, pressProgress)
+                            val bubbleScale = lerp(1f, 1.32f, pressProgress)
                             scaleX = bubbleScale
                             scaleY = bubbleScale
                         },
                         onDrawSurface = {
                             drawRect(
                                 color = if (isLightTheme) {
-                                    Color.Black.copy(alpha = 0.10f)
+                                    Color.Black.copy(alpha = 0.08f)
                                 } else {
-                                    Color.White.copy(alpha = 0.10f)
+                                    Color.White.copy(alpha = 0.08f)
                                 },
-                                alpha = bubbleVisible * (1f - pressProgress),
-                            )
-                            drawRect(
-                                color = Color.Black.copy(alpha = 0.03f),
-                                alpha = pressProgress * bubbleVisible,
+                                alpha = pressProgress,
                             )
                         },
                     ),

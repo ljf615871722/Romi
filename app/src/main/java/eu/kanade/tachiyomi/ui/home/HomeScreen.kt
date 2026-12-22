@@ -338,6 +338,12 @@ fun HomeScreen() {
     val glassMenuHost = rememberGlassMenuHost()
     // 4.7.73：同窗弹窗 overlay 宿主（书架筛选试点），同样挂根层记录层外。
     val glassDialogHost = rememberGlassDialogHost()
+    // 1.2：任何弹窗/底弹接管界面时，菜单立即清场，避免退场残影跨弹层叠加。
+    LaunchedEffect(glassDialogHost.entry) {
+        if (glassDialogHost.entry != null && glassMenuHost.items != null) {
+            glassMenuHost.dismiss(immediately = true)
+        }
+    }
 
     if (tabletUi) {
         // 4.7.72：平板导航改为品牌化实色 rail（奶油底 + 雾玫瑰选中胶囊 + 品牌图标），
