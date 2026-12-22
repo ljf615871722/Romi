@@ -12,19 +12,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import eu.kanade.presentation.components.RomiBottomSheet
 import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,8 +36,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Search
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.frostedTopHighlight
@@ -81,6 +90,7 @@ fun CategoryPickerSheet(
     onResetAliasLookup: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
     var query by remember { mutableStateOf("") }
     var rowActionsCategory by remember { mutableStateOf<Category?>(null) }
     var aliasEditCategory by remember { mutableStateOf<Category?>(null) }
@@ -111,20 +121,76 @@ fun CategoryPickerSheet(
         skipPartiallyExpanded = true,
     ) {
         Column(modifier = Modifier.padding(bottom = 16.dp)) {
+            // 顶部拖拽把手：与全局搜索弹层统一
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 10.dp, bottom = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(colors.onSurfaceVariant.copy(alpha = 0.28f), RomiTokens.Radius.PillShape),
+            )
             Text(
                 text = "选择分组",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(text = "搜索分组") },
-                singleLine = true,
+            Spacer(modifier = Modifier.height(10.dp))
+            // 无描边雾玫瑰胶囊搜索框：替代原生 OutlinedTextField 方框
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            )
+                    .padding(horizontal = 20.dp)
+                    .heightIn(min = 48.dp)
+                    .background(
+                        colors.surfaceContainerHighest.copy(alpha = if (isLight) 0.78f else 0.62f),
+                        RomiTokens.Radius.PillShape,
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Search,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "搜索分组",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .clickable { query = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Close,
+                            contentDescription = "清空搜索",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(
                 modifier = Modifier
