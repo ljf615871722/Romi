@@ -74,8 +74,22 @@ resource exclusions do not affect Android assets, so the required GPLv2 +
 Classpath Exception text and the third-party notice are still packaged in the
 APK under `assets/licenses/`.
 
+### ImageKodec / ArchiveKodec
+
+    Components: io.github.yuroyami:imagekodec-android:0.4.0
+                io.github.yuroyami:archivekodec-android:0.2.0 (transitive)
+    License:    The Apache License, Version 2.0
+    Copyright:  Copyright (c) yuroyami and contributors
+    Source:     https://github.com/yuroyami/ImageKodec
+                https://github.com/yuroyami/ArchiveKodec
+
+Used for pure-Kotlin decoding of JPEG XL, JPEG 2000 (JP2/JPX), TIFF and as an
+AVIF fallback. No native code is bundled.
+
 ### Removed component
 
 `ca.mpreg:imagedecoder` (which statically bundled libheif / libde265 under
-LGPL-3.0) is no longer included. Image decoding uses Android platform decoders,
-and HEIF/HEVC support from that library has been removed.
+LGPL-3.0) is no longer included. Image decoding uses Android platform decoders
+plus ImageKodec for JXL/JP2/TIFF; HEIF/HEVC support from that library has been
+removed. A small in-app compatibility shim keeps subsampling-scale-image-view
+working without the native library.

@@ -35,6 +35,10 @@ dependencies {
 
     api(libs.apollo)
 
+    // Pure-Kotlin (Apache-2.0) fallback decoder for JXL/JP2/TIFF/AVIF after removing
+    // the LGPL-3.0 imagedecoder native library.
+    implementation(libs.imagekodec)
+
     implementation(libs.unifile)
     implementation(libs.archive)
 

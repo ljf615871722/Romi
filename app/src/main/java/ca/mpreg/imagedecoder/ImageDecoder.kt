@@ -13,7 +13,8 @@ import java.io.InputStream
  *
  * The original artifact is excluded in app/build.gradle.kts because it statically
  * bundles libheif/libde265 (LGPL-3.0). This shim delegates to the Android platform
- * decoder and contains no native code. HEIF/HEVC/JXL/JP2 are not supported.
+ * decoder and pure-Kotlin ImageKodec and contains no native code. HEIF/HEVC is not
+ * supported; AVIF/JXL/JP2/JPX and the common formats remain supported.
  */
 class ImageDecoder private constructor(
     private val delegate: PlatformImageDecoder,

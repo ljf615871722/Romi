@@ -54,6 +54,8 @@ object ImageUtil {
                 PlatformImageDecoder.Format.WEBP -> ImageType.WEBP
                 PlatformImageDecoder.Format.GIF -> ImageType.GIF
                 PlatformImageDecoder.Format.AVIF -> ImageType.AVIF
+                PlatformImageDecoder.Format.JXL -> ImageType.JXL
+                PlatformImageDecoder.Format.JP2 -> ImageType.JP2
                 else -> null
             }
         } catch (e: Exception) {
@@ -153,8 +155,11 @@ object ImageUtil {
         AVIF("image/avif", "avif"),
         GIF("image/gif", "gif"),
         JPEG("image/jpeg", "jpg"),
+        JXL("image/jxl", "jxl"),
         PNG("image/png", "png"),
         WEBP("image/webp", "webp"),
+        JP2("image/jp2", "jp2"),
+        JPX("image/jpx", "jpx"),
     }
 
     /**

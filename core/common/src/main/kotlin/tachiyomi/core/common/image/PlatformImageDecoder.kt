@@ -8,6 +8,8 @@ import android.graphics.Movie
 import android.graphics.Rect
 import android.graphics.ImageDecoder as AndroidImageDecoder
 import android.media.ExifInterface
+import io.github.yuroyami.imagekodec.ImageKodec
+import io.github.yuroyami.imagekodec.KiteBitmap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -19,7 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Decoder backed by Android's platform image decoders (JPEG, PNG, WebP, GIF, AVIF on
- * Android 12+). HEIF/HEVC, JPEG XL and JPEG 2000 are intentionally not supported.
+ * Android 12+) plus the pure-Kotlin Apache-2.0 ImageKodec for JXL/JP2/TIFF (and AVIF
+ * fallback). HEIF/HEVC is intentionally unsupported so no LGPL libheif/libde265 is
+ * shipped.
  *
  * It keeps the small API surface the app's reader and Coil decoder use (streaming
  * feed, sampled/region decode, first-frame and GIF animation) without bundling any
@@ -52,6 +56,9 @@ class PlatformImageDecoder private constructor(
 
     @Volatile
     private var cachedMovie: Movie? = null
+
+    @Volatile
+    private var cachedKiteBitmap: KiteBitmap? = null
 
     @Volatile
     private var regionDecoder: BitmapRegionDecoder? = null
@@ -273,6 +280,7 @@ class PlatformImageDecoder private constructor(
         cachedGifInfo = null
         gifInfoParsed = false
         cachedMovie = null
+        cachedKiteBitmap = null
     }
 
     @Synchronized
@@ -286,6 +294,7 @@ class PlatformImageDecoder private constructor(
         cachedGifInfo = null
         gifInfoParsed = false
         cachedMovie = null
+        cachedKiteBitmap = null
     }
 
     @Synchronized
@@ -306,6 +315,7 @@ class PlatformImageDecoder private constructor(
         if (!closed.compareAndSet(false, true)) return
         synchronized(this) {
             cachedMovie = null
+            cachedKiteBitmap = null
             cachedBytes = null
             cachedGifInfo = null
             try {
@@ -344,6 +354,20 @@ class PlatformImageDecoder private constructor(
         if (format == Format.GIF) {
             return cropAndSample(renderGifFrame(0), region, sampleSize)
         }
+        if (format == Format.JXL || format == Format.JP2 || format == Format.TIFF) {
+            return decodeWithImageKodec(bytes(), region, sampleSize)
+        }
+        if (format == Format.AVIF) {
+            return try {
+                decodePlatformBitmap(region, sampleSize)
+            } catch (_: DecodeException) {
+                decodeWithImageKodec(bytes(), region, sampleSize)
+            }
+        }
+        return decodePlatformBitmap(region, sampleSize)
+    }
+
+    private fun decodePlatformBitmap(region: Rect?, sampleSize: Int): Bitmap {
         val full = region == null ||
             (region.left == 0 && region.top == 0 && region.right == width && region.bottom == height)
         if (!full && region != null) {
@@ -364,6 +388,45 @@ class PlatformImageDecoder private constructor(
         val cropped = Bitmap.createBitmap(sampled, left, top, right - left, bottom - top)
         if (cropped !== sampled) sampled.recycle()
         return cropped
+    }
+
+    private fun decodeWithImageKodec(bytes: ByteArray, region: Rect?, sampleSize: Int): Bitmap {
+        val kb = try {
+            cachedKiteBitmap ?: ImageKodec.decode(bytes, applyOrientation = true).also {
+                cachedKiteBitmap = it
+            }
+        } catch (e: OutOfMemoryError) {
+            throw OutOfMemoryException("Image does not fit in memory")
+        } catch (e: Exception) {
+            throw DecodeException("Failed to decode image: ${e.message}")
+        }
+        return kiteToBitmap(kb, region, sampleSize)
+    }
+
+    private fun kiteToBitmap(kb: KiteBitmap, region: Rect?, sampleSize: Int): Bitmap {
+        val left = (region?.left ?: 0).coerceIn(0, kb.width)
+        val top = (region?.top ?: 0).coerceIn(0, kb.height)
+        val right = (region?.right ?: kb.width).coerceIn(left, kb.width)
+        val bottom = (region?.bottom ?: kb.height).coerceIn(top, kb.height)
+        val w = right - left
+        val h = bottom - top
+        if (w <= 0 || h <= 0) throw DecodeException("Empty decode region")
+        val sample = sampleSize.coerceAtLeast(1)
+        val outW = ((w.toLong() + sample - 1) / sample).toInt().coerceAtLeast(1)
+        val outH = ((h.toLong() + sample - 1) / sample).toInt().coerceAtLeast(1)
+        if (left == 0 && top == 0 && w == kb.width && h == kb.height && sample == 1) {
+            return Bitmap.createBitmap(kb.argb, kb.width, kb.height, Bitmap.Config.ARGB_8888)
+        }
+        val pixels = IntArray(outW * outH)
+        for (y in 0 until outH) {
+            val sy = (top + y * sample).coerceAtMost(bottom - 1)
+            val row = sy * kb.width
+            for (x in 0 until outW) {
+                val sx = (left + x * sample).coerceAtMost(right - 1)
+                pixels[y * outW + x] = kb.argb[row + sx]
+            }
+        }
+        return Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.ARGB_8888)
     }
 
     private fun decodeRegionWithPlatform(bytes: ByteArray, region: Rect, sampleSize: Int): Bitmap? {
@@ -586,6 +649,36 @@ class PlatformImageDecoder private constructor(
             ) {
                 return Format.WEBP
             }
+            if (n >= 4 &&
+                ((bytes[0] == 'I'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+                    bytes[2] == 0x2A.toByte() && bytes[3] == 0x00.toByte()) ||
+                    (bytes[0] == 'M'.code.toByte() && bytes[1] == 'M'.code.toByte() &&
+                        bytes[2] == 0x00.toByte() && bytes[3] == 0x2A.toByte()))
+            ) {
+                return Format.TIFF
+            }
+            if (n >= 2 &&
+                (bytes[0].toInt() and 0xFF) == 0xFF &&
+                ((bytes[1].toInt() and 0xFF) == 0x4F || (bytes[1].toInt() and 0xFF) == 0x0A)
+            ) {
+                return if ((bytes[1].toInt() and 0xFF) == 0x4F) Format.JP2 else Format.JXL
+            }
+            if (n >= 12 &&
+                bytes[0].toInt() == 0 && bytes[1].toInt() == 0 &&
+                bytes[2].toInt() == 0 && bytes[3].toInt() == 0x0C &&
+                String(bytes, 4, 4, Charsets.US_ASCII) == "JXL " &&
+                bytes[8].toInt() == 0x0D && bytes[9].toInt() == 0x0A &&
+                (bytes[10].toInt() and 0xFF) == 0x87 && bytes[11].toInt() == 0x0A
+            ) {
+                return Format.JXL
+            }
+            if (n >= 12 &&
+                bytes[0].toInt() == 0 && bytes[1].toInt() == 0 &&
+                bytes[2].toInt() == 0 && bytes[3].toInt() == 0x0C &&
+                String(bytes, 4, 4, Charsets.US_ASCII) == "jP  "
+            ) {
+                return Format.JP2
+            }
             if (n >= 12 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp") {
                 val major = String(bytes, 8, 4, Charsets.US_ASCII)
                 val brands = ArrayList<String>(8)
@@ -608,6 +701,22 @@ class PlatformImageDecoder private constructor(
         }
 
         private fun parseHeader(bytes: ByteArray, format: Format): Header? {
+            if (format == Format.JXL || format == Format.JP2 || format == Format.TIFF) {
+                return try {
+                    val info = ImageKodec.probe(bytes)
+                    var w = info.width
+                    var h = info.height
+                    val orientation = info.orientation.exifValue
+                    if (info.orientation.swapsAxes) {
+                        val tmp = w
+                        w = h
+                        h = tmp
+                    }
+                    if (w > 0 && h > 0) Header(w, h, orientation) else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             try {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -615,12 +724,21 @@ class PlatformImageDecoder private constructor(
             }
             var w = options.outWidth
             var h = options.outHeight
+            var orientation = if (format == Format.GIF) 1 else readOrientation(bytes)
             if ((w <= 0 || h <= 0) && format == Format.GIF && bytes.size >= 10) {
                 w = le16(bytes, 6)
                 h = le16(bytes, 8)
             }
+            if (w <= 0 || h <= 0) {
+                try {
+                    val info = ImageKodec.probe(bytes)
+                    w = info.width
+                    h = info.height
+                    orientation = info.orientation.exifValue
+                } catch (_: Exception) {
+                }
+            }
             if (w <= 0 || h <= 0) return null
-            val orientation = if (format == Format.GIF) 1 else readOrientation(bytes)
             if (orientation in 5..8) {
                 val tmp = w
                 w = h

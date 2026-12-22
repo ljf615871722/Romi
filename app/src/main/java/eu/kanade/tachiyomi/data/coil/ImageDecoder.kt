@@ -25,9 +25,10 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A [Decoder] backed by the platform image decoder, used for the reader's custom
- * decode paths (new decoder, webtoon strips) and AVIF. HEIF/HEVC, JXL and JP2 are
- * intentionally not supported after removing the bundled imagedecoder.
+ * A [Decoder] backed by the platform image decoder plus ImageKodec (pure Kotlin,
+ * Apache-2.0), used for the reader's custom decode paths (new decoder, webtoon
+ * strips) and AVIF/JXL/JP2. HEIF/HEVC is intentionally not supported so no LGPL
+ * libheif/libde265 is shipped.
  */
 class ImageDecoder(private val resources: ImageSource, private val options: Options) : Decoder {
 
@@ -193,7 +194,11 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                 ImageUtil.findImageType(it)
             }
             return when (type) {
-                ImageUtil.ImageType.AVIF -> true
+                ImageUtil.ImageType.AVIF,
+                ImageUtil.ImageType.JXL,
+                ImageUtil.ImageType.JP2,
+                -> true
+
                 else -> false
             }
         }
