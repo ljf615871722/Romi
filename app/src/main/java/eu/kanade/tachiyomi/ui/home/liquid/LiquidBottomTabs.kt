@@ -259,9 +259,9 @@ fun LiquidBottomTabs(
         val panelOffsetProvider: () -> Float = { panelOffset }
         val contentHeight = GlassTokens.BottomBarContentHeight
         val glassReady = useGlass && hasValidBarSize
-        val glassScaleProvider: () -> Float = {
-            lerpSafe(1f, 1.2f, dampedDragAnimation.pressProgress.safeUnit())
-        }
+        // 1.2.9：按参考视频，点击/拖动时页签图标与文字保持原大小，不随按压放大；
+        // 液态放大交给上层透镜气泡自身的缩放与折射来完成。
+        val glassScaleProvider: () -> Float = { 1f }
 
         // 1) 胶囊玻璃底层（只画玻璃）。
         Box(

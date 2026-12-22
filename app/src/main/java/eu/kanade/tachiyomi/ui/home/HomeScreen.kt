@@ -726,10 +726,11 @@ private fun LiquidGlassBottomBar(
                 },
             ) {
                 Box(contentAlignment = Alignment.Center) {
+                    // 1.2.9：底栏图标/文字收小，贴合参考视频比例（图标 26→22dp、标签 12→11sp）。
                     Icon(
                         imageVector = tabIcon(tab, iconSelected),
                         contentDescription = title,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(22.dp),
                         tint = tabColor,
                     )
                     // 角标只画可见层；副本层开关为 false 时连
@@ -748,7 +749,7 @@ private fun LiquidGlassBottomBar(
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(
+                    style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
                     maxLines = 1,
