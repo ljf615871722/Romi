@@ -69,10 +69,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
+import androidx.compose.ui.zIndex
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.highlight.Highlight
@@ -96,6 +94,14 @@ fun LiquidBottomTabs(
 ) {
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val containerColor = GlassTokens.liquidGlassContainerColor(isLightTheme)
+    val bubbleSurfaceTint = MaterialTheme.colorScheme.primaryContainer.copy(
+        alpha = if (isLightTheme) 0.32f else 0.26f,
+    )
+    val bubbleSurfaceHighlight = if (isLightTheme) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        Color.White.copy(alpha = 0.05f)
+    }
     val haptic = LocalHapticFeedback.current
 
     // SDK < 33 无 RuntimeShader：静态半透明壳 + 运动保留（见文件头）。
@@ -109,11 +115,8 @@ fun LiquidBottomTabs(
     var barSize by remember { mutableStateOf(IntSize.Zero) }
     val hasValidBarSize = barSize.width > 0 && barSize.height > 0
 
-    // 1.2.5 方案 C：把底栏内容录进独立层，上层透镜气泡采样「屏幕玻璃 + 图标文字」
-    // 获得视频里的放大/折射/色散效果；内容仍只组合一份，不复制 Row。
-    val tabContentBackdrop = rememberLayerBackdrop()
-    val bubbleBackdrop = rememberCombinedBackdrop(backdrop, tabContentBackdrop)
-
+    // 1.2.5 方案 C：气泡透镜复用底栏原有屏幕 backdrop（不采样图标内容层），
+    // 放在内容下层，避免上层采样导致图标/文字重影、把页面封面原图漏进气泡。
     BoxWithConstraints(
         modifier.onSizeChanged { barSize = it },
         contentAlignment = Alignment.CenterStart
@@ -270,14 +273,16 @@ fun LiquidBottomTabs(
         val panelOffsetProvider: () -> Float = { panelOffset }
 
         // 2026-12-15 Boss：单内容层结构（防止重影的根本改法）。
-        // 1.2.5 方案 C 层级（从下到上）：
-        // 胶囊玻璃 → 静止柔光圆盘 → 唯一内容 Row（录进 tabContentBackdrop）
-        // → 拖尾小液滴 / 移动液态透镜气泡（只在交互期间绘制，图标在上层被折射）。
-        // 图标/文字仍只组合一份；上层透镜只是采样已录制的内容层。
+        // 1.2.5 方案 C 层级（zIndex 控制实际绘制，从下到上）：
+        // 胶囊玻璃(z=-1) → 静止柔光圆盘(z=-0.8) → 拖尾/移动气泡(z=-0.5)
+        // → 唯一内容 Row(z=0，图标/文字永远最上层清晰)。
+        // 气泡只采屏幕 backdrop + blur + tint，不采内容层，因此不会出现
+        // 图标双份/文字重影/页面封面原图漏进气泡。
 
         // 1) 胶囊玻璃（只画玻璃，不挂内容）
         Box(
             Modifier
+                .zIndex(-1f)
                 .graphicsLayer {
                     translationX = panelOffset
                     // 4.7.25：外层显式按胶囊形状裁剪，任何首帧外扩层/阴影都裁回胶囊轮廓，
@@ -322,6 +327,7 @@ fun LiquidBottomTabs(
         // 玻璃模式下按压/移动时让位给上层透镜气泡；SDK<33 降级时始终显示并跟手移动。
         Box(
             Modifier
+                .zIndex(-0.8f)
                 .height(GlassTokens.BottomBarHeight)
                 .fillMaxWidth()
         ) {
@@ -369,10 +375,10 @@ fun LiquidBottomTabs(
         // 3) 唯一内容层（含手势）：图标/文字只画这一次；拖拽手势与页签 clickable
         // 挂在同一祖先节点上，不再用覆盖在当前页签上的独立透明兄弟层挡住重选点击
         // （1.2.4：Compose 没有 sharePointerInputWithSiblings，靠祖先命中路径共享）。
-        // 外层全尺寸 Box 仅用于把内容录进 tabContentBackdrop，与上层气泡同边界对齐。
+        // 外层全尺寸 Box 保持与胶囊同高，Row 内容垂直居中。
         Box(
             Modifier
-                .layerBackdrop(tabContentBackdrop)
+                .zIndex(0f)
                 .height(GlassTokens.BottomBarHeight)
                 .fillMaxWidth()
         ) {
@@ -394,10 +400,11 @@ fun LiquidBottomTabs(
             }
         }
 
-        // 4) 移动液态玻璃透镜气泡（内容上层，只绘制，不挂手势/语义）
+        // 4) 移动液态玻璃透镜气泡 + 拖尾（内容下层，只绘制，不挂手势/语义）
         if (useGlass && hasValidBarSize && bubbleActive) {
             Box(
                 Modifier
+                    .zIndex(-0.5f)
                     .height(GlassTokens.BottomBarHeight)
                     .fillMaxWidth()
             ) {
@@ -431,8 +438,8 @@ fun LiquidBottomTabs(
                     isLightTheme = isLightTheme,
                 )
 
-                // 4b) 主透镜气泡：录制层采样 contentBackdrop + 图标文字，
-                // 真折射/放大 + 速度拉伸/色散；只在交互期间存在。
+                // 4b) 主玻璃气泡：只采屏幕 backdrop（blur + bubbleLens 色散/折射 + 玫瑰柔光），
+                // 位于图标下层，图标/文字始终清晰、无重影；只在交互期间存在。
                 Box(
                     Modifier
                         .size(GlassTokens.BottomBarBubbleSize)
@@ -474,7 +481,7 @@ fun LiquidBottomTabs(
                             alpha = activity
                         }
                         .drawBackdrop(
-                            backdrop = bubbleBackdrop,
+                            backdrop = backdrop,
                             shape = { capsuleShape },
                             effects = {
                                 val motion = (
@@ -485,6 +492,7 @@ fun LiquidBottomTabs(
                                 val energy = (
                                     abs(motion) * 0.55f + abs(speed) * 0.30f
                                     ).coerceIn(0f, 1f)
+                                blur(GlassTokens.LiquidGlassBlur.toPx())
                                 bubbleLens(
                                     refractionHeight = bubbleDiameterPx * 0.38f,
                                     refractionAmount = bubbleDiameterPx * 0.18f,
@@ -496,17 +504,12 @@ fun LiquidBottomTabs(
                                 )
                             },
                             highlight = {
-                                Highlight.Default.copy(alpha = 0.72f)
+                                Highlight.Default.copy(alpha = 0.62f)
                             },
                             shadow = { NoDropShadow },
                             onDrawSurface = {
-                                drawRect(
-                                    if (isLightTheme) {
-                                        Color.White.copy(alpha = 0.14f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.06f)
-                                    },
-                                )
+                                drawRect(bubbleSurfaceTint)
+                                drawRect(bubbleSurfaceHighlight)
                             },
                         )
                 )
