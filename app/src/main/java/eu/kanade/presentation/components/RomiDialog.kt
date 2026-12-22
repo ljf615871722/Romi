@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -199,6 +200,8 @@ fun RomiBottomSheet(
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = true,
     solid: Boolean = false,
+    // 1.2：底弹统一自带拖拽把手（同窗 overlay 与独立窗口降级一致），调用方无需各自重复绘制。
+    showDragHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glassDialogHost = LocalGlassDialogHost.current
@@ -207,8 +210,12 @@ fun RomiBottomSheet(
         val body: @Composable () -> Unit = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                content = content,
-            )
+            ) {
+                if (showDragHandle) {
+                    RomiSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
+                }
+                content()
+            }
         }
         SideEffect {
             glassDialogHost.show(
@@ -252,9 +259,26 @@ fun RomiBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (solid) Modifier else Modifier.romiDialogFogDecor(isLightTheme)),
-            content = content,
-        )
+        ) {
+            if (showDragHandle) {
+                RomiSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
+            }
+            content()
+        }
     }
+}
+
+@Composable
+private fun RomiSheetDragHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(top = 10.dp, bottom = 6.dp)
+            .size(width = 36.dp, height = 4.dp)
+            .background(
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                RoundedCornerShape(percent = 50),
+            ),
+    )
 }
 
 internal fun romiDialogFogAlpha(isLightTheme: Boolean): Float =

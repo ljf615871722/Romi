@@ -93,16 +93,7 @@ fun LibraryGlobalSearchSheet(
                 .heightIn(max = 600.dp)
                 .padding(bottom = 12.dp),
         ) {
-            // 顶部拖拽把手
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 10.dp, bottom = 12.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(colors.onSurfaceVariant.copy(alpha = 0.28f), RomiTokens.Radius.PillShape),
-            )
-
-            // 标题行：搜索图标胶囊 + 标题/副标题
+            // 标题行：搜索图标胶囊 + 标题/副标题（拖拽把手由 RomiBottomSheet 统一提供）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

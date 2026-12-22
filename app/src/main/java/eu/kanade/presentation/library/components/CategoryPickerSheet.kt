@@ -121,14 +121,7 @@ fun CategoryPickerSheet(
         skipPartiallyExpanded = true,
     ) {
         Column(modifier = Modifier.padding(bottom = 16.dp)) {
-            // 顶部拖拽把手：与全局搜索弹层统一
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 10.dp, bottom = 10.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(colors.onSurfaceVariant.copy(alpha = 0.28f), RomiTokens.Radius.PillShape),
-            )
+            // 拖拽把手由 RomiBottomSheet 统一提供
             Text(
                 text = "选择分组",
                 style = MaterialTheme.typography.titleLarge,
