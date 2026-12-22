@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import eu.kanade.presentation.components.RomiDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import tachiyomi.presentation.core.components.RomiCheckbox
 import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +55,7 @@ fun GroupFilterDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Checkbox(
+                    RomiCheckbox(
                         checked = unreadOnly,
                         onCheckedChange = { unreadOnly = it },
                     )
@@ -68,7 +68,7 @@ fun GroupFilterDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Checkbox(
+                    RomiCheckbox(
                         checked = downloadedOnly,
                         onCheckedChange = { downloadedOnly = it },
                     )

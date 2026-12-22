@@ -23,10 +23,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
+import tachiyomi.presentation.core.components.RomiCheckbox
 import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
@@ -896,7 +896,7 @@ data object SettingsDataScreen : SearchableSettings {
             text = {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
+                        RomiCheckbox(
                             checked = titleSelected,
                             onCheckedChange = { checked ->
                                 titleSelected = checked
@@ -910,7 +910,7 @@ data object SettingsDataScreen : SearchableSettings {
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
+                        RomiCheckbox(
                             checked = authorSelected,
                             onCheckedChange = { authorSelected = it },
                             enabled = titleSelected,
@@ -919,7 +919,7 @@ data object SettingsDataScreen : SearchableSettings {
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
+                        RomiCheckbox(
                             checked = artistSelected,
                             onCheckedChange = { artistSelected = it },
                             enabled = titleSelected,

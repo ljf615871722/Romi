@@ -25,10 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import eu.kanade.presentation.components.RomiDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import tachiyomi.presentation.core.components.RomiCheckbox
 import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -390,7 +390,7 @@ fun ChangeCategoryDialog(
                                     )
                                 }
                                 is CheckboxState.State -> {
-                                    Checkbox(
+                                    RomiCheckbox(
                                         checked = checkbox.isChecked,
                                         onCheckedChange = { onChange(checkbox) },
                                     )

@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import eu.kanade.presentation.components.RomiBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.core.common.preference.toggle
+import tachiyomi.presentation.core.components.RomiSwitch
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.collectAsState
@@ -153,7 +153,7 @@ fun ReaderQuickSettings(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    RomiSwitch(
                         checked = fullscreen,
                         onCheckedChange = {
                             // 偏好变化由 ReaderActivity 的 fullscreen 订阅统一处理 inset

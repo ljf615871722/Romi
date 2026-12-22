@@ -16,6 +16,8 @@
 11. 禁止直接使用 M3 圆环/线性进度条、OutlinedTextField、AssistChip、默认下拉指示器：
    统一改用 RomiLoadingIndicator / RomiLinearProgressIndicator / RomiTextField / RomiChip / 花信下拉指示器。
     规则同时扫描 app 与 presentation-core 两个模块。
+12. 禁止直接使用 M3 Switch / Checkbox / RadioButton：
+    统一改用 RomiSwitch / RomiCheckbox / RomiRadioButton（RomiSelectionControls.kt）。
 
 用法：python3 scripts/romi_design_check.py
 """
@@ -35,6 +37,7 @@ CORE_THEME_DIR = CORE_KT / "tachiyomi" / "presentation" / "core" / "theme"
 RAW_PROGRESS_ALLOWLIST = {"CircularProgressIndicator.kt", "RomiLinearProgressIndicator.kt", "RomiLoadingIndicator.kt"}
 RAW_INPUT_ALLOWLIST = {"RomiTextField.kt"}
 RAW_SHEET_ALLOWLIST = {"PullRefresh.kt"}
+RAW_SELECTION_ALLOWLIST = {"RomiSelectionControls.kt"}
 # core 通用 Surface 承载 shadowElevation 形参（默认 0，非零由规则 5 拦截）。
 SHADOW_ALLOWLIST = {"Surface.kt"}
 
@@ -178,6 +181,17 @@ def check_rules() -> None:
             for lineno, line in enumerate(code_lines, 1):
                 if "PullToRefreshDefaults.Indicator" in line:
                     violations.append(f"{rel}:{lineno}: 禁止使用 M3 默认下拉指示器，改用花信 RomiLoadingIndicator")
+        # 12. 裸 M3 选择控件统一收口
+        if path.name not in RAW_SELECTION_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\b(?:Switch|Checkbox|RadioButton)\s*\(", line) or re.search(
+                    r"import\s+androidx\.compose\.material3\.(?:Switch|Checkbox|RadioButton)\b",
+                    line,
+                ):
+                    violations.append(
+                        f"{rel}:{lineno}: 禁止直接使用 M3 Switch / Checkbox / RadioButton，"
+                        f"改用 RomiSwitch / RomiCheckbox / RomiRadioButton"
+                    )
 
 
 def rel_luminance(hex6: str) -> float:
@@ -279,7 +293,10 @@ def main() -> int:
         for v in violations:
             print("  - " + v)
         return 1
-    print("✓ 岚漫 Romi 设计守门通过：无越界颜色 / 默认芯片 / ElevatedCard / 衬线 / 投影 / 静态仿玻璃 / 硬编码圆角，主题对比度达标")
+    print(
+        "岚漫 Romi 设计守门通过：12 条规则全部达标"
+        "（颜色 / 卡片 / 字体 / 层级 / 对比度 / 玻璃 / 圆角 / 进度条 / 输入框 / 芯片 / 下拉刷新 / 选择控件）"
+    )
     return 0
 
 

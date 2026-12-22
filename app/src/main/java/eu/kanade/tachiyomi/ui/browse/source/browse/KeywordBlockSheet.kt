@@ -26,9 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import tachiyomi.presentation.core.components.RomiSwitch
 import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -155,7 +155,7 @@ private fun KeywordBlockMenu(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(8.dp))
-                Switch(
+                RomiSwitch(
                     checked = state.aiBlockEnabled,
                     onCheckedChange = onAiBlockChange,
                 )
@@ -172,7 +172,7 @@ private fun KeywordBlockMenu(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(8.dp))
-                Switch(
+                RomiSwitch(
                     checked = state.enabled,
                     onCheckedChange = onEnabledChange,
                 )
@@ -189,7 +189,7 @@ private fun KeywordBlockMenu(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(8.dp))
-                Switch(
+                RomiSwitch(
                     checked = state.deepEnabled,
                     onCheckedChange = onDeepEnabledChange,
                 )
