@@ -206,14 +206,14 @@ class PagerPageHolder(
     private fun setError(error: Throwable?) {
         progressIndicator?.hide()
         showErrorLayout(error)
-        // 1.1：首图失败也要结束全屏 Rose Bloom，才能露出错误页。
+        // 1.1：首图失败也要结束全屏「花信」遮罩，才能露出错误页。
         viewer.activity.notifyPageImageReady()
     }
 
     override fun onImageLoaded() {
         progressIndicator?.hide()
         super.onImageLoaded()
-        // 1.1：首图已真正绘制，结束全屏 Rose Bloom 遮罩。
+        // 1.1：首图已真正绘制，结束全屏「花信」遮罩。
         viewer.activity.notifyPageImageReady()
     }
 

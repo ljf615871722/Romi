@@ -187,7 +187,7 @@ class ReaderActivity : BaseActivity() {
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
     private var isLoadingViewer by mutableStateOf(false)
-    // 1.1：翻页阅读器首图真正上屏前保持 Rose Bloom 遮罩，避免先露白底再出图。
+    // 1.1：翻页阅读器首图真正上屏前保持「花信」加载遮罩，避免先露白底再出图。
     private var firstImageReady by mutableStateOf(true)
 
     /**
@@ -296,6 +296,7 @@ class ReaderActivity : BaseActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .background(backgroundColor),
+                        darkBackground = !isLightReaderBackground,
                     )
                     return@Box
                 }
@@ -981,7 +982,7 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
-    /** 由页面 View 在首图解码完成或加载失败时调用，结束首图 Rose Bloom 遮罩。 */
+    /** 由页面 View 在首图解码完成或加载失败时调用，结束首图「花信」遮罩。 */
     fun notifyPageImageReady() {
         firstImageReady = true
     }

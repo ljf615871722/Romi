@@ -11,15 +11,16 @@ import tachiyomi.presentation.core.components.RomiSkeletonList
 /**
  * 通用加载页。
  *
- * 4.7.77 起默认显示「Rose Bloom」品牌加载动画（全屏居中）；
+ * 1.1 起默认显示「花信 · Petal Bloom」品牌加载动画（全屏居中）；
  * 列表页显式传 [skeleton] = true 才使用统一雾玫瑰呼吸骨架屏。
- * （4.7.75 曾把默认改成骨架，导致阅读器等非列表页误显示成 6 行书列表骨架，
- * 4.7.77 已恢复默认非骨架并换成新动画。）
+ * [darkBackground] 用于明确告诉动画当前底色是深色（例如黑色阅读器背景），
+ * 为空时按当前主题 surface 明暗自适应。
  */
 @Composable
 fun LoadingScreen(
     modifier: Modifier = Modifier,
     skeleton: Boolean = false,
+    darkBackground: Boolean? = null,
 ) {
     if (skeleton) {
         RomiSkeletonList(modifier = modifier)
@@ -29,6 +30,6 @@ fun LoadingScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        RomiLoadingIndicator()
+        RomiLoadingIndicator(darkBackground = darkBackground)
     }
 }

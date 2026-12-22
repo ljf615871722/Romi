@@ -19,7 +19,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import tachiyomi.presentation.core.components.RomiLoadingIndicator
 
 /**
- * 页面图片加载指示器（1.1 起内部显示岚漫 Rose Bloom）。
+ * 页面图片加载指示器（1.1 起内部显示岚漫「花信 · Petal Bloom」）。
  *
  * 始终播放动画，给用户「应用没有卡住」的反馈。
  */
@@ -39,8 +39,9 @@ class ReaderProgressIndicator @JvmOverloads constructor(
     @Composable
     override fun Content() {
         TachiyomiTheme {
-            // 1.1：页面图片加载也统一用岚漫 Rose Bloom，不再显示旧圆环。
-            RomiLoadingIndicator(size = 44.dp, color = MaterialTheme.colorScheme.primary)
+            // 1.1：页面图片加载统一用岚漫「花信」加载动画，不再显示旧圆环；
+            // 这里的 context 已按阅读器背景明暗包好，动画会自动适配深浅底。
+            RomiLoadingIndicator(size = 48.dp, color = MaterialTheme.colorScheme.primary)
         }
     }
 
