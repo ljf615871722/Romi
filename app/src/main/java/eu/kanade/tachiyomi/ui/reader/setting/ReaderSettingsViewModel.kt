@@ -80,7 +80,7 @@ class ReaderSettingsViewModel(
                     ) {
                         null
                     } else {
-                        "Sakura 模型还没下载（约 1.26GB，仅 Wi-Fi）"
+                        "Sakura 模型还没下载（约 1.26GB，仅 Wi-Fi；CC BY-NC-SA 4.0 仅限非商用）"
                     }
                 CompositeTranslationEngine.EngineChoice.CustomOnline ->
                     if (mangaPageTranslator.onlineApiKey.isBlank()) {
