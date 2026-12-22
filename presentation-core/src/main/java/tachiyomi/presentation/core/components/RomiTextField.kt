@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldLabelScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -139,14 +140,13 @@ fun RomiTextField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
-    label: (@Composable () -> Unit)? = null,
+    label: (@Composable TextFieldLabelScope.() -> Unit)? = null,
     placeholder: (@Composable () -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
     lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
     colors: TextFieldColors? = null,
     shape: Shape? = null,
@@ -163,7 +163,6 @@ fun RomiTextField(
         supportingText = supportingText,
         isError = isError,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
         lineLimits = lineLimits,
         colors = colors ?: romiTextFieldColors(),
         shape = shape ?: RomiCoreTokens.Radius.CardShape,
