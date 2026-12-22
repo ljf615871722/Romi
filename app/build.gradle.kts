@@ -42,6 +42,7 @@ android {
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        buildConfigField("boolean", "SAKURA_ENABLED", "${Config.enableSakura}")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -140,7 +141,6 @@ android {
                 "libandroidx.graphics.path",
                 "libarchive-jni",
                 "libconscrypt_jni",
-                "libimagedecoder",
                 "libquickjs",
                 "libsqlite3x",
             )
@@ -159,6 +159,10 @@ android {
                 "META-INF/NOTICE",
                 "META-INF/README.md",
             )
+            // META-INF LICENSE/NOTICE entries are intentionally excluded to avoid duplicate
+            // resource conflicts. Required notices (including GPLv2 + Classpath Exception for
+            // desugar_jdk_libs) are shipped as assets/licenses/*.txt and shown in-app, so these
+            // exclusions do not remove the required declaration.
         }
     }
 
@@ -294,7 +298,6 @@ dependencies {
     implementation(libs.subsamplingScaleImageView) {
         exclude(module = "image-decoder")
     }
-    implementation(libs.image.decoder)
 
     implementation(libs.webgpuviewer)
     // 日漫本地翻译：漫画专用 OCR（PP-OCRv6_manga，ONNX 模型在 assets/manga-ocr）

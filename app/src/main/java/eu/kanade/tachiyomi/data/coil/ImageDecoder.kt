@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.data.coil
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.core.graphics.createBitmap
-import ca.mpreg.imagedecoder.ImageDecoder
 import coil3.Canvas
 import coil3.Image
 import coil3.ImageLoader
@@ -19,26 +18,28 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import okio.BufferedSource
+import tachiyomi.core.common.image.PlatformImageDecoder
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A [Decoder] that uses [ImageDecoder] to decode image formats not supported
- * by the Android system decoder (AVIF, JXL, HEIF, etc.).
+ * A [Decoder] backed by the platform image decoder, used for the reader's custom
+ * decode paths (new decoder, webtoon strips) and AVIF. HEIF/HEVC, JXL and JP2 are
+ * intentionally not supported after removing the bundled imagedecoder.
  */
 class ImageDecoder(private val resources: ImageSource, private val options: Options) : Decoder {
 
     /**
-     * Wraps a raw [ImageDecoder.Frame] as a Coil [Image] for callers that want
+     * Wraps a raw [PlatformImageDecoder.Frame] as a Coil [Image] for callers that want
      * direct access to the RGBA [java.nio.ByteBuffer] (e.g. the new-decoder path).
      */
     class DecodeResultImage(
-        val frame: ImageDecoder.Frame,
+        val frame: PlatformImageDecoder.Frame,
         val isHdr: Boolean,
         val hdrHeadroom: Float,
-        val gainmap: ImageDecoder.Gainmap?,
+        val gainmap: PlatformImageDecoder.Gainmap?,
     ) : Image {
         val image: java.nio.ByteBuffer get() = frame.image
 
@@ -67,7 +68,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
         if (options.webtoonStrips) return decodeStrips()
 
         return resources.source().use {
-            ImageDecoder.open(it.inputStream()).use { dec ->
+            PlatformImageDecoder.open(it.inputStream()).use { dec ->
                 // Raw frame for custom rendering; sampling is the caller's.
                 if (options.newDecoder) {
                     return@use DecodeResult(
@@ -75,7 +76,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                             dec.decodeNext(),
                             dec.isHdr,
                             dec.hdrHeadroom,
-                            if (dec.hdrKind == ImageDecoder.HdrKind.GAINMAP) dec.getGainmap() else null,
+                            if (dec.hdrKind == PlatformImageDecoder.HdrKind.GAINMAP) dec.getGainmap() else null,
                         ),
                         isSampled = false,
                     )
@@ -118,7 +119,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
     private suspend fun decodeStrips(): DecodeResult = stripDecodes.withPermit {
         val decoded = resources.sourceOrNull()?.use { src ->
             try {
-                ImageDecoder.open(src.inputStream()).use { dec ->
+                PlatformImageDecoder.open(src.inputStream()).use { dec ->
                     val bytesPerPixel = if (dec.isHdr) 8 else 4
                     val viewWidth = options.size.widthPx(options.scale) { dec.width }
                     val sampleSize = DecodeUtils.calculateInSampleSize(
@@ -137,7 +138,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                     val decodeSample = (dec.width / stripWidth).coerceAtLeast(1)
                     Triple(dec.decode(null, decodeSample), dec.isHdr, stripWidth to dec.width)
                 }
-            } catch (e: ImageDecoder.DecodeException) {
+            } catch (e: PlatformImageDecoder.DecodeException) {
                 logcat(LogPriority.ERROR, e) { "ImageDecoder.open failed: ${e.message}" }
                 null
             }
@@ -192,12 +193,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                 ImageUtil.findImageType(it)
             }
             return when (type) {
-                ImageUtil.ImageType.AVIF,
-                ImageUtil.ImageType.JXL,
-                ImageUtil.ImageType.HEIF,
-                ImageUtil.ImageType.JP2,
-                -> true
-
+                ImageUtil.ImageType.AVIF -> true
                 else -> false
             }
         }

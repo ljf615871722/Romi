@@ -7,6 +7,7 @@ interface BuildConfig {
     val uploadCrashlyticsMapping: Boolean
     val enableUpdater: Boolean
     val includeDependencyInfo: Boolean
+    val enableSakura: Boolean
 }
 
 private enum class Distribution {
@@ -33,6 +34,10 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
         ?: (distribution != Distribution.LOCAL)
 
     override val includeDependencyInfo: Boolean = project.flag("include-dependency-info") ?: false
+
+    // 岚漫 Romi：Sakura 翻译模型为 CC BY-NC-SA 4.0（禁商用），默认不启用。
+    // 仅显式传入 -Penable-sakura=true 的个人/非商用构建才提供模型下载与本地推理入口。
+    override val enableSakura: Boolean = project.flag("enable-sakura") ?: false
 }
 
 private val distributionNames = Distribution.entries.joinToString { it.name.lowercase() }

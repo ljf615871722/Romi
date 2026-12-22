@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +39,9 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * Boss 唯一要求：译文自然不生硬。ML Kit 逐句机翻做不到，Sakura 是
  * 轻小说/Galgame 领域微调模型，整页多气泡带上下文一次翻，人称和语气
- * 连贯。模型 CC BY-NC-SA 4.0（禁商用，个人自用无碍），不打包进 APK，
- * 首次 Wi-Fi 下载约 1.26GB 到 app 私有目录，之后完全离线。
+ * 连贯。模型 CC BY-NC-SA 4.0（仅限非商用），不打包进 APK；默认构建
+ * （未传 -Penable-sakura=true）关闭下载与推理入口。启用后首次 Wi-Fi
+ * 下载约 1.26GB 到 app 私有目录，之后完全离线。
  *
  * 推理走 llama.cpp 的 Android AAR（net.ladenthin:llama-android，
  * Maven Central，arm64-v8a，consumer R8 规则随 AAR 分发）。
@@ -311,6 +313,7 @@ class SakuraTranslationEngine(
         get() = File(context.filesDir, "sakura/$MODEL_FILE_NAME")
 
     override suspend fun modelState(): TranslationEngine.ModelState {
+        if (!BuildConfig.SAKURA_ENABLED) return TranslationEngine.ModelState.Unavailable
         if (downloading) return TranslationEngine.ModelState.Downloading
         if (isModelReady()) return TranslationEngine.ModelState.Downloaded
         return if (isWifiConnected()) {
@@ -321,6 +324,7 @@ class SakuraTranslationEngine(
     }
 
     override suspend fun ensureModel(): Boolean {
+        if (!BuildConfig.SAKURA_ENABLED) return false
         if (isModelReady()) return true
         if (!isWifiConnected()) return false
         return downloadModel()
@@ -332,8 +336,10 @@ class SakuraTranslationEngine(
      * （这里无法区分「译文恰好等于原文」与失败，故失败条目
      * 用空串标记，复合引擎见空串即回退）。
      */
-    override suspend fun translate(texts: List<String>): List<String> =
-        translate(texts, LOCK_WAIT_MS + INFERENCE_TIMEOUT_MS).texts
+    override suspend fun translate(texts: List<String>): List<String> {
+        if (!BuildConfig.SAKURA_ENABLED) return List(texts.size) { "" }
+        return translate(texts, LOCK_WAIT_MS + INFERENCE_TIMEOUT_MS).texts
+    }
 
     /** 预算不足被上层跳过时标明原因，进诊断小字。 */
     fun markBudgetSkipped() {
@@ -357,6 +363,12 @@ class SakuraTranslationEngine(
         onPartial: ((List<String>) -> Unit)? = null,
     ): SakuraTranslateResult {
         val startMs = System.currentTimeMillis()
+        if (!BuildConfig.SAKURA_ENABLED) {
+            return SakuraTranslateResult(
+                texts = List(texts.size) { "" },
+                failureReason = "当前构建未启用 Sakura 模型",
+            )
+        }
         if (texts.isEmpty()) return SakuraTranslateResult(texts)
         // p15：本页登记世代并抢占当前持有者（后台预翻译/
         // 后台重译，或已翻走的上一页）。取消协程停不掉
@@ -1005,6 +1017,7 @@ class SakuraTranslationEngine(
 
     /** 当前模型名与占用（设置页显示）；旧模型占用一并报。 */
     fun modelInfo(): String {
+        if (!BuildConfig.SAKURA_ENABLED) return "当前构建未启用（CC BY-NC-SA 4.0 仅限非商用）"
         val cur = if (modelFile.isFile) modelFile.length() else 0L
         val old = OLD_MODEL_FILE_NAMES.sumOf { name ->
             File(modelFile.parentFile, name).let { if (it.isFile) it.length() else 0L }
@@ -1065,6 +1078,7 @@ class SakuraTranslationEngine(
     }
 
     fun preload() {
+        if (!BuildConfig.SAKURA_ENABLED) return
         if (checkZombieHolder()) return
         if (model != null || !isModelReady() || isPoisoned()) return
         // p15：本页在等锁时预载不许抢锁；预载登记为后台
@@ -1090,7 +1104,7 @@ class SakuraTranslationEngine(
     }
 
     /** 模型文件是否已下载就绪（不触发下载）。 */
-    fun isDownloaded(): Boolean = isModelReady()
+    fun isDownloaded(): Boolean = BuildConfig.SAKURA_ENABLED && isModelReady()
 
     /** 释放 native 内存（约 1.5GB）。切回 ML Kit 或内存紧张时调用。 */
     fun releaseModel() {
@@ -1136,6 +1150,7 @@ class SakuraTranslationEngine(
      * 主源 HuggingFace，失败换 hf-mirror（官方 README 推荐镜像）。
      */
     private suspend fun downloadModel(): Boolean = withContext(Dispatchers.IO) {
+        if (!BuildConfig.SAKURA_ENABLED) return@withContext false
         if (downloading) return@withContext false
         downloading = true
         mutableDownloadProgress.value = 0f

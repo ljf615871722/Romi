@@ -43,3 +43,39 @@ Apache License, Version 2.0.
 
 Third-party dependencies retain their own respective licenses as declared in
 their source files and in gradle/libs.versions.toml.
+
+Third-party notices requiring distribution
+------------------------------------------
+
+### desugar_jdk_libs (GPLv2 + Classpath Exception)
+
+    Component: com.android.tools:desugar_jdk_libs:2.1.5
+    License:   GNU General Public License, version 2, with the Classpath Exception
+    SPDX:      GPL-2.0-only WITH Classpath-exception-2.0
+    Copyright: Copyright (C) 2018 The Android Open Source Project
+    Source:    https://android.googlesource.com/platform/external/desugar_jdk_libs
+
+The complete GPLv2 text and the Classpath Exception statement are included at
+`LICENSES/GPL-2.0-with-Classpath-Exception.txt` and shipped inside the APK at
+`assets/licenses/GPL-2.0-with-Classpath-Exception.txt` (shown in-app under
+Settings > About > Third-party notices).
+
+The GPLv2 permits distribution of the combined work under GPLv2 terms; the
+Classpath Exception allows linking this library, statically or dynamically,
+with independent modules and distributing the resulting executable under terms
+of the distributor's choice, provided the distributor meets the terms and
+conditions of the license of each linked independent module. This is what
+allows the closed-source Romi application to link desugar_jdk_libs while
+shipping the required notice and license text.
+
+`app/build.gradle.kts` excludes `META-INF/LICENSE`, `META-INF/NOTICE` and
+similar dependency resource entries to avoid duplicate-entry conflicts. These
+resource exclusions do not affect Android assets, so the required GPLv2 +
+Classpath Exception text and the third-party notice are still packaged in the
+APK under `assets/licenses/`.
+
+### Removed component
+
+`ca.mpreg:imagedecoder` (which statically bundled libheif / libde265 under
+LGPL-3.0) is no longer included. Image decoding uses Android platform decoders,
+and HEIF/HEVC support from that library has been removed.

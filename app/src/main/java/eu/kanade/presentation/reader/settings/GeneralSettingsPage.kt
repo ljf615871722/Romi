@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
 import eu.kanade.presentation.components.RomiChip
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -204,15 +205,17 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RomiChip(
-            selected = engineChoice == CompositeTranslationEngine.EngineChoice.Sakura,
-            onClick = {
-                viewModel.setTranslationEngineChoice(
-                    CompositeTranslationEngine.EngineChoice.Sakura,
-                )
-            },
-            label = { Text("Sakura（自然）") },
-        )
+        if (BuildConfig.SAKURA_ENABLED) {
+            RomiChip(
+                selected = engineChoice == CompositeTranslationEngine.EngineChoice.Sakura,
+                onClick = {
+                    viewModel.setTranslationEngineChoice(
+                        CompositeTranslationEngine.EngineChoice.Sakura,
+                    )
+                },
+                label = { Text("Sakura（自然）") },
+            )
+        }
         RomiChip(
             selected = engineChoice == CompositeTranslationEngine.EngineChoice.MlKit,
             onClick = {
@@ -243,6 +246,16 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             label = { Text("联网自定义") },
         )
     }
+    Text(
+        text = if (BuildConfig.SAKURA_ENABLED) {
+            "Sakura 模型采用 CC BY-NC-SA 4.0，仅限非商用；默认不打包，首次需在设置中下载。"
+        } else {
+            "当前构建未启用 Sakura 模型（CC BY-NC-SA 4.0 禁商用），请使用 ML Kit 或联网翻译。"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+    )
     // p50 未配好时直达全局日漫翻译设置（下模型/填 Key），
     // 经 MainActivity 的专用 action 打开数据与存储页。
     val setupHint by viewModel.translationSetupHint.collectFlowAsState()

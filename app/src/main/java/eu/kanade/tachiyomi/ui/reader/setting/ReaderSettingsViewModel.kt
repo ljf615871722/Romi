@@ -57,7 +57,7 @@ class ReaderSettingsViewModel(
 
     fun setTranslationEngineChoice(choice: CompositeTranslationEngine.EngineChoice) {
         mangaPageTranslator.setEngineChoice(choice)
-        mutableEngineChoice.value = choice
+        mutableEngineChoice.value = mangaPageTranslator.engineChoice()
         refreshTranslationSetupHint()
     }
 

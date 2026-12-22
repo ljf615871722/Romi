@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +29,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.RomiDialog
 import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
@@ -80,6 +85,7 @@ fun AboutScreen() {
     var autoInstallOnDownload by remember {
         mutableStateOf(updatePrefs.getBoolean("auto_install_app_update", false))
     }
+    var showThirdPartyNotices by remember { mutableStateOf(false) }
     val crashLogUtil = remember { context.appGraph.crashLogUtil }
     val is24HourSystem = rememberIs24HourSystem()
 
@@ -208,6 +214,14 @@ fun AboutScreen() {
             }
 
             item {
+                TextPreferenceWidget(
+                    title = "第三方组件声明",
+                    subtitle = "desugar_jdk_libs · GPLv2 + Classpath Exception",
+                    onPreferenceClick = { showThirdPartyNotices = true },
+                )
+            }
+
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,6 +236,35 @@ fun AboutScreen() {
                 }
             }
         }
+    }
+
+    if (showThirdPartyNotices) {
+        val notices = remember(context) {
+            runCatching {
+                context.assets.open("licenses/THIRD_PARTY_NOTICES.txt")
+                    .bufferedReader()
+                    .use { it.readText() }
+            }.getOrDefault("")
+        }
+        RomiDialog(
+            onDismissRequest = { showThirdPartyNotices = false },
+            title = { Text("第三方组件声明") },
+            text = {
+                SelectionContainer {
+                    Text(
+                        text = notices,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThirdPartyNotices = false }) {
+                    Text("关闭")
+                }
+            },
+            solid = true,
+        )
     }
 }
 

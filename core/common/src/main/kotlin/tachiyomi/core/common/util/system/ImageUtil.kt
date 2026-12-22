@@ -11,7 +11,6 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import androidx.annotation.ColorInt
 import androidx.core.graphics.alpha
 import androidx.core.graphics.applyCanvas
@@ -21,11 +20,10 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.get
 import androidx.core.graphics.green
 import androidx.core.graphics.red
-import ca.mpreg.imagedecoder.ImageDecoder
-import com.hippo.unifile.UniFile
 import logcat.LogPriority
 import okio.Buffer
 import okio.BufferedSource
+import tachiyomi.core.common.image.PlatformImageDecoder
 import tachiyomi.core.common.util.system.logcat
 import java.io.InputStream
 import java.util.Locale
@@ -49,16 +47,13 @@ object ImageUtil {
 
     fun findImageType(stream: InputStream): ImageType? {
         return try {
-            val format = ImageDecoder.open(stream).use { dec -> dec.format }
-            when (format) {
-                ImageDecoder.Format.JPEG -> ImageType.JPEG
-                ImageDecoder.Format.PNG -> ImageType.PNG
-                ImageDecoder.Format.WEBP -> ImageType.WEBP
-                ImageDecoder.Format.GIF -> ImageType.GIF
-                ImageDecoder.Format.AVIF -> ImageType.AVIF
-                ImageDecoder.Format.HEIF -> ImageType.HEIF
-                ImageDecoder.Format.JXL -> ImageType.JXL
-                ImageDecoder.Format.JP2 -> ImageType.JP2
+            val header = readHeaderBytes(stream, 64)
+            when (PlatformImageDecoder.detectFormat(header)) {
+                PlatformImageDecoder.Format.JPEG -> ImageType.JPEG
+                PlatformImageDecoder.Format.PNG -> ImageType.PNG
+                PlatformImageDecoder.Format.WEBP -> ImageType.WEBP
+                PlatformImageDecoder.Format.GIF -> ImageType.GIF
+                PlatformImageDecoder.Format.AVIF -> ImageType.AVIF
                 else -> null
             }
         } catch (e: Exception) {
@@ -77,11 +72,7 @@ object ImageUtil {
             val type = findImageType(source.peek().inputStream()) ?: return false
             when (type) {
                 ImageType.GIF -> true
-                ImageType.WEBP, ImageType.HEIF -> {
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
-                    ImageDecoder.open(source.peek().inputStream()).use { dec -> dec.pages > 1 }
-                }
-
+                ImageType.WEBP -> isAnimatedWebp(source.peek().inputStream())
                 else -> false
             }
         } catch (e: Exception) {
@@ -90,16 +81,80 @@ object ImageUtil {
         }
     }
 
+    private fun readHeaderBytes(stream: InputStream, max: Int): ByteArray {
+        val buffer = ByteArray(max)
+        var offset = 0
+        while (offset < max) {
+            val read = stream.read(buffer, offset, max - offset)
+            if (read < 0) break
+            if (read == 0) continue
+            offset += read
+        }
+        return if (offset == max) buffer else buffer.copyOf(offset)
+    }
+
+    private fun isAnimatedWebp(stream: InputStream): Boolean {
+        val header = ByteArray(12)
+        if (readFully(stream, header, 12) < 12) return false
+        if (String(header, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+            String(header, 8, 4, Charsets.US_ASCII) != "WEBP"
+        ) {
+            return false
+        }
+        val chunkHeader = ByteArray(8)
+        while (true) {
+            if (readFully(stream, chunkHeader, 8) < 8) return false
+            val fourcc = String(chunkHeader, 0, 4, Charsets.US_ASCII)
+            val size = (le32(chunkHeader, 4).toLong() and 0xFFFFFFFFL)
+            when (fourcc) {
+                "VP8X" -> {
+                    val data = ByteArray(10)
+                    if (readFully(stream, data, 10) < 10) return false
+                    if ((data[0].toInt() and 0xFF) and 0x02 != 0) return true
+                    skipFully(stream, (size - 10).coerceAtLeast(0) + (size and 1L))
+                }
+                "ANIM", "ANMF" -> return true
+                else -> skipFully(stream, size + (size and 1L))
+            }
+        }
+    }
+
+    private fun readFully(stream: InputStream, buffer: ByteArray, length: Int): Int {
+        var offset = 0
+        while (offset < length) {
+            val read = stream.read(buffer, offset, length - offset)
+            if (read < 0) break
+            if (read == 0) continue
+            offset += read
+        }
+        return offset
+    }
+
+    private fun skipFully(stream: InputStream, count: Long) {
+        var remaining = count
+        while (remaining > 0) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+            } else {
+                if (stream.read() < 0) return
+                remaining--
+            }
+        }
+    }
+
+    private fun le32(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+
     enum class ImageType(val mime: String, val extension: String) {
         AVIF("image/avif", "avif"),
         GIF("image/gif", "gif"),
-        HEIF("image/heif", "heif"),
         JPEG("image/jpeg", "jpg"),
-        JXL("image/jxl", "jxl"),
         PNG("image/png", "png"),
         WEBP("image/webp", "webp"),
-        JP2("image/jp2", "jp2"),
-        JPX("image/jpx", "jpx"),
     }
 
     /**
@@ -194,17 +249,18 @@ object ImageUtil {
         val image = try {
             // Only a few edge pixels are ever read: decode a ~512px sample, not the
             // full page (a 4000x3000 page is ~48MB at full size, ~0.75MB sampled).
-            ImageDecoder.open(imageStream).use { dec ->
-                val sample = ceil(maxOf(dec.width, dec.height) / 512.0).toInt().coerceAtLeast(1)
-                dec.decode(null, sample) to dec.isHdr
-            }.let { (res, hdr) ->
-                res.use {
-                    val config = if (hdr) Bitmap.Config.RGBA_F16 else Bitmap.Config.ARGB_8888
-                    createBitmap(res.width, res.height, config).also { bitmap ->
-                        res.image.rewind()
-                        bitmap.copyPixelsFromBuffer(res.image)
-                    }
+            val bytes = imageStream.readBytes()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                null
+            } else {
+                val sample = ceil(max(bounds.outWidth, bounds.outHeight) / 512.0).toInt().coerceAtLeast(1)
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR) { "chooseBackground: ${e.message}" }

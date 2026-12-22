@@ -1,0 +1,69 @@
+岚漫 Romi — Third-Party Notices
+================================
+
+This file is shipped inside the APK (assets/licenses/THIRD_PARTY_NOTICES.txt)
+and is also available in the repository NOTICE. It covers components whose
+license terms require attribution or notice alongside the distributed app.
+
+1. desugar_jdk_libs
+-------------------
+
+Component: com.android.tools:desugar_jdk_libs:2.1.5
+Used for:   Java 8+ core library desugaring on Android (coreLibraryDesugaring).
+License:    GNU General Public License, version 2, with the Classpath Exception
+SPDX:       GPL-2.0-only WITH Classpath-exception-2.0
+Copyright:  Copyright (C) 2018 The Android Open Source Project
+Source:     https://android.googlesource.com/platform/external/desugar_jdk_libs
+            https://maven.google.com/web/index.html#com.android.tools:desugar_jdk_libs
+
+License reference
+~~~~~~~~~~~~~~~~~
+
+desugar_jdk_libs is licensed under the GNU General Public License, version 2
+(GPLv2), with the Classpath Exception. The complete GPLv2 text and the
+Classpath Exception statement are shipped in this APK at:
+
+    assets/licenses/GPL-2.0-with-Classpath-Exception.txt
+
+and in the source repository at:
+
+    LICENSES/GPL-2.0-with-Classpath-Exception.txt
+
+Classpath Exception explanation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+GPLv2 requires derivative works of the licensed library to be distributed
+under GPLv2 terms. The Classpath Exception is an additional permission from
+the copyright holders that allows linking this library, statically or
+dynamically, with independent modules to produce an executable, regardless of
+the license terms of those independent modules, and to copy and distribute the
+resulting executable under terms of the distributor's choice, provided the
+distributor also meets the terms and conditions of the license of each linked
+independent module. An "independent module" is a module that is not derived
+from or based on this library.
+
+Accordingly, the closed-source Romi application may be linked with
+desugar_jdk_libs and distributed under its own license terms, provided this
+notice, the GPLv2 text reference, and the Classpath Exception explanation
+accompany the distribution. The GPLv2 obligations continue to apply to
+desugar_jdk_libs itself and to any modifications made to it.
+
+Packaging note (META-INF exclusions)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+app/build.gradle.kts excludes META-INF/LICENSE, META-INF/NOTICE and similar
+META-INF license files from merged dependency resources to avoid duplicate
+entry conflicts. Those exclusions only affect Java resource entries under
+META-INF in dependency jars; they do not remove Android assets. The required
+GPLv2 + Classpath Exception text and this notice are packaged as APK assets
+(assets/licenses/) and are surfaced in the app under Settings > About >
+Third-party notices, so excluding META-INF/LICENSE and META-INF/NOTICE does
+not drop the required declaration.
+
+2. Removed components
+---------------------
+
+ca.mpreg:imagedecoder (which statically bundled libheif / libde265 under
+LGPL-3.0) is no longer a dependency of this project. Image decoding now uses
+Android platform decoders, and HEIF/HEVC support from that library has been
+removed.

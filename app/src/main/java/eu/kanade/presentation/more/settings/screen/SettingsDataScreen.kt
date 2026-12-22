@@ -54,6 +54,7 @@ import eu.kanade.presentation.more.settings.screen.data.StorageInfo
 import eu.kanade.presentation.more.settings.widget.BasePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.util.relativeTimeSpanString
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
 import eu.kanade.tachiyomi.data.export.LibraryExporter
@@ -636,33 +637,35 @@ data object SettingsDataScreen : SearchableSettings {
         val onlineItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
         val cacheItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
         val logItems = mutableListOf<Preference.PreferenceItem<out Any, out Any>>()
-        modelItems += Preference.PreferenceItem.TextPreference(
-            title = "Sakura 翻译模型",
-            subtitle = when {
-                sakuraProgress >= 0f ->
-                    "下载中 ${(sakuraProgress * 100).toInt()}%（约 1.26GB，仅 Wi-Fi）"
-                modelState == TranslationEngine.ModelState.Downloaded ->
-                    "已下载，本地离线翻译 · ${translator.sakuraModelInfo()}"
-                modelState == TranslationEngine.ModelState.Downloading -> "下载中…"
-                modelState == TranslationEngine.ModelState.NeedsWifi ->
-                    "未下载（需 Wi-Fi，约 1.26GB）"
-                modelState == TranslationEngine.ModelState.Unavailable ->
-                    "当前设备不可用"
-                modelState == null -> "查询中…"
-                else -> "未下载（约 1.26GB，仅 Wi-Fi）"
-            },
-            onClick = {
-                if (modelState == TranslationEngine.ModelState.NotDownloaded ||
-                    modelState == TranslationEngine.ModelState.NeedsWifi
-                ) {
-                    scope.launch {
-                        modelState = TranslationEngine.ModelState.Downloading
-                        translator.downloadModel()
-                        refreshKey++
+        if (BuildConfig.SAKURA_ENABLED) {
+            modelItems += Preference.PreferenceItem.TextPreference(
+                title = "Sakura 翻译模型",
+                subtitle = "模型许可 CC BY-NC-SA 4.0（仅限非商用，不随 APK 分发）· " + when {
+                    sakuraProgress >= 0f ->
+                        "下载中 ${(sakuraProgress * 100).toInt()}%（约 1.26GB，仅 Wi-Fi）"
+                    modelState == TranslationEngine.ModelState.Downloaded ->
+                        "已下载，本地离线翻译 · ${translator.sakuraModelInfo()}"
+                    modelState == TranslationEngine.ModelState.Downloading -> "下载中…"
+                    modelState == TranslationEngine.ModelState.NeedsWifi ->
+                        "未下载（需 Wi-Fi，约 1.26GB）"
+                    modelState == TranslationEngine.ModelState.Unavailable ->
+                        "当前设备不可用"
+                    modelState == null -> "查询中…"
+                    else -> "未下载（约 1.26GB，仅 Wi-Fi）"
+                },
+                onClick = {
+                    if (modelState == TranslationEngine.ModelState.NotDownloaded ||
+                        modelState == TranslationEngine.ModelState.NeedsWifi
+                    ) {
+                        scope.launch {
+                            modelState = TranslationEngine.ModelState.Downloading
+                            translator.downloadModel()
+                            refreshKey++
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
         modelItems += Preference.PreferenceItem.TextPreference(
             title = "神经修复模型",
             subtitle = when {

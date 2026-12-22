@@ -5,6 +5,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.BuildConfig
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,18 +84,29 @@ class CompositeTranslationEngine(
     var lastLowQuality: Boolean = false
         private set
 
+    private val sakuraEnabled: Boolean = BuildConfig.SAKURA_ENABLED
+
     var choice: EngineChoice
-        get() = when (prefs().getString(KEY_ENGINE, CHOICE_SAKURA)) {
-            CHOICE_MLKIT -> EngineChoice.MlKit
-            CHOICE_INDEX -> EngineChoice.IndexTranslate
-            CHOICE_CUSTOM -> EngineChoice.CustomOnline
-            else -> EngineChoice.Sakura
+        get() {
+            val fallback = if (sakuraEnabled) CHOICE_SAKURA else CHOICE_MLKIT
+            return when (prefs().getString(KEY_ENGINE, fallback)) {
+                CHOICE_MLKIT -> EngineChoice.MlKit
+                CHOICE_INDEX -> EngineChoice.IndexTranslate
+                CHOICE_CUSTOM -> EngineChoice.CustomOnline
+                CHOICE_SAKURA -> if (sakuraEnabled) EngineChoice.Sakura else EngineChoice.MlKit
+                else -> if (sakuraEnabled) EngineChoice.Sakura else EngineChoice.MlKit
+            }
         }
         set(value) {
+            val resolved = if (!sakuraEnabled && value == EngineChoice.Sakura) {
+                EngineChoice.MlKit
+            } else {
+                value
+            }
             prefs().edit()
                 .putString(
                     KEY_ENGINE,
-                    when (value) {
+                    when (resolved) {
                         EngineChoice.MlKit -> CHOICE_MLKIT
                         EngineChoice.IndexTranslate -> CHOICE_INDEX
                         EngineChoice.CustomOnline -> CHOICE_CUSTOM
@@ -104,7 +116,7 @@ class CompositeTranslationEngine(
                 .apply()
             // p18：切离 Sakura（联网/ML Kit）即释放 native 内存，
             // 不再预载/回退 Sakura；僵尸占锁时 releaseModel 跳过。
-            if (value != EngineChoice.Sakura) sakura.releaseModel()
+            if (resolved != EngineChoice.Sakura) sakura.releaseModel()
         }
 
     /**
@@ -598,6 +610,7 @@ class CompositeTranslationEngine(
      * （预载 warmup 占锁正是僵尸来源之一）。
      */
     fun preloadSakura() {
+        if (!sakuraEnabled) return
         if (choice == EngineChoice.Sakura && sakura.isDownloaded()) sakura.preload()
     }
 
