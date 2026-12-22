@@ -411,7 +411,7 @@ fun LiquidBottomTabs(
                     barHeightPx = barHeightPx,
                     tabsCount = tabsCount,
                     panelOffset = panelOffsetProvider,
-                    size = GlassTokens.BottomBarBubbleTrailSize,
+                    sizeDp = GlassTokens.BottomBarBubbleTrailSize,
                     lagFactor = 0.55f,
                     alphaFactor = 1f,
                     isLightTheme = isLightTheme,
@@ -425,7 +425,7 @@ fun LiquidBottomTabs(
                     barHeightPx = barHeightPx,
                     tabsCount = tabsCount,
                     panelOffset = panelOffsetProvider,
-                    size = GlassTokens.BottomBarBubbleTrailSecondarySize,
+                    sizeDp = GlassTokens.BottomBarBubbleTrailSecondarySize,
                     lagFactor = 1f,
                     alphaFactor = 0.68f,
                     isLightTheme = isLightTheme,
@@ -529,7 +529,7 @@ private fun BubbleTrailDrop(
     barHeightPx: Float,
     tabsCount: Int,
     panelOffset: () -> Float,
-    size: Dp,
+    sizeDp: Dp,
     lagFactor: Float,
     alphaFactor: Float,
     isLightTheme: Boolean,
@@ -540,7 +540,7 @@ private fun BubbleTrailDrop(
     val rimColor = Color.White.copy(alpha = if (isLightTheme) 0.55f else 0.20f)
     Box(
         Modifier
-            .size(size)
+            .size(sizeDp)
             .graphicsLayer {
                 val maxIndex = (tabsCount - 1).coerceAtLeast(0).toFloat()
                 val rawValue = dampedDragAnimation.value
