@@ -29,6 +29,12 @@ if (Config.includeTelemetry) {
     }
 }
 
+// 岚漫 Romi：无论哪个传递依赖引入 ca.mpreg:imagedecoder（内含 LGPL-3.0 libheif/libde265），
+// 一律排除；兼容类由 app/src/main/java/ca/mpreg/imagedecoder/ImageDecoder.kt 提供。
+configurations.configureEach {
+    exclude(group = "ca.mpreg", module = "imagedecoder")
+}
+
 val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
 
 android {
@@ -296,6 +302,10 @@ dependencies {
     // Image loading
     implementation(libs.bundles.coil)
     implementation(libs.subsamplingScaleImageView) {
+        // Exclude the LGPL-3.0 native imagedecoder (libheif/libde265). The app provides a
+        // pure-Kotlin ca.mpreg.imagedecoder.ImageDecoder compatibility shim backed by the
+        // platform decoder so subsampling-scale-image-view keeps working for common formats.
+        exclude(group = "ca.mpreg", module = "imagedecoder")
         exclude(module = "image-decoder")
     }
 

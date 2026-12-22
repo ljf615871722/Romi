@@ -2,6 +2,7 @@ package tachiyomi.core.common.image
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.graphics.Rect
@@ -30,6 +31,7 @@ class PlatformImageDecoder private constructor(
     val format: Format,
     overrideWidth: Int,
     overrideHeight: Int,
+    private val orientation: Int,
 ) : Closeable {
     private val data = ByteArrayOutputStream().apply { write(initial) }
 
@@ -50,6 +52,12 @@ class PlatformImageDecoder private constructor(
 
     @Volatile
     private var cachedMovie: Movie? = null
+
+    @Volatile
+    private var regionDecoder: BitmapRegionDecoder? = null
+
+    @Volatile
+    private var regionDecoderFailed: Boolean = false
 
     val width: Int = overrideWidth
 
@@ -300,6 +308,11 @@ class PlatformImageDecoder private constructor(
             cachedMovie = null
             cachedBytes = null
             cachedGifInfo = null
+            try {
+                regionDecoder?.recycle()
+            } catch (_: Exception) {
+            }
+            regionDecoder = null
             data.reset()
         }
     }
@@ -331,20 +344,47 @@ class PlatformImageDecoder private constructor(
         if (format == Format.GIF) {
             return cropAndSample(renderGifFrame(0), region, sampleSize)
         }
+        val full = region == null ||
+            (region.left == 0 && region.top == 0 && region.right == width && region.bottom == height)
+        if (!full && region != null) {
+            decodeRegionWithPlatform(bytes(), region, sampleSize)?.let { return it }
+        }
         val sampled = decodeWithPlatform(bytes(), sampleSize)
-        if (region == null) return sampled
+        if (full) return sampled
+        val target = region ?: return sampled
         val sx = sampled.width.toFloat() / width
         val sy = sampled.height.toFloat() / height
-        val left = (region.left * sx).toInt().coerceIn(0, sampled.width)
-        val top = (region.top * sy).toInt().coerceIn(0, sampled.height)
-        val right = (region.right * sx).toInt().coerceIn(left, sampled.width)
-        val bottom = (region.bottom * sy).toInt().coerceIn(top, sampled.height)
+        val left = (target.left * sx).toInt().coerceIn(0, sampled.width)
+        val top = (target.top * sy).toInt().coerceIn(0, sampled.height)
+        val right = (target.right * sx).toInt().coerceIn(left, sampled.width)
+        val bottom = (target.bottom * sy).toInt().coerceIn(top, sampled.height)
         if (left == 0 && top == 0 && right == sampled.width && bottom == sampled.height) {
             return sampled
         }
         val cropped = Bitmap.createBitmap(sampled, left, top, right - left, bottom - top)
         if (cropped !== sampled) sampled.recycle()
         return cropped
+    }
+
+    private fun decodeRegionWithPlatform(bytes: ByteArray, region: Rect, sampleSize: Int): Bitmap? {
+        if (format == Format.GIF || orientation != 1 || regionDecoderFailed) return null
+        return try {
+            val decoder = regionDecoder ?: BitmapRegionDecoder
+                .newInstance(bytes, 0, bytes.size, false)
+                ?.also { regionDecoder = it }
+            if (decoder == null) {
+                regionDecoderFailed = true
+                return null
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize.coerceAtLeast(1)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            decoder.decodeRegion(region, options)
+        } catch (_: Exception) {
+            regionDecoderFailed = true
+            null
+        }
     }
 
     private fun decodeWithPlatform(bytes: ByteArray, sampleSize: Int): Bitmap {
@@ -511,7 +551,7 @@ class PlatformImageDecoder private constructor(
             if (header == null) {
                 throw DecodeException("Cannot read image header")
             }
-            return PlatformImageDecoder(initial, complete, format, header.width, header.height)
+            return PlatformImageDecoder(initial, complete, format, header.width, header.height, header.orientation)
         }
 
         /** Lightweight magic-byte format probe. Returns null for unsupported formats, including HEIF. */
@@ -580,15 +620,13 @@ class PlatformImageDecoder private constructor(
                 h = le16(bytes, 8)
             }
             if (w <= 0 || h <= 0) return null
-            if (format != Format.GIF) {
-                val orientation = readOrientation(bytes)
-                if (orientation in 5..8) {
-                    val tmp = w
-                    w = h
-                    h = tmp
-                }
+            val orientation = if (format == Format.GIF) 1 else readOrientation(bytes)
+            if (orientation in 5..8) {
+                val tmp = w
+                w = h
+                h = tmp
             }
-            return Header(w, h)
+            return Header(w, h, orientation)
         }
 
         private fun readOrientation(bytes: ByteArray): Int = try {
@@ -680,6 +718,6 @@ class PlatformImageDecoder private constructor(
             return p
         }
 
-        private data class Header(val width: Int, val height: Int)
+        private data class Header(val width: Int, val height: Int, val orientation: Int)
     }
 }
