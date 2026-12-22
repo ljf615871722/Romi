@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -150,12 +151,17 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
+        // 1.2.4：旋转/分屏或 RTL 切换后，手势 lambda 必须读到最新宽度与方向，
+        // 不能停留在首次 remember 捕获的旧 tabWidth / isLtr。
+        val currentTabWidth by rememberUpdatedState(tabWidth)
+        val currentIsLtr by rememberUpdatedState(isLtr)
+        val currentTabsCount by rememberUpdatedState(tabsCount)
 
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
 
-        val dampedDragAnimation = remember(animationScope) {
+        val dampedDragAnimation = remember(animationScope, tabsCount) {
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selectedTabIndex().toFloat(),
@@ -165,7 +171,9 @@ fun LiquidBottomTabs(
                 pressedScale = 70f / 50f,
                 onDragStarted = {},
                 onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    val targetIndex = targetValue
+                        .fastRoundToInt()
+                        .fastCoerceIn(0, (currentTabsCount - 1).coerceAtLeast(0))
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     animationScope.launch {
@@ -182,9 +190,12 @@ fun LiquidBottomTabs(
                 },
                 onDrag = { _, dragAmount ->
                     if (dragAmount.x.isFinite()) {
-                        val nextValue = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        val direction = if (currentIsLtr) 1f else -1f
+                        val nextValue = targetValue + dragAmount.x / currentTabWidth * direction
                         if (nextValue.isFinite()) {
-                            updateValue(nextValue.fastCoerceIn(0f, (tabsCount - 1).toFloat()))
+                            updateValue(
+                                nextValue.fastCoerceIn(0f, (currentTabsCount - 1).coerceAtLeast(0).toFloat()),
+                            )
                         }
                         animationScope.launch {
                             val nextOffset = offsetAnimation.value + dragAmount.x
@@ -420,7 +431,9 @@ fun LiquidBottomTabs(
             }
         }
 
-        // 3) 唯一内容层：图标/文字只画这一次，在玻璃之上、不进任何采样
+        // 3) 唯一内容层（含手势）：图标/文字只画这一次；拖拽手势与页签 clickable
+        // 挂在同一祖先节点上，不再用覆盖在当前页签上的独立透明兄弟层挡住重选点击
+        // （1.2.4：Compose 没有 sharePointerInputWithSiblings，靠祖先命中路径共享）。
         Row(
             Modifier
                 .graphicsLayer {
@@ -428,32 +441,11 @@ fun LiquidBottomTabs(
                 }
                 .height(GlassTokens.BottomBarIndicatorHeight)
                 .fillMaxWidth()
+                .then(interactiveHighlight.gestureModifier)
+                .then(dampedDragAnimation.modifier)
                 .padding(horizontal = 4f.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
-        )
-
-        // 4) 透明手势层：只保留指示器范围的拖拽/点按，不参与绘制
-        Box(
-            Modifier
-                .padding(horizontal = 4f.dp)
-                .graphicsLayer {
-                    val rawValue = dampedDragAnimation.value
-                        .takeIf { it.isFinite() }
-                        ?.coerceIn(0f, (tabsCount - 1).coerceAtLeast(0).toFloat())
-                        ?: 0f
-                    val layerWidth = if (size.width.isFinite()) size.width else 0f
-                    val tx = if (isLtr) {
-                        rawValue * tabWidth + panelOffset
-                    } else {
-                        layerWidth - (rawValue + 1f) * tabWidth + panelOffset
-                    }
-                    translationX = if (tx.isFinite()) tx else 0f
-                }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
-                .height(GlassTokens.BottomBarIndicatorHeight)
-                .fillMaxWidth(1f / tabsCount)
         )
     }
 }

@@ -89,7 +89,12 @@ fun AdaptiveSheet(
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = dialogProperties,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true,
+            dismissOnBackPress = enableImplicitDismiss,
+            dismissOnClickOutside = enableImplicitDismiss,
+        ),
     ) {
         // p63 短弹窗玻璃面才模糊窗后画面；长文本实色不模糊。
         AdaptiveSheetImpl(
@@ -108,8 +113,3 @@ fun AdaptiveSheet(
         }
     }
 }
-
-private val dialogProperties = DialogProperties(
-    usePlatformDefaultWidth = false,
-    decorFitsSystemWindows = true,
-)

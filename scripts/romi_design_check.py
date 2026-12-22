@@ -18,6 +18,9 @@
     规则同时扫描 app 与 presentation-core 两个模块。
 12. 禁止直接使用 M3 Switch / Checkbox / RadioButton：
     统一改用 RomiSwitch / RomiCheckbox / RomiRadioButton（RomiSelectionControls.kt）。
+13. 颜色规则：跟主题变化的状态色走 MaterialTheme.colorScheme；只有品牌标识、
+    玻璃高光与物理棱镜允许保留固定的雾玫瑰。业务组件禁止直接写 RomiTokens.Rose* /
+    GlassTokens.Rose*（仅 theme 包与 GlassBlur.kt 玻璃层白名单除外）。
 
 用法：python3 scripts/romi_design_check.py
 """
@@ -40,6 +43,8 @@ RAW_SHEET_ALLOWLIST = {"PullRefresh.kt"}
 RAW_SELECTION_ALLOWLIST = {"RomiSelectionControls.kt"}
 # core 通用 Surface 承载 shadowElevation 形参（默认 0，非零由规则 5 拦截）。
 SHADOW_ALLOWLIST = {"Surface.kt"}
+# 固定雾玫瑰只允许 theme 层、品牌面与玻璃高光/物理棱镜（GlassBlur）保留。
+ROSE_TOKEN_ALLOWLIST = {"GlassBlur.kt"}
 
 # 允许保留非零 tonal/shadow elevation 的存量文件（按文件名匹配）：
 # - CategoryHopper：分组跳转条拖拽浮起
@@ -192,6 +197,14 @@ def check_rules() -> None:
                         f"{rel}:{lineno}: 禁止直接使用 M3 Switch / Checkbox / RadioButton，"
                         f"改用 RomiSwitch / RomiCheckbox / RomiRadioButton"
                     )
+        # 13. 状态色走 MaterialTheme.colorScheme，固定雾玫瑰只留品牌/玻璃/棱镜
+        if not in_theme_dir(path) and path.name not in ROSE_TOKEN_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\b(?:RomiTokens|GlassTokens)\.Rose[A-Za-z0-9_]*", line):
+                    violations.append(
+                        f"{rel}:{lineno}: 禁止业务组件直接使用固定雾玫瑰 token，"
+                        f"状态色改用 MaterialTheme.colorScheme"
+                    )
 
 
 def rel_luminance(hex6: str) -> float:
@@ -294,8 +307,8 @@ def main() -> int:
             print("  - " + v)
         return 1
     print(
-        "岚漫 Romi 设计守门通过：12 条规则全部达标"
-        "（颜色 / 卡片 / 字体 / 层级 / 对比度 / 玻璃 / 圆角 / 进度条 / 输入框 / 芯片 / 下拉刷新 / 选择控件）"
+        "岚漫 Romi 设计守门通过：13 条规则全部达标"
+        "（颜色语义 / 卡片 / 字体 / 层级 / 对比度 / 玻璃 / 圆角 / 进度条 / 输入框 / 芯片 / 下拉刷新 / 选择控件 / 固定玫瑰约束）"
     )
     return 0
 
