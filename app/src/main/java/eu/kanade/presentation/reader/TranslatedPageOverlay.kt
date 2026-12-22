@@ -39,7 +39,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import tachiyomi.presentation.core.components.RomiLinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -855,21 +855,13 @@ fun TranslatedPageOverlay(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     if (progressFraction != null) {
-                        LinearProgressIndicator(
+                        RomiLinearProgressIndicator(
                             progress = { progressFraction },
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        LinearProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp),
+                        RomiLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }

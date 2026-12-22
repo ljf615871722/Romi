@@ -269,7 +269,7 @@ fun RomiBottomSheet(
 }
 
 @Composable
-private fun RomiSheetDragHandle(modifier: Modifier = Modifier) {
+internal fun RomiSheetDragHandle(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(top = 10.dp, bottom = 6.dp)

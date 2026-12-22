@@ -25,7 +25,7 @@ import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -310,7 +310,7 @@ fun CategoryPickerSheet(
                         color = colors.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    RomiTextField(
                         value = aliasText,
                         onValueChange = { aliasText = it },
                         label = { Text(text = "中文备注名") },

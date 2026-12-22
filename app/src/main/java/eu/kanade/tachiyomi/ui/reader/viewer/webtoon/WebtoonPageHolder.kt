@@ -225,6 +225,8 @@ class WebtoonPageHolder(
     private fun setError(error: Throwable?) {
         progressContainer.isVisible = false
         initErrorLayout(error)
+        // 1.2.2：首图失败也要结束全屏「花信」遮罩，才能露出错误页。
+        viewer.activity.notifyPageImageReady()
     }
 
     /**
@@ -233,6 +235,8 @@ class WebtoonPageHolder(
     private fun onImageDecoded() {
         progressContainer.isVisible = false
         removeErrorLayout()
+        // 1.2.2：条漫首图已真正绘制，结束全屏「花信」遮罩，只保留页面内加载动画。
+        viewer.activity.notifyPageImageReady()
     }
 
     /**

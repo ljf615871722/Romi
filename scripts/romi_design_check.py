@@ -13,6 +13,9 @@
 8. 禁止 Modifier.shadow(...) 投影（4.7.71 起：实色表面 + 细描边，不用灰影）。
 9. 禁止业务组件直接写 Color.White / Color.Black（玻璃高光/阅读器/主题底层白名单除外），改用主题色或 RomiTokens。
 10. 禁止业务组件硬编码 RoundedCornerShape(N.dp)（N>=4），统一走 RomiTokens.Radius.* 形状令牌。
+11. 禁止直接使用 M3 圆环/线性进度条、OutlinedTextField、AssistChip、默认下拉指示器：
+   统一改用 RomiLoadingIndicator / RomiLinearProgressIndicator / RomiTextField / RomiChip / 花信下拉指示器。
+    规则同时扫描 app 与 presentation-core 两个模块。
 
 用法：python3 scripts/romi_design_check.py
 """
@@ -24,7 +27,16 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP_KT = ROOT / "app" / "src" / "main" / "java"
+CORE_KT = ROOT / "presentation-core" / "src" / "main" / "java"
 THEME_DIR = APP_KT / "eu" / "kanade" / "presentation" / "theme"
+CORE_THEME_DIR = CORE_KT / "tachiyomi" / "presentation" / "core" / "theme"
+
+# 1.2.2：统一控件出口文件，只有这些文件允许直接调用裸 M3 加载/输入/芯片。
+RAW_PROGRESS_ALLOWLIST = {"CircularProgressIndicator.kt", "RomiLinearProgressIndicator.kt", "RomiLoadingIndicator.kt"}
+RAW_INPUT_ALLOWLIST = {"RomiTextField.kt"}
+RAW_SHEET_ALLOWLIST = {"PullRefresh.kt"}
+# core 通用 Surface 承载 shadowElevation 形参（默认 0，非零由规则 5 拦截）。
+SHADOW_ALLOWLIST = {"Surface.kt"}
 
 # 允许保留非零 tonal/shadow elevation 的存量文件（按文件名匹配）：
 # - CategoryHopper：分组跳转条拖拽浮起
@@ -49,7 +61,11 @@ violations: list[str] = []
 
 
 def iter_kt():
-    return sorted(APP_KT.rglob("*.kt"))
+    return sorted(APP_KT.rglob("*.kt")) + sorted(CORE_KT.rglob("*.kt"))
+
+
+def in_theme_dir(path: pathlib.Path) -> bool:
+    return THEME_DIR in path.parents or CORE_THEME_DIR in path.parents
 
 
 def strip_line_comments(text: str) -> list[str]:
@@ -79,7 +95,7 @@ def check_rules() -> None:
         code_lines = strip_line_comments(text)
 
         # 1. hardcoded colors outside theme package
-        if THEME_DIR not in path.parents:
+        if not in_theme_dir(path):
             for lineno, line in enumerate(text.splitlines(), 1):
                 if re.search(r"Color\(0x[0-9A-Fa-f]+\)", line):
                     if line.strip().startswith("//") or line.strip().startswith("*"):
@@ -115,12 +131,12 @@ def check_rules() -> None:
 
         # 8. drop shadows banned（4.7.71）
         for lineno, line in enumerate(code_lines, 1):
-            if re.search(r"\.shadow\s*\(", line):
+            if path.name not in SHADOW_ALLOWLIST and re.search(r"\.shadow\s*\(", line):
                 violations.append(f"{rel}:{lineno}: 禁止 Modifier.shadow 投影，改用实色表面 + 细描边")
 
         # 9. Color.White / Color.Black 白名单（4.7.72）
         if (
-            THEME_DIR not in path.parents
+            not in_theme_dir(path)
             and "reader" not in path.parts
             and path.name not in COLOR_LITERAL_ALLOWLIST
         ):
@@ -136,6 +152,32 @@ def check_rules() -> None:
                 violations.append(
                     f"{rel}:{lineno}: 禁止硬编码 RoundedCornerShape(N.dp)，改用 RomiTokens.Radius.* 形状令牌"
                 )
+
+        # 11. 裸 M3 加载 / 进度 / 输入 / 芯片控件统一收口（1.2.2）
+        if path.name not in RAW_PROGRESS_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\b(?:CircularProgressIndicator|LinearProgressIndicator)\s*\(", line) or re.search(
+                    r"import\s+androidx\.compose\.material3\.(?:CircularProgressIndicator|LinearProgressIndicator)\b",
+                    line,
+                ):
+                    violations.append(
+                        f"{rel}:{lineno}: 禁止直接使用 M3 圆环/线性进度条，改用 RomiLoadingIndicator / RomiLinearProgressIndicator"
+                    )
+        if path.name not in RAW_INPUT_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\bOutlinedTextField\s*\(", line) or re.search(
+                    r"import\s+androidx\.compose\.material3\.OutlinedTextField\b",
+                    line,
+                ):
+                    violations.append(f"{rel}:{lineno}: 禁止直接使用 M3 OutlinedTextField，改用 RomiTextField")
+        if path.name not in RAW_PROGRESS_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if re.search(r"\bAssistChip\s*\(", line) or "import androidx.compose.material3.AssistChip" in line:
+                    violations.append(f"{rel}:{lineno}: 禁止使用 AssistChip，改用 RomiChip")
+        if path.name not in RAW_SHEET_ALLOWLIST:
+            for lineno, line in enumerate(code_lines, 1):
+                if "PullToRefreshDefaults.Indicator" in line:
+                    violations.append(f"{rel}:{lineno}: 禁止使用 M3 默认下拉指示器，改用花信 RomiLoadingIndicator")
 
 
 def rel_luminance(hex6: str) -> float:

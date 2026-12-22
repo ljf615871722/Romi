@@ -2,7 +2,7 @@ package mihon.feature.migration.list.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import eu.kanade.presentation.components.RomiDialog
-import androidx.compose.material3.LinearProgressIndicator
+import tachiyomi.presentation.core.components.RomiLinearProgressIndicator
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +31,7 @@ fun MigrationProgressDialog(
                     animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
                     label = "migration_progress",
                 )
-                LinearProgressIndicator(
+                RomiLinearProgressIndicator(
                     progress = { progressAnimated },
                 )
             }

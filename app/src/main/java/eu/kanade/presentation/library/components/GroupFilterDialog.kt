@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,7 +43,7 @@ fun GroupFilterDialog(
         title = { Text(text = "组内筛选") },
         text = {
             Column {
-                OutlinedTextField(
+                RomiTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(text = "标题关键词") },

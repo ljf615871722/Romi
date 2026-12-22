@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -305,7 +305,7 @@ fun MangaScreen(
                             ) { Text("删除") }
                         }
                     }
-                    OutlinedTextField(
+                    RomiTextField(
                         value = glossarySource,
                         onValueChange = { glossarySource = it },
                         label = { Text("原文（日文人名/称呼）") },
@@ -314,7 +314,7 @@ fun MangaScreen(
                             .fillMaxWidth()
                             .padding(top = 16.dp),
                     )
-                    OutlinedTextField(
+                    RomiTextField(
                         value = glossaryTarget,
                         onValueChange = { glossaryTarget = it },
                         label = { Text("译名（中文）") },

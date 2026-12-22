@@ -27,7 +27,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -433,7 +433,7 @@ data object SettingsDataScreen : SearchableSettings {
                 onDismissRequest = { editField = null },
                 title = { Text(editField.orEmpty()) },
                 text = {
-                    OutlinedTextField(
+                    RomiTextField(
                         value = editValue,
                         onValueChange = { editValue = it },
                         singleLine = true,

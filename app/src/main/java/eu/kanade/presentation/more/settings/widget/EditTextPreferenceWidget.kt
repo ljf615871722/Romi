@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import eu.kanade.presentation.components.RomiDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +53,7 @@ fun EditTextPreferenceWidget(
             onDismissRequest = onDismissRequest,
             title = { Text(text = title) },
             text = {
-                OutlinedTextField(
+                RomiTextField(
                     value = textFieldValue,
                     onValueChange = { textFieldValue = it },
                     trailingIcon = {

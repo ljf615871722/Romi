@@ -27,6 +27,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 /**
  * 岚漫品牌加载动画「花信 · Petal Bloom」（1.1 选定方案 A）。
@@ -53,7 +54,7 @@ fun RomiLoadingIndicator(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1440, easing = LinearEasing),
+                animation = tween(durationMillis = RomiCoreTokens.Motion.LoadingCycleMs, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "RomiPetalPhase",
@@ -76,12 +77,12 @@ fun RomiLoadingIndicator(
         val petalHWave = minDim * 0.028f
         val petalCount = 6
 
-        val glowColor = if (isDark) lerp(color, Color.White, 0.32f) else color
+        val glowColor = if (isDark) lerp(color, RomiCoreTokens.Brand.PureWhite, 0.32f) else color
         val innerColor = color
         val outerColor = if (isDark) {
-            lerp(color, Color(0xFFFFD2D2), 0.42f)
+            lerp(color, RomiCoreTokens.Brand.MistPink, 0.42f)
         } else {
-            lerp(color, Color(0xFFF7C6C0), 0.38f)
+            lerp(color, RomiCoreTokens.Brand.MistRose, 0.38f)
         }
 
         // 中心柔光
@@ -162,7 +163,7 @@ fun RomiLoadingIndicator(
             center = center,
         )
         drawCircle(
-            color = Color.White.copy(alpha = 0.75f),
+            color = RomiCoreTokens.Brand.PureWhite.copy(alpha = 0.75f),
             radius = coreRadius * 0.32f,
             center = Offset(center.x - coreRadius * 0.35f, center.y - coreRadius * 0.45f),
         )

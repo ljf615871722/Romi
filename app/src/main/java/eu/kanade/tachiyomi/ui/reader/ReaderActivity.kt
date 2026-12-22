@@ -42,7 +42,6 @@ import eu.kanade.presentation.components.RomiDialog
 import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -119,6 +118,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.Action
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -141,6 +141,7 @@ import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.RomiLoadingIndicator
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -187,7 +188,8 @@ class ReaderActivity : BaseActivity() {
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
     private var isLoadingViewer by mutableStateOf(false)
-    // 1.1：翻页阅读器首图真正上屏前保持「花信」加载遮罩，避免先露白底再出图。
+    // 1.1：首图真正上屏前保持「花信」加载遮罩（翻页 / 条漫阅读器都适用），
+    // 避免先全屏「花信」再切页面「花信」两段加载。
     private var firstImageReady by mutableStateOf(true)
 
     /**
@@ -290,7 +292,10 @@ class ReaderActivity : BaseActivity() {
                 val currentViewer by viewerFlow.collectAsState()
                 ReaderViewer()
 
-                val awaitingFirstPage = currentViewer is PagerViewer && !firstImageReady
+                // 1.2.2：条漫阅读器（WebtoonViewer）同样接入首图遮罩，
+                // 之前只判断 PagerViewer，条漫打开时仍是全屏「花信」结束后又出现页面「花信」。
+                val awaitingFirstPage =
+                    (currentViewer is PagerViewer || currentViewer is WebtoonViewer) && !firstImageReady
                 if (isLoadingViewer || awaitingFirstPage) {
                     LoadingScreen(
                         modifier = Modifier
@@ -538,7 +543,7 @@ class ReaderActivity : BaseActivity() {
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator()
+                            RomiLoadingIndicator(size = 32.dp)
                             Text(stringResource(MR.strings.loading))
                         }
                     },
@@ -972,10 +977,11 @@ class ReaderActivity : BaseActivity() {
         }
 
         // 1.1：运行中切阅读模式时复用已有章节直接换壳，不再整屏重新加载与闪屏。
+        // 1.2.2：保留当前首图状态——首次加载中自动识别阅读模式导致换壳时，
+        // 遮罩不能提前结束，否则又会出现全屏「花信」→ 页面「花信」两段加载。
         val existingChapters = viewModel.state.value.viewerChapters
         if (existingChapters != null) {
             newViewer.setChapters(existingChapters)
-            firstImageReady = true
         } else {
             firstImageReady = false
             isLoadingViewer = true
@@ -1047,6 +1053,10 @@ class ReaderActivity : BaseActivity() {
     private fun setChapters(viewerChapters: ViewerChapters) {
         isLoadingViewer = false
         viewer?.setChapters(viewerChapters)
+        // 没有页面可显示时不会有首图回调，直接结束遮罩，避免卡在全屏「花信」。
+        if (viewerChapters.currChapter.pages.isNullOrEmpty()) {
+            firstImageReady = true
+        }
 
         lifecycleScope.launch(Dispatchers.IO) {
             viewModel.getChapterUrl()?.let { url ->

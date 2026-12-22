@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -109,6 +108,7 @@ import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.findChildOfType
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.RomiLoadingIndicator
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.components.material.padding
@@ -539,11 +539,7 @@ private fun TranslationActionRow(
     ) {
         when (state.status) {
             MangaTranslationViewModel.UiState.Status.Downloading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                RomiLoadingIndicator(size = 16.dp)
                 Text(
                     text = stringResource(MR.strings.translation_downloading_model),
                     style = MaterialTheme.typography.bodySmall,
@@ -551,11 +547,7 @@ private fun TranslationActionRow(
                 )
             }
             MangaTranslationViewModel.UiState.Status.Translating -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                RomiLoadingIndicator(size = 16.dp)
                 Text(
                     text = stringResource(MR.strings.translation_translating),
                     style = MaterialTheme.typography.bodySmall,

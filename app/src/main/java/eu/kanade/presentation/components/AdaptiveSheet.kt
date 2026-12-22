@@ -1,10 +1,13 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -40,6 +43,13 @@ fun AdaptiveSheet(
     if (glassDialogHost != null) {
         val token = remember { Any() }
         val isSolid = containerColor != null
+        val body: @Composable () -> Unit = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 1.2.2：与 RomiBottomSheet 统一，所有底弹自带同款拖拽把手
+                RomiSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
+                content()
+            }
+        }
         SideEffect {
             glassDialogHost.show(
                 token = token,
@@ -47,7 +57,7 @@ fun AdaptiveSheet(
                 solid = isSolid,
                 enableImplicitDismiss = enableImplicitDismiss,
                 onDismiss = onDismissRequest,
-                content = content,
+                content = body,
             )
         }
         DisposableEffect(token) {
@@ -89,7 +99,10 @@ fun AdaptiveSheet(
             isGlassSurface = isGlassSurface,
             rimColor = rimColor,
         ) {
-            content()
+            Column(modifier = Modifier.fillMaxWidth()) {
+                RomiSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
+                content()
+            }
         }
     }
 }

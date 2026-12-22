@@ -24,6 +24,7 @@ fun RomiChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
@@ -33,6 +34,7 @@ fun RomiChip(
         enabled = enabled,
         label = label,
         leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
         shape = RomiTokens.Radius.PillShape,
         border = null,
         colors = FilterChipDefaults.filterChipColors(
@@ -55,6 +57,7 @@ fun RomiFilterChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) = RomiChip(
     selected = selected,
     onClick = onClick,
@@ -62,4 +65,5 @@ fun RomiFilterChip(
     modifier = modifier,
     enabled = enabled,
     leadingIcon = leadingIcon,
+    trailingIcon = trailingIcon,
 )

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.RomiChip
 import java.time.Instant
 import java.time.ZoneOffset
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -316,7 +316,8 @@ private fun BuilderFieldGroup(
         fields.forEach { field ->
             when (field.kind) {
                 BuilderFieldKind.Text -> {
-                    AssistChip(
+                    RomiChip(
+                        selected = false,
                         onClick = { onTextFieldClick(field) },
                         label = { Text(stringResource(field.labelRes)) },
                         leadingIcon = { Icon(field.icon, contentDescription = null) },
@@ -353,7 +354,8 @@ private fun BuilderComparisonChip(
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        AssistChip(
+        RomiChip(
+            selected = expanded,
             onClick = { expanded = true },
             label = { Text(stringResource(field.labelRes)) },
             leadingIcon = { Icon(field.icon, contentDescription = null) },

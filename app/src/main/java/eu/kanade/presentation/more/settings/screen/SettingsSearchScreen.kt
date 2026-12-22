@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,6 +51,7 @@ import androidx.navigation3.runtime.NavKey
 import com.kyant.backdrop.backdrops.layerBackdrop
 import eu.kanade.presentation.components.RomiSearchTopBar
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.theme.RomiTokens
 import eu.kanade.tachiyomi.ui.home.LocalGlassBackdrop
 import eu.kanade.tachiyomi.ui.home.RomiGlassDialogHost
 import eu.kanade.tachiyomi.ui.home.rememberGlassPageBackdrop
@@ -144,6 +146,7 @@ private fun SearchResult(
 
     Crossfade(
         targetState = result,
+        animationSpec = tween(RomiTokens.Motion.StandardMs),
         label = "results",
     ) {
         when {

@@ -70,7 +70,7 @@ fun AdaptiveSheet(
     // Dialog 独立窗口不采 Kyant backdrop（跨窗坐标抛错，
     // 见 GlassBlur.glassDialogSurface 注释），窗内降级面。
     isGlassSurface: Boolean = containerColor == null,
-    rimColor: Color = Color.White.copy(alpha = 0.45f),
+    rimColor: Color = RomiCoreTokens.Brand.PureWhite.copy(alpha = 0.45f),
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -133,7 +133,7 @@ fun AdaptiveSheet(
                                 // 顶部高光（白 @0.10 渐隐，玻璃配方）。
                                 drawRect(
                                     brush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = 0.10f),
+                                        0f to RomiCoreTokens.Brand.PureWhite.copy(alpha = 0.10f),
                                         0.35f to Color.Transparent,
                                     ),
                                 )
@@ -251,7 +251,7 @@ fun AdaptiveSheet(
                                 // 顶部高光（白 @0.10 渐隐，玻璃配方）。
                                 drawRect(
                                     brush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = 0.10f),
+                                        0f to RomiCoreTokens.Brand.PureWhite.copy(alpha = 0.10f),
                                         0.35f to Color.Transparent,
                                     ),
                                 )

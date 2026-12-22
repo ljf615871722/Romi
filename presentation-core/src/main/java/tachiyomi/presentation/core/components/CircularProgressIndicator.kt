@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.RomiCoreTokens
 
 /**
  * A combined [CircularProgressIndicator] that always rotates.
@@ -48,8 +50,8 @@ fun CombinedCircularProgressIndicator(
         modifier = modifier,
     ) { indeterminate ->
         if (indeterminate) {
-            // Indeterminate
-            CircularProgressIndicator()
+            // 1.2.2：不确定进度统一用岚漫「花信」加载动画
+            RomiLoadingIndicator(size = 40.dp)
         } else {
             // Determinate
             val infiniteTransition = rememberInfiniteTransition(label = "infiniteRotation")
@@ -57,7 +59,7 @@ fun CombinedCircularProgressIndicator(
                 initialValue = 0f,
                 targetValue = 360f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(2000, easing = LinearEasing),
+                    animation = tween(RomiCoreTokens.Motion.LoadingCycleMs, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "rotation",
@@ -70,6 +72,8 @@ fun CombinedCircularProgressIndicator(
             CircularProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier.rotate(rotation),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
             )
         }
     }

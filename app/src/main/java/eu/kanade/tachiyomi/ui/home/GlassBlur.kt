@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
@@ -633,17 +634,21 @@ fun GlassDialogOverlay(
         scaleIn(
             animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
             initialScale = 0.94f,
-        ) + fadeIn(tween(170))
+        ) + fadeIn(tween(RomiTokens.Motion.StandardMs))
     } else {
         slideInVertically(
             animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
             initialOffsetY = { it / 4 },
-        ) + fadeIn(tween(180))
+        ) + fadeIn(tween(RomiTokens.Motion.StandardMs))
     }
     val panelExit = if (isDialog || isTabletUi) {
-        scaleOut(tween(150), targetScale = 0.96f) + fadeOut(tween(130))
+        scaleOut(tween(RomiTokens.Motion.InstantMs), targetScale = 0.96f) +
+            fadeOut(tween(RomiTokens.Motion.InstantMs))
     } else {
-        slideOutVertically(tween(180), targetOffsetY = { it / 3 }) + fadeOut(tween(160))
+        slideOutVertically(
+            tween(RomiTokens.Motion.InstantMs),
+            targetOffsetY = { it / 3 },
+        ) + fadeOut(tween(RomiTokens.Motion.InstantMs))
     }
 
     // 1.1：Sheet 下滑手势关闭（超过 72dp 松手即收起）。
@@ -669,8 +674,8 @@ fun GlassDialogOverlay(
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(160)),
+            enter = fadeIn(tween(RomiTokens.Motion.StandardMs)),
+            exit = fadeOut(tween(RomiTokens.Motion.InstantMs)),
         ) {
             Box(
                 modifier = Modifier

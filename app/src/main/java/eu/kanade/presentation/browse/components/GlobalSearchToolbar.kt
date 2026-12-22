@@ -15,7 +15,7 @@ import eu.kanade.presentation.components.RomiChip
 import eu.kanade.presentation.theme.RomiTokens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import tachiyomi.presentation.core.components.RomiLinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -78,11 +78,9 @@ fun GlobalSearchToolbar(
                 glassEnabled = false,
             )
             if (progress in 1..<total) {
-                LinearProgressIndicator(
+                RomiLinearProgressIndicator(
                     progress = { progress / total.toFloat() },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
+                    modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
         }

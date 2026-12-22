@@ -29,7 +29,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import tachiyomi.presentation.core.components.RomiTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
@@ -94,7 +94,7 @@ fun CategoryCreateDialog(
             Text(text = stringResource(MR.strings.action_add_category))
         },
         text = {
-            OutlinedTextField(
+            RomiTextField(
                 modifier = Modifier
                     .focusRequester(focusRequester),
                 value = name,
@@ -157,7 +157,7 @@ fun CategoryRenameDialog(
             Text(text = stringResource(MR.strings.action_rename_category))
         },
         text = {
-            OutlinedTextField(
+            RomiTextField(
                 modifier = Modifier.focusRequester(focusRequester),
                 value = name,
                 onValueChange = {
@@ -345,7 +345,7 @@ fun ChangeCategoryDialog(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
+                            RomiTextField(
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(createFieldFocusRequester),
