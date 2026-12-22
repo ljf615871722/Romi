@@ -176,6 +176,9 @@ fun LiquidBottomTabs(
                         .fastCoerceIn(0, (currentTabsCount - 1).coerceAtLeast(0))
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
+                    // 1.2.10：animateToValue 不再内部按压/松手，拖拽松手在此释放按压态，
+                    // 气泡带着速度拉伸滑向目标页签后恢复静止胶囊。
+                    release()
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
@@ -484,14 +487,14 @@ fun LiquidBottomTabs(
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress.safeUnit()
-                            // 静止选中胶囊：极淡底雾；按压/拖动：乳白磨砂透镜，
-                            // 提高遮盖力，避免下层可见图标透出来形成重影。
+                            // 1.2.10：按压态乳白罩太厚显得发白，降到极轻一层，
+                            // 保留玻璃通透感与主色图标清晰度（副本层采样已保证不透影）。
                             if (isLightTheme) {
-                                drawRect(Color.White.copy(alpha = 0.05f * (1f - progress)))
-                                drawRect(Color.White.copy(alpha = 0.16f * progress))
+                                drawRect(Color.White.copy(alpha = 0.02f * (1f - progress)))
+                                drawRect(Color.White.copy(alpha = 0.04f * progress))
                             } else {
-                                drawRect(Color.White.copy(alpha = 0.04f * (1f - progress)))
-                                drawRect(Color.Black.copy(alpha = 0.12f * progress))
+                                drawRect(Color.White.copy(alpha = 0.02f * (1f - progress)))
+                                drawRect(Color.Black.copy(alpha = 0.06f * progress))
                             }
                         },
                     )

@@ -151,13 +151,13 @@ class DampedDragAnimation(
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {
-                press()
+                // 1.2.10：点击切换页签只让胶囊平滑滑过去，不进入按压放大/透镜态
+                // （参考视频里单击页签图标文字与气泡都不放大，只有按住/拖动才成液态透镜）。
                 val targetValue = value.coerceIn(valueRange)
                 launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) }
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }
-                release()
             }
         }
     }

@@ -650,8 +650,8 @@ private fun NavigationSuiteItem(
  * 这里只做适配：4 tab 图标/标签同旧版（书架/更新/历史/浏览）、
  * 选中雾玫瑰、未选中 onSurface 0.72；角标只画可见层（副本靠
  * LocalLiquidBottomTabShowsBadge 关掉，不进染色副本）；
- * 点按未选中切页、点按已选中发重选事件（同旧行为）——指示器
- * 手势不 consume 事件，点按穿到 LiquidBottomTab 的 clickable，
+ * 点按未选中切页；1.2.10 起点按已选中不再发重选事件（双击无任何交互）——
+ * 指示器手势不 consume 事件，点按穿到 LiquidBottomTab 的 clickable，
  * 拖动则被位移取消点击，旧抑制点击 hack 不再需要。
  * 拖动松手/取消都由官方 DampedDragAnimation 吸附后经
  * onTabSelected 切页（取消也切，同官方）。
@@ -661,7 +661,6 @@ private fun LiquidGlassBottomBar(
     backdrop: Backdrop,
     tabNavigator: Navigator,
 ) {
-    val resultEventBus = LocalResultEventBus.current
     // lambda 固定身份：LiquidBottomTabs 以 selectedTabIndex 为
     // remember/LaunchedEffect 的 key，每次重组换新 lambda 会
     // 重置其内部 currentIndex。
@@ -715,13 +714,10 @@ private fun LiquidGlassBottomBar(
             LiquidBottomTab(
                 selected = selected,
                 onClick = {
+                    // 1.2.10：双击/重复点击已选中页签不再触发任何交互（原重选会打开
+                    // 书架设置、全局搜索、下载队列或下一章阅读器）；只有切换页签生效。
                     if (!selected) {
                         tabNavigator.replaceAll(tab)
-                    } else {
-                        resultEventBus.sendResult(
-                            resultKey = tab.reselectEventKey,
-                            result = Unit,
-                        )
                     }
                 },
             ) {
