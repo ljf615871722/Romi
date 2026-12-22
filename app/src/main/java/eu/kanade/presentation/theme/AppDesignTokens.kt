@@ -282,8 +282,8 @@ internal object GlassTokens {
     // 方案 C 液态玻璃底栏（1.2.5）：静止柔光圆盘 + 移动时上层透镜气泡。
     val BottomBarSelectionDiscSize = 46.dp
     val BottomBarBubbleSize = 72.dp
-    val BottomBarBubbleTrailSize = 16.dp
-    val BottomBarBubbleTrailSecondarySize = 10.dp
+    val BottomBarBubbleTrailSize = 14.dp
+    val BottomBarBubbleTrailSecondarySize = 9.dp
 }
 
 /**
